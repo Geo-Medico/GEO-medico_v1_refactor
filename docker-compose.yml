@@ -1,0 +1,191 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: healthcare
+      POSTGRES_PASSWORD: healthcare123
+      POSTGRES_DB: healthcare
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - healthcare-network
+
+  # User Service
+  user-service:
+    build: ./services/user-service
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+      - JWT_SECRET=your-secret-key-change-in-production
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # Provider Service
+  provider-service:
+    build: ./services/provider-service
+    ports:
+      - "3002:3002"
+    environment:
+      - NODE_ENV=development
+      - PORT=3002
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # Appointment Service
+  appointment-service:
+    build: ./services/appointment-service
+    ports:
+      - "3003:3003"
+    environment:
+      - NODE_ENV=development
+      - PORT=3003
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # Medical Records Service
+  medical-records-service:
+    build: ./services/medical-records-service
+    ports:
+      - "3004:3004"
+    environment:
+      - NODE_ENV=development
+      - PORT=3004
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+      - GCS_BUCKET=healthcare-records
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # Consent Service
+  consent-service:
+    build: ./services/consent-service
+    ports:
+      - "3005:3005"
+    environment:
+      - NODE_ENV=development
+      - PORT=3005
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # Billing Service
+  billing-service:
+    build: ./services/billing-service
+    ports:
+      - "3006:3006"
+    environment:
+      - NODE_ENV=development
+      - PORT=3006
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # Analytics Service
+  analytics-service:
+    build: ./services/analytics-service
+    ports:
+      - "3007:3007"
+    environment:
+      - NODE_ENV=development
+      - PORT=3007
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=healthcare
+      - DB_USER=healthcare
+      - DB_PASSWORD=healthcare123
+      - BIGQUERY_PROJECT=your-gcp-project
+      - BIGQUERY_DATASET=healthcare_analytics
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # API Gateway
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - NODE_ENV=development
+      - PORT=8080
+      - USER_SERVICE_URL=http://user-service:3001
+      - PROVIDER_SERVICE_URL=http://provider-service:3002
+      - APPOINTMENT_SERVICE_URL=http://appointment-service:3003
+      - MEDICAL_RECORDS_SERVICE_URL=http://medical-records-service:3004
+      - CONSENT_SERVICE_URL=http://consent-service:3005
+      - BILLING_SERVICE_URL=http://billing-service:3006
+      - ANALYTICS_SERVICE_URL=http://analytics-service:3007
+    depends_on:
+      - user-service
+      - provider-service
+      - appointment-service
+      - medical-records-service
+      - consent-service
+      - billing-service
+      - analytics-service
+    networks:
+      - healthcare-network
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8080
+    depends_on:
+      - api-gateway
+    networks:
+      - healthcare-network
+
+networks:
+  healthcare-network:
+    driver: bridge
+
+volumes:
+  postgres_data:

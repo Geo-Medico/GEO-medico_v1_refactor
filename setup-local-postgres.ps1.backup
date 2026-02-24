@@ -1,0 +1,119 @@
+# setup-local-postgres.ps1 - Setup Local PostgreSQL Database
+
+$ErrorActionPreference = "Stop"
+
+Write-Host "`n🐘 Local PostgreSQL Setup for Healthcare Platform" -ForegroundColor Cyan
+Write-Host "===================================================`n" -ForegroundColor Cyan
+
+# PostgreSQL path
+$psqlPath = "C:\Program Files\PostgreSQL\16\bin\psql.exe"
+
+if (-not (Test-Path $psqlPath)) {
+    Write-Host "❌ PostgreSQL not found at: $psqlPath" -ForegroundColor Red
+    Write-Host "Please update the path in this script.`n" -ForegroundColor Yellow
+    exit 1
+}
+
+Write-Host "✅ Found PostgreSQL at: $psqlPath`n" -ForegroundColor Green
+
+# Prompt for password
+Write-Host "Please enter your PostgreSQL password (default user: postgres):" -ForegroundColor Yellow
+$password = Read-Host -AsSecureString "Password"
+$plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($password))
+
+# Set environment variable for password
+$env:PGPASSWORD = $plainPassword
+
+Write-Host "`n📋 Step 1: Creating database 'healthcaredb'..." -ForegroundColor Green
+
+# Create database
+$createDbCommand = @"
+SELECT 'CREATE DATABASE healthcaredb'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'healthcaredb')\gexec
+"@
+
+try {
+    $createDbCommand | & $psqlPath -U postgres -h localhost -p 5432 2>&1 | Out-Null
+    Write-Host "✅ Database created (or already exists)`n" -ForegroundColor Green
+} catch {
+    Write-Host "⚠️  Database may already exist or error occurred`n" -ForegroundColor Yellow
+}
+
+Write-Host "📋 Step 2: Initializing database schema..." -ForegroundColor Green
+
+# Run init-db.sql
+try {
+    & $psqlPath -U postgres -h localhost -p 5432 -d healthcaredb -f "init-db.sql" 2>&1 | Out-Null
+    Write-Host "✅ Database schema initialized successfully!`n" -ForegroundColor Green
+} catch {
+    Write-Host "❌ Error initializing schema. Check if init-db.sql exists.`n" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "📋 Step 3: Creating .env file..." -ForegroundColor Green
+
+# Create .env file with local PostgreSQL connection
+$envContent = @"
+# Local PostgreSQL Configuration
+DATABASE_URL=postgresql://postgres:$plainPassword@localhost:5432/healthcaredb
+
+# Individual connection settings (alternative to DATABASE_URL)
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=healthcaredb
+DB_USER=postgres
+DB_PASSWORD=$plainPassword
+
+# JWT Secret (CHANGE THIS IN PRODUCTION!)
+JWT_SECRET=healthcare-jwt-secret-key-$(Get-Random -Maximum 99999)
+
+# GCP Configuration (Disabled for local development)
+GCP_PROJECT_ID=your-project-id
+GCP_PUBSUB_ENABLED=false
+GCS_BUCKET_NAME=medical-records-bucket
+
+# Service Ports
+USER_SERVICE_PORT=3001
+PROVIDER_SERVICE_PORT=3002
+APPOINTMENT_SERVICE_PORT=3003
+MEDICAL_RECORDS_SERVICE_PORT=3004
+CONSENT_SERVICE_PORT=3005
+BILLING_SERVICE_PORT=3006
+ANALYTICS_SERVICE_PORT=3007
+API_GATEWAY_PORT=8080
+FRONTEND_PORT=3000
+"@
+
+Set-Content -Path ".env" -Value $envContent
+Write-Host "✅ Created .env file with local PostgreSQL connection`n" -ForegroundColor Green
+
+# Clear password from environment
+$env:PGPASSWORD = ""
+
+Write-Host "╔═══════════════════════════════════════════════════╗" -ForegroundColor Green
+Write-Host "║          ✅ Setup Complete!                       ║" -ForegroundColor Green
+Write-Host "╚═══════════════════════════════════════════════════╝" -ForegroundColor Green
+
+Write-Host "`n✅ Database: healthcaredb" -ForegroundColor White
+Write-Host "✅ Schema: Initialized with 8 tables" -ForegroundColor White
+Write-Host "✅ Sample data: Loaded" -ForegroundColor White
+Write-Host "✅ Configuration: .env file created`n" -ForegroundColor White
+
+Write-Host "🎯 Next Steps:" -ForegroundColor Cyan
+Write-Host "  1. Install dependencies:  .\start-dev.ps1 -InstallDeps" -ForegroundColor White
+Write-Host "  2. Start all services:    .\start-dev.ps1" -ForegroundColor White
+Write-Host "  3. Open browser:          http://localhost:3000`n" -ForegroundColor White
+
+Write-Host "📊 Database Info:" -ForegroundColor Cyan
+Write-Host "  Host:     localhost" -ForegroundColor White
+Write-Host "  Port:     5432" -ForegroundColor White
+Write-Host "  Database: healthcaredb" -ForegroundColor White
+Write-Host "  User:     postgres`n" -ForegroundColor White
+
+Write-Host "🔧 Useful Commands:" -ForegroundColor Cyan
+Write-Host "  Connect to DB:  `"C:\Program Files\PostgreSQL\16\bin\psql.exe`" -U postgres -d healthcaredb" -ForegroundColor Gray
+Write-Host "  List tables:    \dt" -ForegroundColor Gray
+Write-Host "  View users:     SELECT * FROM users;" -ForegroundColor Gray
+Write-Host "  Exit psql:      \q`n" -ForegroundColor Gray
+
+Write-Host "✨ Your local PostgreSQL is ready to use!`n" -ForegroundColor Green

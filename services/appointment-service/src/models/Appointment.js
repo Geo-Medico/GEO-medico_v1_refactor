@@ -1,0 +1,129 @@
+const { pool } = require('../config/database');
+
+class AppointmentModel {
+  static async create(appointmentData) {
+    const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes } = appointmentData;
+
+    const result = await pool.query(
+      `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes]
+    );
+
+    return result.rows[0];
+  }
+
+  static async findById(id) {
+    const result = await pool.query('SELECT * FROM appointments WHERE id = $1', [id]);
+    return result.rows[0];
+  }
+
+  static async list(filters = {}) {
+    let query = 'SELECT * FROM appointments WHERE 1=1';
+    const values = [];
+    let paramIndex = 1;
+
+    if (filters.patientId) {
+      query += ` AND patient_id = $${paramIndex}`;
+      values.push(filters.patientId);
+      paramIndex++;
+    }
+
+    if (filters.providerId) {
+      query += ` AND provider_id = $${paramIndex}`;
+      values.push(filters.providerId);
+      paramIndex++;
+    }
+
+    if (filters.status) {
+      query += ` AND status = $${paramIndex}`;
+      values.push(filters.status);
+      paramIndex++;
+    }
+
+    if (filters.dateFrom) {
+      query += ` AND appointment_date >= $${paramIndex}`;
+      values.push(filters.dateFrom);
+      paramIndex++;
+    }
+
+    if (filters.dateTo) {
+      query += ` AND appointment_date <= $${paramIndex}`;
+      values.push(filters.dateTo);
+      paramIndex++;
+    }
+
+    query += ` ORDER BY appointment_date ASC`;
+
+    const result = await pool.query(query, values);
+    return result.rows;
+  }
+
+  static async update(id, appointmentData) {
+    const fields = [];
+    const values = [];
+    let paramIndex = 1;
+
+    Object.keys(appointmentData).forEach((key) => {
+      if (appointmentData[key] === undefined) return;
+
+      let column = key;
+      switch (key) {
+        case 'appointmentDate':
+          column = 'appointment_date';
+          break;
+        case 'durationMinutes':
+          column = 'duration_minutes';
+          break;
+        case 'patientId':
+          column = 'patient_id';
+          break;
+        case 'providerId':
+          column = 'provider_id';
+          break;
+        case 'servedAt':
+          column = 'served_at';
+          break;
+        default:
+          column = key;
+      }
+
+      fields.push(`${column} = $${paramIndex}`);
+      values.push(appointmentData[key]);
+      paramIndex++;
+    });
+
+    fields.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(id);
+
+    const query = `UPDATE appointments SET ${fields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
+    const result = await pool.query(query, values);
+    return result.rows[0];
+  }
+
+  static async cancel(id, reason) {
+    const result = await pool.query(
+      `UPDATE appointments SET status = 'cancelled', cancellation_reason = $1, updated_at = CURRENT_TIMESTAMP 
+       WHERE id = $2 RETURNING *`,
+      [reason, id]
+    );
+    return result.rows[0];
+  }
+
+  static async checkAvailability(providerId, date, durationMinutes) {
+    const endTime = new Date(new Date(date).getTime() + durationMinutes * 60000);
+    
+    const result = await pool.query(
+      `SELECT COUNT(*) as count FROM appointments 
+       WHERE provider_id = $1 
+         AND status NOT IN ('cancelled', 'completed')
+         AND appointment_date < $2
+         AND (appointment_date + (duration_minutes || ' minutes')::INTERVAL) > $3`,
+      [providerId, endTime, date]
+    );
+
+    return result.rows[0].count === '0';
+  }
+}
+
+module.exports = AppointmentModel;

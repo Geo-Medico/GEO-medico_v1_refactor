@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+  namespace: healthcare
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: analytics-service
+  template:
+    metadata:
+      labels:
+        app: analytics-service
+    spec:
+      containers:
+      - name: analytics-service
+        image: gcr.io/PROJECT_ID/analytics-service:latest
+        ports:
+        - containerPort: 3007
+        envFrom:
+        - configMapRef:
+            name: services-config
+        env:
+        - name: PORT
+          value: "3007"
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-secret
+              key: DB_PASSWORD
+        - name: BIGQUERY_PROJECT
+          value: "your-gcp-project"
+        - name: BIGQUERY_DATASET
+          value: "healthcare_analytics"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service
+  namespace: healthcare
+spec:
+  selector:
+    app: analytics-service
+  ports:
+  - port: 3007
+    targetPort: 3007
+  type: ClusterIP

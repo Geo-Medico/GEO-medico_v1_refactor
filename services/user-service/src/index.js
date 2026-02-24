@@ -1,0 +1,62 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+require('dotenv').config();
+
+const userRoutes = require('./routes/users');
+const authRoutes = require('./routes/auth');
+const { initDatabase } = require('./config/database');
+const { connectMongo } = require('./config/mongo');
+const { errorHandler } = require('./middleware/errorHandler');
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+// Middleware
+app.use(helmet());
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Root endpoint
+app.get('/', (req, res) => {
+  res.status(200).json({ 
+    service: 'User Service',
+    version: '1.0.0',
+    status: 'running',
+    endpoints: {
+      health: 'GET /health',
+      auth: {
+        register: 'POST /api/auth/register',
+        login: 'POST /api/auth/login'
+      },
+      users: 'GET /api/users'
+    }
+  });
+});
+
+// Health check
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'UP', service: 'user-service' });
+});
+
+// Routes
+app.use('/api/users', userRoutes);
+app.use('/api/auth', authRoutes);
+
+// Error handling
+app.use(errorHandler);
+
+// Initialize databases and start server
+Promise.all([initDatabase(), connectMongo()])
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`User Service running on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize database:', err);
+    process.exit(1);
+  });
+
+module.exports = app;

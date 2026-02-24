@@ -1,0 +1,43 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+require('dotenv').config();
+
+const recordsRoutes = require('./routes/records');
+const prescriptionsRoutes = require('./routes/prescriptions');
+const labsRoutes = require('./routes/labs');
+const vitalsRoutes = require('./routes/vitals');
+const { initDatabase } = require('./config/database');
+const { connectMongo } = require('./config/mongo');
+const { errorHandler } = require('./middleware/errorHandler');
+const { authMiddleware } = require('./middleware/auth');
+
+const app = express();
+const PORT = process.env.PORT || 3004;
+
+app.use(helmet());
+app.use(cors());
+app.use(express.json());
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'UP', service: 'medical-records-service' });
+});
+
+app.use('/api/records', authMiddleware, recordsRoutes);
+app.use('/api/prescriptions', authMiddleware, prescriptionsRoutes);
+app.use('/api/labs', authMiddleware, labsRoutes);
+app.use('/api/vitals', authMiddleware, vitalsRoutes);
+app.use(errorHandler);
+
+Promise.all([initDatabase(), connectMongo()])
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Medical Records Service running on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize database:', err);
+    process.exit(1);
+  });
+
+module.exports = app;

@@ -1,0 +1,76 @@
+const { Pool } = require('pg');
+
+const pool = new Pool({
+  host: process.env.DB_HOST,
+  port: process.env.DB_PORT,
+  database: process.env.DB_NAME,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+});
+
+const initDatabase = async () => {
+  const client = await pool.connect();
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS providers (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        type VARCHAR(50) NOT NULL,
+        specialization VARCHAR(255),
+        license_number VARCHAR(100),
+        experience_years INTEGER,
+        consultation_fee NUMERIC(10,2),
+        subscription_tier VARCHAR(50),
+        bio TEXT,
+        email VARCHAR(255),
+        phone VARCHAR(20),
+        address TEXT,
+        city VARCHAR(100),
+        state VARCHAR(50),
+        zip_code VARCHAR(20),
+        latitude DECIMAL(10, 8),
+        longitude DECIMAL(11, 8),
+        rating DECIMAL(3, 2) DEFAULT 0,
+        is_verified BOOLEAN DEFAULT false,
+        is_active BOOLEAN DEFAULT true,
+        operating_hours JSONB,
+        services JSONB,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_providers_type ON providers(type);
+      CREATE INDEX IF NOT EXISTS idx_providers_city ON providers(city);
+      CREATE INDEX IF NOT EXISTS idx_providers_specialization ON providers(specialization);
+      CREATE INDEX IF NOT EXISTS idx_providers_is_active ON providers(is_active);
+
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS hospital_id INTEGER;
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS department_id INTEGER;
+      CREATE INDEX IF NOT EXISTS idx_providers_hospital_id ON providers(hospital_id);
+      CREATE INDEX IF NOT EXISTS idx_providers_department_id ON providers(department_id);
+
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS experience_years INTEGER;
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS consultation_fee NUMERIC(10,2);
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS subscription_tier VARCHAR(50);
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS bio TEXT;
+
+      CREATE TABLE IF NOT EXISTS department_users (
+        id SERIAL PRIMARY KEY,
+        department_id INTEGER NOT NULL,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        name VARCHAR(255),
+        role VARCHAR(50) DEFAULT 'department_admin',
+        is_active BOOLEAN DEFAULT true,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_department_users_department_id ON department_users(department_id);
+    `);
+    console.log('Provider Service database initialized');
+  } finally {
+    client.release();
+  }
+};
+
+module.exports = { pool, initDatabase };

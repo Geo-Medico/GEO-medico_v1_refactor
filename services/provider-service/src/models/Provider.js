@@ -1,0 +1,231 @@
+const { pool } = require('../config/database');
+const DepartmentModel = require('./Department');
+
+class ProviderModel {
+  static async create(providerData) {
+    const {
+      name,
+      type,
+      specialization,
+      licenseNumber,
+      experienceYears,
+      consultationFee,
+      subscriptionTier,
+      bio,
+      email,
+      phone,
+      address,
+      city,
+      state,
+      zipCode,
+      latitude,
+      longitude,
+      operatingHours,
+      services,
+      hospitalId,
+      departmentId,
+      departmentIds,
+    } = providerData;
+
+    const result = await pool.query(
+      `INSERT INTO providers 
+       (name, type, specialization, license_number, experience_years, consultation_fee, subscription_tier, bio,
+        email, phone, address, city, state, zip_code, 
+        latitude, longitude, operating_hours, services, hospital_id, department_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       RETURNING *`,
+      [
+        name,
+        type,
+        specialization,
+        licenseNumber,
+        experienceYears,
+        consultationFee,
+        subscriptionTier,
+        bio,
+        email,
+        phone,
+        address,
+        city,
+        state,
+        zipCode,
+        latitude,
+        longitude,
+        operatingHours,
+        services,
+        hospitalId || null,
+        departmentId || null,
+      ]
+    );
+    const provider = result.rows[0];
+
+    // If hospital and department IDs are provided, map them
+    if (provider.type === 'hospital' && Array.isArray(departmentIds)) {
+      await DepartmentModel.setHospitalDepartments(provider.id, departmentIds);
+    }
+
+    return provider;
+  }
+
+  static async findById(id) {
+    const result = await pool.query('SELECT * FROM providers WHERE id = $1', [id]);
+    return result.rows[0];
+  }
+
+  static async list(filters = {}) {
+    let query = 'SELECT * FROM providers WHERE is_active = true';
+    const values = [];
+    let paramIndex = 1;
+
+    if (filters.type) {
+      query += ` AND type = $${paramIndex}`;
+      values.push(filters.type);
+      paramIndex++;
+    }
+
+    if (filters.city) {
+      query += ` AND city ILIKE $${paramIndex}`;
+      values.push(`%${filters.city}%`);
+      paramIndex++;
+    }
+
+    if (filters.specialization) {
+      query += ` AND specialization ILIKE $${paramIndex}`;
+      values.push(`%${filters.specialization}%`);
+      paramIndex++;
+    }
+
+    if (filters.hospitalId) {
+      query += ` AND hospital_id = $${paramIndex}`;
+      values.push(filters.hospitalId);
+      paramIndex++;
+    }
+
+    if (filters.departmentId) {
+      query += ` AND department_id = $${paramIndex}`;
+      values.push(filters.departmentId);
+      paramIndex++;
+    }
+
+    if (filters.isVerified !== undefined) {
+      query += ` AND is_verified = $${paramIndex}`;
+      values.push(filters.isVerified);
+      paramIndex++;
+    }
+
+    query += ` ORDER BY rating DESC, name ASC`;
+
+    if (filters.limit) {
+      query += ` LIMIT $${paramIndex}`;
+      values.push(filters.limit);
+      paramIndex++;
+    }
+
+    if (filters.offset) {
+      query += ` OFFSET $${paramIndex}`;
+      values.push(filters.offset);
+    }
+
+    const result = await pool.query(query, values);
+    return result.rows;
+  }
+
+  static async update(id, providerData) {
+    const fields = [];
+    const values = [];
+    let paramIndex = 1;
+
+    const mapping = {
+      name: 'name',
+      type: 'type',
+      specialization: 'specialization',
+      licenseNumber: 'license_number',
+      licensenumber: 'license_number',
+      license_number: 'license_number',
+      experienceYears: 'experience_years',
+      experience_years: 'experience_years',
+      consultationFee: 'consultation_fee',
+      consultation_fee: 'consultation_fee',
+      subscriptionTier: 'subscription_tier',
+      subscription_tier: 'subscription_tier',
+      bio: 'bio',
+      rating: 'rating',
+      email: 'email',
+      phone: 'phone',
+      address: 'address',
+      city: 'city',
+      state: 'state',
+      zipCode: 'zip_code',
+      zip_code: 'zip_code',
+      latitude: 'latitude',
+      longitude: 'longitude',
+      operatingHours: 'operating_hours',
+      operating_hours: 'operating_hours',
+      services: 'services',
+      is_active: 'is_active',
+      isActive: 'is_active',
+      hospitalId: 'hospital_id',
+      hospital_id: 'hospital_id',
+      departmentId: 'department_id',
+      department_id: 'department_id',
+    };
+
+    Object.keys(providerData).forEach((key) => {
+      if (providerData[key] !== undefined && mapping[key]) {
+        const column = mapping[key];
+        fields.push(`${column} = $${paramIndex}`);
+        values.push(providerData[key]);
+        paramIndex++;
+      }
+    });
+
+    fields.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(id);
+
+    const query = `UPDATE providers SET ${fields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
+    const result = await pool.query(query, values);
+    const provider = result.rows[0];
+
+    // If departmentIds provided for a hospital, update mapping
+    if (provider && provider.type === 'hospital' && providerData.departmentIds) {
+      await DepartmentModel.setHospitalDepartments(provider.id, providerData.departmentIds);
+    }
+
+    return provider;
+  }
+
+  static async delete(id) {
+    await pool.query('DELETE FROM providers WHERE id = $1', [id]);
+  }
+
+  static async searchNearby(latitude, longitude, radiusKm = 10, filters = {}) {
+    let query = `
+      SELECT *, 
+        (6371 * acos(cos(radians($1)) * cos(radians(latitude)) * 
+        cos(radians(longitude) - radians($2)) + sin(radians($1)) * sin(radians(latitude)))) AS distance
+      FROM providers 
+      WHERE is_active = true
+        AND latitude IS NOT NULL 
+        AND longitude IS NOT NULL
+    `;
+    
+    const values = [latitude, longitude];
+    let paramIndex = 3;
+
+    if (filters.type) {
+      query += ` AND type = $${paramIndex}`;
+      values.push(filters.type);
+      paramIndex++;
+    }
+
+    query += ` HAVING distance < $${paramIndex}`;
+    values.push(radiusKm);
+
+    query += ` ORDER BY distance ASC`;
+
+    const result = await pool.query(query, values);
+    return result.rows;
+  }
+}
+
+module.exports = ProviderModel;

@@ -1,0 +1,35 @@
+{
+  "name": "healthcare-platform",
+  "version": "1.0.0",
+  "description": "Microservices-based healthcare platform",
+  "main": "index.js",
+  "scripts": {
+    "install:all": "npm run install:services && npm run install:gateway && npm run install:frontend",
+    "install:services": "cd services/user-service && npm install && cd ../provider-service && npm install && cd ../appointment-service && npm install && cd ../medical-records-service && npm install && cd ../consent-service && npm install && cd ../billing-service && npm install && cd ../analytics-service && npm install",
+    "install:gateway": "cd api-gateway && npm install",
+    "install:frontend": "cd frontend && npm install",
+    "dev:user": "cd services/user-service && npm run dev",
+    "dev:provider": "cd services/provider-service && npm run dev",
+    "dev:appointment": "cd services/appointment-service && npm run dev",
+    "dev:records": "cd services/medical-records-service && npm run dev",
+    "dev:consent": "cd services/consent-service && npm run dev",
+    "dev:billing": "cd services/billing-service && npm run dev",
+    "dev:analytics": "cd services/analytics-service && npm run dev",
+    "dev:gateway": "cd api-gateway && npm run dev",
+    "dev:frontend": "cd frontend && npm start",
+    "docker:build": "docker-compose build",
+    "docker:up": "docker-compose up",
+    "docker:down": "docker-compose down"
+  },
+  "keywords": [
+    "healthcare",
+    "microservices",
+    "gcp",
+    "kubernetes"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^17.3.1"
+  }
+}

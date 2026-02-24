@@ -1,0 +1,66 @@
+import React from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { Box } from '@mui/material';
+import Navigation from './components/Navigation';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import Dashboard from './pages/Dashboard';
+import Providers from './pages/Providers';
+import Appointments from './pages/Appointments';
+import MedicalRecords from './pages/MedicalRecords';
+import Billing from './pages/Billing';
+import Consents from './pages/Consents';
+import AdminUsers from './pages/AdminUsers';
+import HospitalAdmin from './pages/HospitalAdmin';
+import HospitalDepartment from './pages/HospitalDepartment';
+import DepartmentLogin from './pages/DepartmentLogin';
+import DepartmentDashboard from './pages/DepartmentDashboard';
+import DepartmentAccess from './pages/DepartmentAccess';
+import { useAuth } from './context/AuthContext';
+import Landing from './pages/Landing';
+
+function App() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <Box>Loading...</Box>;
+  }
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      <Navigation />
+      <Box component="main" sx={{ flexGrow: 1, p: 3, mt: 8 }}>
+        <Routes>
+          <Route index element={user ? <Navigate to="/dashboard" /> : <Landing />} />
+          <Route path="/" element={user ? <Navigate to="/dashboard" /> : <Landing />} />
+          <Route path="/login" element={user ? <Navigate to="/dashboard" /> : <Login />} />
+          <Route path="/register" element={user ? <Navigate to="/dashboard" /> : <Register />} />
+          <Route path="/dashboard" element={user ? <Dashboard /> : <Navigate to="/login" />} />
+          <Route path="/providers" element={user ? <Providers /> : <Navigate to="/login" />} />
+          <Route path="/appointments" element={user ? <Appointments /> : <Navigate to="/login" />} />
+          <Route path="/records" element={user ? <MedicalRecords /> : <Navigate to="/login" />} />
+          <Route path="/billing" element={user ? <Billing /> : <Navigate to="/login" />} />
+          <Route path="/consents" element={user ? <Consents /> : <Navigate to="/login" />} />
+          <Route
+            path="/admin/users"
+            element={user ? (user.role === 'admin' ? <AdminUsers /> : <Navigate to="/" />) : <Navigate to="/login" />}
+          />
+          <Route
+            path="/hospital/admin"
+            element={user ? (user.role === 'hospital' ? <HospitalAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
+          />
+          <Route
+            path="/hospital/departments/:departmentId"
+            element={user ? (user.role === 'hospital' ? <HospitalDepartment /> : <Navigate to="/" />) : <Navigate to="/login" />}
+          />
+          <Route path="/department/access" element={<DepartmentAccess />} />
+          <Route path="/department/:departmentId/login" element={<DepartmentLogin />} />
+          <Route path="/department/:departmentId/dashboard" element={<DepartmentDashboard />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Box>
+    </Box>
+  );
+}
+
+export default App;
