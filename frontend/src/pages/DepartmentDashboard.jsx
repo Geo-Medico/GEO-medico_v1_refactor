@@ -22,6 +22,9 @@ const DepartmentDashboard = () => {
   useEffect(() => {
     const token = localStorage.getItem('deptToken');
     const storedDept = localStorage.getItem('deptDepartmentId');
+    if (storedDept) {
+      localStorage.setItem('deptDepartmentId', String(storedDept));
+    }
     if (!token || storedDept !== String(departmentId)) {
       navigate(`/department/${departmentId}/login`);
       return;
@@ -63,6 +66,26 @@ const DepartmentDashboard = () => {
         <Typography variant="body2" color="text.secondary">
           Department ID: {departmentId}
         </Typography>
+
+        <Paper sx={{ p: 2.5 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap flexWrap="wrap">
+            <Button variant="contained" onClick={() => navigate(`/hospital/departments/${departmentId}`)}>
+              Doctors / Providers
+            </Button>
+            <Button variant="outlined" onClick={() => navigate(`/appointments?departmentId=${departmentId}`)}>
+              Appointments
+            </Button>
+            <Button variant="outlined" onClick={() => navigate(`/records?departmentId=${departmentId}`)}>
+              Records
+            </Button>
+            <Button variant="outlined" onClick={() => navigate(`/billing?departmentId=${departmentId}`)}>
+              Billing
+            </Button>
+            <Button variant="text" onClick={() => navigate('/hospital/admin')}>
+              Back to Hospital Admin
+            </Button>
+          </Stack>
+        </Paper>
 
         {status.message && <Alert severity={status.type === 'error' ? 'error' : 'success'}>{status.message}</Alert>}
 

@@ -25,22 +25,26 @@ const HospitalAdmin = () => {
   const [hospitalProviderId, setHospitalProviderId] = useState(null);
   const [departments, setDepartments] = useState([]);
   const [linked, setLinked] = useState([]);
+  const [staff, setStaff] = useState([]);
   const [selectedDeptId, setSelectedDeptId] = useState('');
   const [newDept, setNewDept] = useState({ name: '', description: '', phone: '' });
   const [status, setStatus] = useState({ type: '', message: '' });
   const [deptUserStatus, setDeptUserStatus] = useState({ type: '', message: '' });
   const [deptUserForm, setDeptUserForm] = useState({ departmentId: '', email: '', password: '', name: '' });
+  const [staffStatus, setStaffStatus] = useState({ type: '', message: '' });
 
   const hospitalEmail = useMemo(() => (user?.email || '').toLowerCase(), [user?.email]);
 
   useEffect(() => {
+    if (!hospitalEmail) return; // wait for user to load
     loadCatalog();
-    loadHospitalProvider();
+    ensureHospitalProvider();
   }, [hospitalEmail]);
 
   useEffect(() => {
     if (hospitalProviderId) {
       loadLinked();
+      loadStaff();
     }
   }, [hospitalProviderId]);
 
@@ -53,19 +57,38 @@ const HospitalAdmin = () => {
     }
   };
 
-  const loadHospitalProvider = async () => {
+  const ensureHospitalProvider = async () => {
     try {
       const res = await api.get('/providers', { params: { type: 'hospital' } });
       const list = res.data?.providers || [];
       const match = list.find((p) => p.email && p.email.toLowerCase() === hospitalEmail);
       if (match) {
         setHospitalProviderId(match.id);
-      } else {
-        setStatus({ type: 'error', message: 'No hospital provider record found for this account.' });
+        return match.id;
       }
+
+      // Auto-create a hospital provider record for this account if missing
+      const nameFromUser = `${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim();
+      const payload = {
+        name: nameFromUser || user?.email || 'Hospital Account',
+        type: 'hospital',
+        email: user?.email,
+        phone: user?.phone || user?.phoneNumber || '',
+      };
+      const createRes = await api.post('/providers', payload);
+      const createdId = createRes.data?.provider?.id || createRes.data?.id;
+      if (createdId) {
+        setHospitalProviderId(createdId);
+        setStatus({ type: 'success', message: 'Hospital provider record auto-created for this account.' });
+        return createdId;
+      }
+      setStatus({ type: 'error', message: 'Could not create hospital provider record.' });
+      return null;
     } catch (err) {
-      console.error('Failed to load hospital provider', err);
-      setStatus({ type: 'error', message: 'Unable to load hospital provider.' });
+      console.error('Failed to load/create hospital provider', err);
+      const msg = err.response?.data?.error || 'Unable to load hospital provider.';
+      setStatus({ type: 'error', message: msg });
+      return null;
     }
   };
 
@@ -76,6 +99,16 @@ const HospitalAdmin = () => {
     } catch (err) {
       console.error('Failed to load hospital departments', err);
       setStatus({ type: 'error', message: 'Unable to load linked departments.' });
+    }
+  };
+
+  const loadStaff = async () => {
+    try {
+      const res = await api.get('/providers', { params: { hospitalId: hospitalProviderId } });
+      setStaff(res.data?.providers || res.data || []);
+    } catch (err) {
+      console.error('Failed to load staff providers', err);
+      setStaffStatus({ type: 'error', message: 'Unable to load doctors/nurses for this hospital.' });
     }
   };
 
@@ -150,6 +183,27 @@ const HospitalAdmin = () => {
 
   const linkedIds = useMemo(() => new Set((linked || []).map((d) => d.id)), [linked]);
 
+  const departmentOptions = useMemo(() => linked.map((d) => ({ id: d.id, name: d.name })), [linked]);
+
+  const handleStaffDepartmentChange = async (providerId, departmentId) => {
+    setStaffStatus({ type: '', message: '' });
+    const nextDept = departmentId ? Number(departmentId) : null;
+    try {
+      const res = await api.put(`/providers/${providerId}`, {
+        departmentId: nextDept,
+        hospitalId: hospitalProviderId,
+      });
+      const updated = res.data?.provider || res.data;
+      if (updated) {
+        setStaff((prev) => prev.map((p) => (p.id === providerId ? updated : p)));
+        setStaffStatus({ type: 'success', message: 'Department assignment updated.' });
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Failed to update department assignment.';
+      setStaffStatus({ type: 'error', message: msg });
+    }
+  };
+
   return (
     <Container maxWidth="lg">
       <Stack spacing={3}>
@@ -198,6 +252,13 @@ const HospitalAdmin = () => {
                         to={`/department/${d.id}/login`}
                         size="small"
                         variant="outlined"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            localStorage.setItem('deptDepartmentId', String(d.id));
+                            localStorage.setItem('deptDepartmentName', d.name || 'Department');
+                            localStorage.setItem('deptHospitalName', (user?.firstName || user?.first_name || user?.name || user?.email || 'Hospital'));
+                          }
+                        }}
                       >
                         Dept Portal
                       </Button>
@@ -217,6 +278,69 @@ const HospitalAdmin = () => {
                   <TableCell colSpan={4} align="center">
                     <Typography variant="body2" color="text.secondary">
                       No departments linked yet.
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </Paper>
+
+        <Paper sx={{ p: 3 }}>
+          <Typography variant="h6" gutterBottom>
+            Assign Doctors/Nurses to Departments
+          </Typography>
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            Select a department for each doctor or nurse belonging to this hospital.
+          </Typography>
+          {staffStatus.message && (
+            <Alert severity={staffStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+              {staffStatus.message}
+            </Alert>
+          )}
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Name</TableCell>
+                <TableCell>Type</TableCell>
+                <TableCell>Email</TableCell>
+                <TableCell>Phone</TableCell>
+                <TableCell>Department</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {staff
+                .filter((p) => p.type === 'doctor' || p.type === 'nurse')
+                .map((p) => (
+                  <TableRow key={p.id} hover>
+                    <TableCell>{p.name || '—'}</TableCell>
+                    <TableCell sx={{ textTransform: 'capitalize' }}>{p.type}</TableCell>
+                    <TableCell>{p.email || '—'}</TableCell>
+                    <TableCell>{p.phone || '—'}</TableCell>
+                    <TableCell>
+                      <TextField
+                        select
+                        size="small"
+                        value={p.department_id || p.departmentId || ''}
+                        onChange={(e) => handleStaffDepartmentChange(p.id, e.target.value)}
+                        SelectProps={{ displayEmpty: true }}
+                        sx={{ minWidth: 160 }}
+                      >
+                        <MenuItem value="">Unassigned</MenuItem>
+                        {departmentOptions.map((d) => (
+                          <MenuItem key={d.id} value={d.id}>
+                            {d.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              {staff.filter((p) => p.type === 'doctor' || p.type === 'nurse').length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} align="center">
+                    <Typography variant="body2" color="text.secondary">
+                      No doctors or nurses found for this hospital.
                     </Typography>
                   </TableCell>
                 </TableRow>

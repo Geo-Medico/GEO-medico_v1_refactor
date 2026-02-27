@@ -137,4 +137,45 @@ router.post('/:id/cancel', async (req, res, next) => {
   }
 });
 
+router.put(
+  '/:id/voice-note',
+  [
+    body('transcript').optional().isString(),
+    body('audioBase64').optional().isString(),
+    body('mimeType').optional().isString(),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      const { id } = req.params;
+      const { transcript, audioBase64, mimeType } = req.body;
+      if (
+        transcript === undefined &&
+        audioBase64 === undefined &&
+        mimeType === undefined
+      ) {
+        return res.status(400).json({ error: 'Provide transcript, audioBase64, or mimeType' });
+      }
+
+      const appointment = await AppointmentModel.update(id, {
+        voiceNoteTranscript: transcript ?? null,
+        voiceNoteAudioBase64: audioBase64 ?? null,
+        voiceNoteMimeType: mimeType ?? null,
+      });
+
+      if (!appointment) {
+        return res.status(404).json({ error: 'Appointment not found' });
+      }
+
+      res.json({ message: 'Voice note saved', appointment });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 module.exports = router;

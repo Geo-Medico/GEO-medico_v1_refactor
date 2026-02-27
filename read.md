@@ -116,7 +116,7 @@ erDiagram
 
 ## API docs (Swagger)
 - Swagger UI is exposed by the API Gateway at `/api/docs` (e.g., http://localhost:8088/api/docs). It documents proxied routes such as auth, providers, appointments, medical-records, billing, etc.
-- Health: gateway `/health`; services `/health` on their respective ports (3001â€“3007).
+- Health: gateway `/health`; services `/health` on their respective ports (3001–3007).
 - Example curl via gateway: `curl -H "Authorization: Bearer <TOKEN>" "http://localhost:8088/api/appointments"`
 
 ## Run locally (Windows PowerShell)
@@ -194,7 +194,7 @@ Health endpoints:
 
 ## Troubleshooting
 - 404s from frontend usually mean VITE_API_URL not pointing to the gateway or gateway not running.
-- Check service health endpoints (ports 3001â€“3007) and gateway /health on its port.
+- Check service health endpoints (ports 3001–3007) and gateway /health on its port.
 - Review logs: container logs (`docker logs <id>`), `kubectl logs`, or service console output.
 
 ## Deploy order (recommended)
@@ -206,3 +206,4 @@ Health endpoints:
 ## Credentials and demo
 - Create accounts via the frontend Register flow or POST to /api/auth/register through the gateway.
 - Seed data: use init-db.sql for reference; add your own seed scripts if needed.
+

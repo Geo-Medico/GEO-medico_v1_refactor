@@ -80,6 +80,8 @@ const DepartmentAccess = () => {
     setSubmitting(true);
     setStatus({ type: '', message: '' });
     try {
+      const selectedDept = departments.find((d) => String(d.id) === String(departmentId));
+      const selectedHosp = hospitals.find((h) => String(h.id) === String(hospitalId));
       const res = await deptApi.post('/department-auth/register', {
         departmentId,
         email: registerForm.email,
@@ -88,6 +90,8 @@ const DepartmentAccess = () => {
       });
       localStorage.setItem('deptToken', res.data.token);
       localStorage.setItem('deptDepartmentId', String(departmentId));
+      if (selectedDept) localStorage.setItem('deptDepartmentName', selectedDept.name || 'Department');
+      if (selectedHosp) localStorage.setItem('deptHospitalName', selectedHosp.name || selectedHosp.email || 'Hospital');
       setStatus({ type: 'success', message: 'Department user created. Redirecting...' });
       navigate(`/department/${departmentId}/dashboard`);
     } catch (err) {
@@ -104,6 +108,8 @@ const DepartmentAccess = () => {
     setSubmitting(true);
     setStatus({ type: '', message: '' });
     try {
+      const selectedDept = departments.find((d) => String(d.id) === String(departmentId));
+      const selectedHosp = hospitals.find((h) => String(h.id) === String(hospitalId));
       const res = await deptApi.post('/department-auth/login', {
         departmentId,
         email: loginForm.email,
@@ -111,6 +117,8 @@ const DepartmentAccess = () => {
       });
       localStorage.setItem('deptToken', res.data.token);
       localStorage.setItem('deptDepartmentId', String(departmentId));
+      if (selectedDept) localStorage.setItem('deptDepartmentName', selectedDept.name || 'Department');
+      if (selectedHosp) localStorage.setItem('deptHospitalName', selectedHosp.name || selectedHosp.email || 'Hospital');
       setStatus({ type: 'success', message: 'Logged in. Redirecting...' });
       navigate(`/department/${departmentId}/dashboard`);
     } catch (err) {

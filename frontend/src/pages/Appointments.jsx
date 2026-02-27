@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Container,
@@ -41,6 +41,8 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
     const [doctorProviderId, setDoctorProviderId] = useState(null);
     const [hospitalProviderId, setHospitalProviderId] = useState(null);
     const [providerMap, setProviderMap] = useState({});
+    const [providerDetails, setProviderDetails] = useState({});
+    const [hospitalMap, setHospitalMap] = useState({});
     const [patientsMap, setPatientsMap] = useState({});
     const [selectedAppointment, setSelectedAppointment] = useState(null);
     const [vitals, setVitals] = useState({ bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' });
@@ -70,8 +72,22 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
     const [visitStatus, setVisitStatus] = useState({ type: '', message: '' });
     const [visitRecord, setVisitRecord] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [voiceNote, setVoiceNote] = useState({
+      transcript: '',
+      audioBase64: '',
+      mimeType: '',
+      recording: false,
+      transcribing: false,
+      saving: false,
+      status: '',
+      error: '',
+    });
     const { user } = useAuth();
     const navigate = useNavigate();
+    const voiceServiceUrl = import.meta.env.VITE_VOICE_SERVICE_URL || 'http://localhost:9100';
+    const mediaRecorderRef = useRef(null);
+    const voiceChunksRef = useRef([]);
+    const voiceStreamRef = useRef(null);
 
     const canCreate = ['patient', 'admin', 'staff'].includes(user?.role);
     const isDoctor = user?.role === 'doctor';
@@ -111,6 +127,12 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       return Array.from(set);
     }, [labTemplates]);
 
+    const voiceNoteDataUrl = useMemo(() => {
+      if (!voiceNote.audioBase64) return '';
+      const type = voiceNote.mimeType || 'audio/webm';
+      return `data:${type};base64,${voiceNote.audioBase64}`;
+    }, [voiceNote.audioBase64, voiceNote.mimeType]);
+
     useEffect(() => {
       if (isDoctor) {
         fetchDoctorProvider();
@@ -138,6 +160,12 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
         fetchAppointments(hospitalProviderId);
       }
     }, [hospitalProviderId]);
+
+    useEffect(() => {
+      hydrateVoiceNoteFromAppointment(selectedAppointment);
+    }, [selectedAppointment]);
+
+    useEffect(() => () => cleanupVoiceRecorder(), []);
 
     const fetchAppointments = async (providerOverride) => {
       try {
@@ -193,13 +221,32 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
     const fetchProviders = async () => {
       try {
         const response = await api.get('/providers');
-        let list = (response.data.providers || []).filter((p) => p.type === 'doctor' || p.type === 'hospital');
+        const all = response.data.providers || [];
+        let list = all.filter((p) => p.type === 'doctor' || p.type === 'hospital');
         if (isHospital && user?.email) {
           list = list.filter((p) => p.type === 'hospital' && p.email && p.email.toLowerCase() === user.email.toLowerCase());
         }
+
+        const hospitalsById = all
+          .filter((p) => p.type === 'hospital')
+          .reduce((acc, p) => {
+            acc[p.id] = p.name || p.full_name || p.email || `Hospital ${p.id}`;
+            return acc;
+          }, {});
+
+        const detailMap = list.reduce((acc, p) => {
+          const displayName = p.name || p.full_name || p.email || `Provider ${p.id}`;
+          const hospitalId = p.hospital_id || p.hospitalId || null;
+          const hospitalName = p.type === 'hospital' ? displayName : hospitalsById[hospitalId];
+          acc[p.id] = { displayName, type: p.type, hospitalId, hospitalName };
+          return acc;
+        }, {});
+
+        setHospitalMap(hospitalsById);
+        setProviderDetails(detailMap);
         setProviders(list);
-        const map = list.reduce((acc, p) => {
-          acc[p.id] = p.name || p.full_name || p.email || `Provider ${p.id}`;
+        const map = Object.entries(detailMap).reduce((acc, [id, val]) => {
+          acc[id] = val.displayName;
           return acc;
         }, {});
         setProviderMap(map);
@@ -325,6 +372,22 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       }
     };
 
+    const blobToBase64 = (blob) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const result = reader.result || '';
+          if (typeof result === 'string') {
+            const [, b64 = result] = result.split(',');
+            resolve(b64);
+          } else {
+            resolve('');
+          }
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+
     const handleCreate = async (e) => {
       e.preventDefault();
       if (!formData.providerId || !formData.appointmentDate) {
@@ -375,6 +438,124 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       }
     };
 
+    const startVoiceRecording = async () => {
+      if (!canEditVisit || voiceNote.recording) return;
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        setVoiceNote((prev) => ({ ...prev, error: 'Browser microphone APIs are not supported.' }));
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceStreamRef.current = stream;
+        const recorder = new MediaRecorder(stream);
+        voiceChunksRef.current = [];
+        recorder.ondataavailable = (event) => {
+          if (event?.data && event.data.size > 0) {
+            voiceChunksRef.current.push(event.data);
+          }
+        };
+        recorder.onstop = async () => {
+          try {
+            const mimeType = recorder.mimeType || 'audio/webm';
+            const blob = new Blob(voiceChunksRef.current, { type: mimeType });
+            voiceChunksRef.current = [];
+            const base64 = await blobToBase64(blob);
+            setVoiceNote((prev) => ({
+              ...prev,
+              recording: false,
+              audioBase64: base64,
+              mimeType,
+              status: 'Recording captured. Ready to transcribe or save.',
+              error: '',
+            }));
+          } catch (err) {
+            setVoiceNote((prev) => ({ ...prev, recording: false, error: 'Could not process captured audio.' }));
+          } finally {
+            cleanupVoiceRecorder();
+          }
+        };
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+        setVoiceNote((prev) => ({ ...prev, recording: true, status: 'Recording... speak now.', error: '' }));
+      } catch (err) {
+        cleanupVoiceRecorder();
+        setVoiceNote((prev) => ({ ...prev, recording: false, error: 'Microphone permission denied or unavailable.' }));
+      }
+    };
+
+    const stopVoiceRecording = () => {
+      if (!voiceNote.recording) return;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+      if (voiceStreamRef.current) {
+        voiceStreamRef.current.getTracks().forEach((track) => track.stop());
+        voiceStreamRef.current = null;
+      }
+      setVoiceNote((prev) => ({ ...prev, status: 'Processing audio...', recording: false }));
+    };
+
+    const transcribeVoiceNote = async () => {
+      if (!voiceNote.audioBase64) {
+        setVoiceNote((prev) => ({ ...prev, error: 'Record audio before running transcription.' }));
+        return;
+      }
+      setVoiceNote((prev) => ({ ...prev, transcribing: true, error: '', status: 'Transcribing audio...' }));
+      try {
+        const response = await fetch(`${voiceServiceUrl}/transcribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audioContent: voiceNote.audioBase64,
+            mimeType: voiceNote.mimeType || 'audio/webm',
+            translateToEnglish: true,
+          }),
+        });
+        if (!response.ok) {
+          throw new Error('Transcription failed');
+        }
+        const data = await response.json();
+        const text = data?.translatedText || data?.originalText || '';
+        setVoiceNote((prev) => ({
+          ...prev,
+          transcribing: false,
+          transcript: text,
+          status: 'Transcription complete. Review before saving.',
+        }));
+      } catch (err) {
+        setVoiceNote((prev) => ({
+          ...prev,
+          transcribing: false,
+          error: 'Could not transcribe audio. Ensure the voice service is reachable.',
+        }));
+      }
+    };
+
+    const saveVoiceNote = async () => {
+      if (!selectedAppointment) return;
+      if (!voiceNote.audioBase64 && !voiceNote.transcript) {
+        setVoiceNote((prev) => ({ ...prev, error: 'Record audio or add a transcript before saving.' }));
+        return;
+      }
+      setVoiceNote((prev) => ({ ...prev, saving: true, error: '', status: 'Saving voice note...' }));
+      try {
+        const res = await api.put(`/appointments/${selectedAppointment.id}/voice-note`, {
+          transcript: voiceNote.transcript || null,
+          audioBase64: voiceNote.audioBase64 || null,
+          mimeType: voiceNote.mimeType || null,
+        });
+        const updated = res.data?.appointment || null;
+        if (updated) {
+          setAppointments((prev) => prev.map((appt) => (appt.id === updated.id ? updated : appt)));
+          setSelectedAppointment(updated);
+        }
+        setVoiceNote((prev) => ({ ...prev, saving: false, status: 'Voice note saved to this visit.' }));
+      } catch (error) {
+        const message = error.response?.data?.error || 'Could not save voice note.';
+        setVoiceNote((prev) => ({ ...prev, saving: false, error: message }));
+      }
+    };
+
     const getStatusColor = (status) => {
       switch (status) {
         case 'scheduled':
@@ -392,6 +573,49 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
 
     const canEditVisit = selectedAppointment?.status === 'scheduled';
 
+    const cleanupVoiceRecorder = () => {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      if (voiceStreamRef.current) {
+        voiceStreamRef.current.getTracks().forEach((track) => track.stop());
+        voiceStreamRef.current = null;
+      }
+      mediaRecorderRef.current = null;
+      voiceChunksRef.current = [];
+    };
+
+    const resetVoiceNoteState = (overrides = {}) => {
+      cleanupVoiceRecorder();
+      setVoiceNote({
+        transcript: '',
+        audioBase64: '',
+        mimeType: '',
+        recording: false,
+        transcribing: false,
+        saving: false,
+        status: '',
+        error: '',
+        ...overrides,
+      });
+    };
+
+    const hydrateVoiceNoteFromAppointment = (appointment) => {
+      if (!appointment) {
+        resetVoiceNoteState();
+        return;
+      }
+      setVoiceNote((prev) => ({
+        ...prev,
+        transcript: appointment.voice_note_transcript || '',
+        audioBase64: appointment.voice_note_audio_base64 || '',
+        mimeType: appointment.voice_note_mime_type || prev.mimeType,
+        recording: false,
+        transcribing: false,
+        saving: false,
+      }));
+    };
+
     const resetVisitState = () => {
       setVitals({ bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' });
       setSelectedLabs([]);
@@ -399,6 +623,7 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       setTemplateChoice('');
       setDoctorNotes('');
       setPrescriptionText('');
+      resetVoiceNoteState();
     };
 
     const openVisit = async (appointment) => {
@@ -633,7 +858,8 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
 
       const notesPart = doctorNotes ? `Notes: ${doctorNotes}` : '';
       const rxPart = prescriptionText ? `Rx: ${prescriptionText}` : '';
-      const detailParts = [selectedAppointment.reason || 'Visit', vitalsSummary, notesPart, rxPart].filter(Boolean);
+      const voicePart = voiceNote.transcript ? `Voice note: ${voiceNote.transcript}` : '';
+      const detailParts = [selectedAppointment.reason || 'Visit', vitalsSummary, notesPart, rxPart, voicePart].filter(Boolean);
       const combinedDescription = detailParts.join(' | ');
 
       const payload = {
@@ -925,7 +1151,16 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
                           {isDoctor ? (
                             <TableCell>{patientsMap[appointment.patient_id] || appointment.patient_id}</TableCell>
                           ) : (
-                            <TableCell>{providerMap[appointment.provider_id] || appointment.provider_id}</TableCell>
+                            <TableCell>
+                              <Stack spacing={0.25}>
+                                <Typography variant="body2">{providerMap[appointment.provider_id] || appointment.provider_id}</Typography>
+                                {providerDetails[appointment.provider_id]?.hospitalName && (
+                                  <Typography variant="caption" color="text.secondary">
+                                    {providerDetails[appointment.provider_id].hospitalName}
+                                  </Typography>
+                                )}
+                              </Stack>
+                            </TableCell>
                           )}
                           <TableCell>{appointment.reason || 'N/A'}</TableCell>
                           <TableCell>
@@ -1129,6 +1364,61 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
                     onChange={(e) => setDoctorNotes(e.target.value)}
                     disabled={!canEditVisit}
                   />
+
+                  <Typography variant="subtitle1">Voice note</Typography>
+                  <Stack spacing={1.5}>
+                    <Stack direction="row" spacing={1} flexWrap="wrap">
+                      <Button
+                        variant="contained"
+                        onClick={startVoiceRecording}
+                        disabled={!canEditVisit || voiceNote.recording}
+                      >
+                        {voiceNote.recording ? 'Recording…' : 'Start recording'}
+                      </Button>
+                      <Button variant="outlined" onClick={stopVoiceRecording} disabled={!voiceNote.recording}>
+                        Stop
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        onClick={transcribeVoiceNote}
+                        disabled={!canEditVisit || voiceNote.transcribing || !voiceNote.audioBase64}
+                      >
+                        {voiceNote.transcribing ? 'Transcribing…' : 'Transcribe' }
+                      </Button>
+                    </Stack>
+                    {voiceNoteDataUrl && (
+                      <audio controls src={voiceNoteDataUrl} style={{ width: '100%' }} />
+                    )}
+                    <TextField
+                      fullWidth
+                      multiline
+                      minRows={2}
+                      placeholder="Transcript from the recorded audio"
+                      value={voiceNote.transcript}
+                      onChange={(e) => setVoiceNote((prev) => ({ ...prev, transcript: e.target.value }))}
+                      disabled={!canEditVisit}
+                    />
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Button
+                        variant="contained"
+                        color="secondary"
+                        onClick={saveVoiceNote}
+                        disabled={
+                          !canEditVisit ||
+                          voiceNote.saving ||
+                          (!voiceNote.audioBase64 && !voiceNote.transcript)
+                        }
+                      >
+                        {voiceNote.saving ? 'Saving…' : 'Save voice note'}
+                      </Button>
+                      {voiceNote.status && (
+                        <Typography variant="caption" color="text.secondary">
+                          {voiceNote.status}
+                        </Typography>
+                      )}
+                    </Stack>
+                    {voiceNote.error && <Alert severity="error">{voiceNote.error}</Alert>}
+                  </Stack>
 
                   <Typography variant="subtitle1">Prescription</Typography>
                   <TextField

@@ -5,6 +5,7 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import CloseIcon from '@mui/icons-material/Close';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const personaRoutes = {
   patient: '/dashboard',
@@ -14,29 +15,37 @@ const personaRoutes = {
   pharmacy: '/billing',
 };
 
-const personaCopy = {
-  patient: 'Access appointments, records, and billing.',
-  doctor: 'Review schedules, patients, and records.',
-  nurse: 'Manage patient scheduling and coordination.',
-  admin: 'Oversee hospitals, departments, and users.',
-  pharmacy: 'Manage inventory, purchase orders, and shipments.',
-};
-
 const PersonaRouterBot = () => {
   const [open, setOpen] = useState(true);
   const [selection, setSelection] = useState('');
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { t } = useTranslation();
+
+  const personaOptions = useMemo(
+    () => [
+      { id: 'patient', label: t('roles.patient') },
+      { id: 'doctor', label: t('roles.doctor') },
+      { id: 'nurse', label: t('roles.nurse') },
+      { id: 'admin', label: t('roles.admin') },
+      { id: 'pharmacy', label: t('roles.pharmacy') },
+    ],
+    [t]
+  );
 
   const messages = useMemo(() => {
-    const base = [{ from: 'bot', text: 'Welcome! Which best describes you?' }];
+    const base = [{ from: 'bot', text: t('persona.bot.welcome') }];
     if (!selection) return base;
+    const selectedPersona = personaOptions.find((p) => p.id === selection);
+    const selectionCopy = t(`persona.bot.copy.${selection}`, {
+      defaultValue: t('persona.bot.fallback'),
+    });
     return [
       ...base,
-      { from: 'user', text: selection },
-      { from: 'bot', text: personaCopy[selection] || 'Choose the portal that fits your role.' },
+      { from: 'user', text: selectedPersona?.label || selection },
+      { from: 'bot', text: selectionCopy },
     ];
-  }, [selection]);
+  }, [selection, personaOptions, t]);
 
   const goToPortal = () => {
     const target = personaRoutes[selection] || '/login';
@@ -83,9 +92,9 @@ const PersonaRouterBot = () => {
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.5, bgcolor: 'primary.main', color: 'white' }}>
         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-          Abhi
+          {t('persona.bot.title')}
         </Typography>
-        <IconButton size="small" onClick={() => setOpen(false)} aria-label="Close helper" sx={{ color: 'white' }}>
+        <IconButton size="small" onClick={() => setOpen(false)} aria-label={t('common.close')} sx={{ color: 'white' }}>
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -113,13 +122,13 @@ const PersonaRouterBot = () => {
         <Divider />
 
         <Stack direction="row" flexWrap="wrap" gap={1}>
-          {['patient', 'doctor', 'nurse', 'admin', 'pharmacy'].map((role) => (
+          {personaOptions.map((role) => (
             <Chip
-              key={role}
-              label={role.charAt(0).toUpperCase() + role.slice(1)}
-              color={selection === role ? 'primary' : 'default'}
-              variant={selection === role ? 'filled' : 'outlined'}
-              onClick={() => setSelection(role)}
+              key={role.id}
+              label={role.label}
+              color={selection === role.id ? 'primary' : 'default'}
+              variant={selection === role.id ? 'filled' : 'outlined'}
+              onClick={() => setSelection(role.id)}
             />
           ))}
         </Stack>
@@ -130,22 +139,22 @@ const PersonaRouterBot = () => {
           <Stack spacing={1}>
             {user ? (
               <Button variant="contained" fullWidth onClick={goToPortal} endIcon={<ArrowForwardIcon />}>
-                Go to my portal
+                {t('persona.bot.cta.portal')}
               </Button>
             ) : (
               <>
                 <Button variant="contained" fullWidth onClick={goToLogin} endIcon={<ArrowForwardIcon />}>
-                  Login to continue
+                  {t('persona.bot.cta.login')}
                 </Button>
                 <Button variant="outlined" fullWidth onClick={goToRegister}>
-                  New here? Register
+                  {t('persona.bot.cta.register')}
                 </Button>
               </>
             )}
           </Stack>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            Pick a persona to continue.
+            {t('persona.bot.prompt')}
           </Typography>
         )}
       </Box>

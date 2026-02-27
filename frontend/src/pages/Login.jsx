@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
 import RoleChatbot from '../components/RoleChatbot';
+import { useTranslation } from 'react-i18next';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -20,6 +21,7 @@ const Login = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const persona = useMemo(() => searchParams.get('persona') || '', [searchParams]);
+  const { t } = useTranslation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -45,12 +47,12 @@ const Login = () => {
       >
         <Paper elevation={3} sx={{ p: 4, width: '100%' }}>
           <Typography component="h1" variant="h5" align="center" gutterBottom>
-            Sign in to GEO
+            {t('auth.login.title')}
           </Typography>
           {persona && (
             <Box sx={{ textAlign: 'center', mb: 1 }}>
               <Typography variant="body2" color="text.secondary">
-                You selected: {persona.charAt(0).toUpperCase() + persona.slice(1)} portal
+                {t('auth.login.selectedPersona', { persona: persona.charAt(0).toUpperCase() + persona.slice(1) })}
               </Typography>
             </Box>
           )}
@@ -64,7 +66,7 @@ const Login = () => {
               margin="normal"
               required
               fullWidth
-              label="Email Address"
+              label={t('auth.login.email')}
               autoComplete="email"
               autoFocus
               value={email}
@@ -74,7 +76,7 @@ const Login = () => {
               margin="normal"
               required
               fullWidth
-              label="Password"
+              label={t('auth.login.password')}
               type="password"
               autoComplete="current-password"
               value={password}
@@ -86,7 +88,7 @@ const Login = () => {
               variant="contained"
               sx={{ mt: 3, mb: 2 }}
             >
-              Sign In
+              {t('auth.login.submit')}
             </Button>
             <Box sx={{ textAlign: 'center' }}>
               <Link
@@ -94,7 +96,7 @@ const Login = () => {
                 style={{ textDecoration: 'none' }}
               >
                 <Typography variant="body2" color="primary">
-                  Don't have an account? Sign Up
+                  {t('auth.login.signupCta')}
                 </Typography>
               </Link>
             </Box>

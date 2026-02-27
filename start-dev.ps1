@@ -36,6 +36,10 @@ GCP_PROJECT_ID=your-project-id
 GCP_PUBSUB_ENABLED=false
 GCS_BUCKET_NAME=medical-records-bucket
 
+# Voice Transcription Service
+VOICE_SERVICE_URL=http://localhost:9000
+VOICE_SERVICE_TIMEOUT_MS=45000
+
 # Service Ports
 USER_SERVICE_PORT=3001
 PROVIDER_SERVICE_PORT=3002

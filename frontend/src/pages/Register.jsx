@@ -11,6 +11,7 @@ import {
   MenuItem,
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const Register = () => {
   const location = useLocation();
@@ -31,6 +32,7 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -82,7 +84,7 @@ const Register = () => {
       >
         <Paper elevation={3} sx={{ p: 4, width: '100%' }}>
           <Typography component="h1" variant="h5" align="center" gutterBottom>
-            Create Account
+            {t('auth.register.title')}
           </Typography>
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
@@ -95,7 +97,7 @@ const Register = () => {
                 margin="normal"
                 required
                 fullWidth
-                label="Hospital Name"
+                label={t('auth.register.hospitalName')}
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
@@ -106,7 +108,7 @@ const Register = () => {
                   margin="normal"
                   required
                   fullWidth
-                  label="First Name"
+                  label={t('auth.register.firstName')}
                   name="firstName"
                   value={formData.firstName}
                   onChange={handleChange}
@@ -115,7 +117,7 @@ const Register = () => {
                   margin="normal"
                   required
                   fullWidth
-                  label="Last Name"
+                  label={t('auth.register.lastName')}
                   name="lastName"
                   value={formData.lastName}
                   onChange={handleChange}
@@ -126,7 +128,7 @@ const Register = () => {
               margin="normal"
               required
               fullWidth
-              label="Email Address"
+              label={t('auth.register.email')}
               name="email"
               autoComplete="email"
               value={formData.email}
@@ -136,7 +138,7 @@ const Register = () => {
               margin="normal"
               required
               fullWidth
-              label="Password"
+              label={t('auth.register.password')}
               name="password"
               type="password"
               autoComplete="new-password"
@@ -146,7 +148,7 @@ const Register = () => {
             <TextField
               margin="normal"
               fullWidth
-              label="Phone"
+              label={t('auth.register.phone')}
               name="phone"
               value={formData.phone}
               onChange={handleChange}
@@ -156,23 +158,23 @@ const Register = () => {
               required
               fullWidth
               select
-              label="Role"
+              label={t('auth.register.role')}
               name="role"
               value={formData.role}
               onChange={handleChange}
             >
-              <MenuItem value="patient">Patient</MenuItem>
-              <MenuItem value="doctor">Doctor</MenuItem>
-              <MenuItem value="hospital">Hospital</MenuItem>
-              <MenuItem value="staff">Staff</MenuItem>
-              <MenuItem value="admin">Admin</MenuItem>
+              <MenuItem value="patient">{t('roles.patient')}</MenuItem>
+              <MenuItem value="doctor">{t('roles.doctor')}</MenuItem>
+              <MenuItem value="hospital">{t('roles.hospital')}</MenuItem>
+              <MenuItem value="staff">{t('roles.staff')}</MenuItem>
+              <MenuItem value="admin">{t('roles.admin')}</MenuItem>
             </TextField>
             {formData.role === 'hospital' && (
               <>
                 <TextField
                   margin="normal"
                   fullWidth
-                  label="Address"
+                  label={t('auth.register.address')}
                   name="address"
                   value={formData.address}
                   onChange={handleChange}
@@ -180,7 +182,7 @@ const Register = () => {
                 <TextField
                   margin="normal"
                   fullWidth
-                  label="Registration Number"
+                  label={t('auth.register.registrationNumber')}
                   name="registrationNumber"
                   value={formData.registrationNumber}
                   onChange={handleChange}
@@ -188,7 +190,7 @@ const Register = () => {
                 <TextField
                   margin="normal"
                   fullWidth
-                  label="Years of Service"
+                  label={t('auth.register.yearsOfService')}
                   name="yearsOfService"
                   type="number"
                   value={formData.yearsOfService}
@@ -198,9 +200,9 @@ const Register = () => {
                   select
                   margin="normal"
                   fullWidth
-                  label="Service Lines / Departments"
+                  label={t('auth.register.services')}
                   SelectProps={{ multiple: true, value: formData.services, onChange: handleServicesChange }}
-                  helperText="Choose all that apply"
+                  helperText={t('auth.register.servicesHelper')}
                 >
                   {['Cardiology','Orthopedics','OB/GYN','Pediatrics','Emergency','Oncology','Radiology','Pathology','Pharmacy','Lab'].map((svc) => (
                     <MenuItem key={svc} value={svc}>{svc}</MenuItem>
@@ -214,12 +216,12 @@ const Register = () => {
               variant="contained"
               sx={{ mt: 3, mb: 2 }}
             >
-              Sign Up
+              {t('auth.register.submit')}
             </Button>
             <Box sx={{ textAlign: 'center' }}>
               <Link to="/login" style={{ textDecoration: 'none' }}>
                 <Typography variant="body2" color="primary">
-                  Already have an account? Sign In
+                  {t('auth.register.loginCta')}
                 </Typography>
               </Link>
             </Box>

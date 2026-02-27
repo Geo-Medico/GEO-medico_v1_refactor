@@ -31,9 +31,9 @@ const HospitalDepartment = () => {
   const hospitalEmail = useMemo(() => (user?.email || '').toLowerCase(), [user?.email]);
 
   useEffect(() => {
-    if (!departmentId) return;
+    if (!departmentId || !hospitalEmail) return; // wait for user email and department id
     loadDepartment();
-    loadHospitalProvider();
+    ensureHospitalProvider();
   }, [departmentId, hospitalEmail]);
 
   useEffect(() => {
@@ -55,19 +55,37 @@ const HospitalDepartment = () => {
     }
   };
 
-  const loadHospitalProvider = async () => {
+  const ensureHospitalProvider = async () => {
     try {
       const res = await api.get('/providers', { params: { type: 'hospital' } });
       const list = res.data?.providers || [];
       const match = list.find((p) => p.email && p.email.toLowerCase() === hospitalEmail);
       if (match) {
         setHospitalProviderId(match.id);
-      } else {
-        setStatus({ type: 'error', message: 'No hospital provider record found for this account.' });
+        return match.id;
       }
+
+      const nameFromUser = `${user?.firstName || user?.first_name || ''} ${user?.lastName || user?.last_name || ''}`.trim();
+      const payload = {
+        name: nameFromUser || user?.email || 'Hospital Account',
+        type: 'hospital',
+        email: user?.email,
+        phone: user?.phone || user?.phoneNumber || '',
+      };
+      const createRes = await api.post('/providers', payload);
+      const createdId = createRes.data?.provider?.id || createRes.data?.id;
+      if (createdId) {
+        setHospitalProviderId(createdId);
+        setStatus({ type: 'success', message: 'Hospital provider record auto-created for this account.' });
+        return createdId;
+      }
+      setStatus({ type: 'error', message: 'Could not create hospital provider record.' });
+      return null;
     } catch (err) {
-      console.error('Failed to load hospital provider', err);
-      setStatus({ type: 'error', message: 'Unable to load hospital provider.' });
+      console.error('Failed to load/create hospital provider', err);
+      const msg = err.response?.data?.error || 'Unable to load hospital provider.';
+      setStatus({ type: 'error', message: msg });
+      return null;
     }
   };
 
@@ -104,7 +122,11 @@ const HospitalDepartment = () => {
   };
 
   const renderProviders = () => {
-    if (!providers || providers.length === 0) {
+    const filtered = (providers || []).filter(
+      (p) => String(p.department_id || p.departmentId || '') === String(departmentId)
+    );
+
+    if (!filtered || filtered.length === 0) {
       return (
         <TableRow>
           <TableCell colSpan={4} align="center">
@@ -115,7 +137,7 @@ const HospitalDepartment = () => {
         </TableRow>
       );
     }
-    return providers.map((p) => (
+    return filtered.map((p) => (
       <TableRow key={p.id} hover>
         <TableCell>{p.name}</TableCell>
         <TableCell>{p.type}</TableCell>

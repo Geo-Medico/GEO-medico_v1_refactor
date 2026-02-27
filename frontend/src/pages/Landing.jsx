@@ -16,10 +16,12 @@ import InventoryIcon from '@mui/icons-material/Inventory';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import PersonaRouterBot from '../components/PersonaRouterBot';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const Landing = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useTranslation();
 
   const userImages = [
     'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=1200&q=80', // patient
@@ -49,50 +51,59 @@ const Landing = () => {
     }
   };
 
+  const userChips = t('landing.sections.user.chips', { returnObjects: true }) || [];
+  const hospitalChips = t('landing.sections.hospital.chips', { returnObjects: true }) || [];
+  const pharmacyChips = t('landing.sections.pharmacy.chips', { returnObjects: true }) || [];
+
   const sections = [
     {
-      title: 'User Management',
-      subtitle: 'Patients, Doctors, Nurses',
-      description: 'Onboard and manage patients, doctors, nurses, and staff with secure access and role-aware workflows.',
+      key: 'user',
+      title: t('landing.sections.user.title'),
+      subtitle: t('landing.sections.user.subtitle'),
+      description: t('landing.sections.user.desc'),
       icon: <GroupIcon sx={{ fontSize: 36 }} />,
-      chips: ['Patients', 'Doctors', 'Nurses'],
+      chips: [
+        { id: 'patient', label: userChips[0] || t('roles.patient'), persona: 'patient' },
+        { id: 'doctor', label: userChips[1] || t('roles.doctor'), persona: 'doctor' },
+        { id: 'nurse', label: userChips[2] || t('roles.nurse'), persona: 'nurse' },
+      ],
       image: userImages[userImageIndex],
     },
     {
-      title: 'Hospital Management',
-      subtitle: 'Hospitals & Departments',
-      description: 'Manage hospitals, departments, and rosters. Admins oversee all onboarded locations in one place.',
+      key: 'hospital',
+      title: t('landing.sections.hospital.title'),
+      subtitle: t('landing.sections.hospital.subtitle'),
+      description: t('landing.sections.hospital.desc'),
       icon: <LocalHospitalIcon sx={{ fontSize: 36 }} />,
-      chips: ['Hospitals', 'Departments', 'Rosters'],
+      chips: [
+        { id: 'hospital', label: hospitalChips[0] || t('roles.hospital'), persona: 'hospital' },
+        { id: 'department', label: hospitalChips[1] || 'Departments' },
+        { id: 'roster', label: hospitalChips[2] || 'Rosters' },
+      ],
       image:
         'https://images.unsplash.com/photo-1504439468489-c8920d796a29?auto=format&fit=crop&w=1200&q=80',
     },
     {
-      title: 'Pharmacy Management',
-      subtitle: 'Inventory, Purchase, Orders, Shipment',
-      description: 'Track inventory, handle purchase orders, and manage fulfillment and shipments with audit trails.',
+      key: 'pharmacy',
+      title: t('landing.sections.pharmacy.title'),
+      subtitle: t('landing.sections.pharmacy.subtitle'),
+      description: t('landing.sections.pharmacy.desc'),
       icon: <InventoryIcon sx={{ fontSize: 36 }} />,
-      chips: ['Inventory', 'Purchasing', 'Shipments'],
+      chips: [
+        { id: 'inventory', label: pharmacyChips[0] || 'Inventory' },
+        { id: 'purchase', label: pharmacyChips[1] || 'Purchasing' },
+        { id: 'shipment', label: pharmacyChips[2] || 'Shipments' },
+      ],
       image: pharmacyImage,
     },
   ];
 
-  const roleFromChip = (chip) => {
-    const lower = chip.toLowerCase();
-    if (lower.startsWith('patient')) return 'patient';
-    if (lower.startsWith('doctor')) return 'doctor';
-    if (lower.startsWith('nurse')) return 'nurse';
-    if (lower.startsWith('hospital')) return 'hospital';
-    return '';
-  };
-
-  const handleChipClick = (sectionTitle, chip) => {
-    const persona = roleFromChip(chip);
-    if (!persona) return;
-    if (sectionTitle === 'User Management') {
-      navigate(`/login?persona=${persona}`);
-    } else if (sectionTitle === 'Hospital Management' && persona === 'hospital') {
-      navigate(`/register?role=hospital`);
+  const handleChipClick = (sectionKey, chip) => {
+    if (!chip.persona) return;
+    if (sectionKey === 'user') {
+      navigate(`/login?persona=${chip.persona}`);
+    } else if (sectionKey === 'hospital' && chip.persona === 'hospital') {
+      navigate('/register?role=hospital');
     }
   };
 
@@ -113,22 +124,22 @@ const Landing = () => {
             }}
           />
           <Stack spacing={2} sx={{ position: 'relative' }}>
-            <Chip label="Healthcare Ecosystem" color="primary" variant="outlined" sx={{ alignSelf: 'flex-start' }} />
+            <Chip label={t('landing.badge')} color="primary" variant="outlined" sx={{ alignSelf: 'flex-start' }} />
             <Typography variant="h3" fontWeight={700} gutterBottom>
-              GEO-Medico Healthcare ERP
+              {t('landing.title')}
             </Typography>
             <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 720 }}>
-              Comprehensive healthcare management platform with AI-powered diagnosis, multi-role dashboards, and seamless integration across all healthcare providers.
+              {t('landing.subtitle')}
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <Button variant="contained" size="large" startIcon={<RocketLaunchIcon />} onClick={quickStart}>
-                {user ? 'Go to dashboard' : 'Login to continue'}
+                {user ? t('landing.cta.primary') : t('landing.cta.primary.anon')}
               </Button>
               <Button variant="outlined" size="large" onClick={() => navigate('/register')}>
-                New user? Register
+                {t('landing.cta.register')}
               </Button>
               <Button variant="outlined" size="large" onClick={() => navigate('/department/access')}>
-                Department access
+                {t('landing.cta.department')}
               </Button>
             </Stack>
           </Stack>
@@ -138,7 +149,7 @@ const Landing = () => {
 
         <Grid container spacing={3}>
           {sections.map((section) => (
-            <Grid item xs={12} md={4} key={section.title}>
+            <Grid item xs={12} md={4} key={section.key}>
               <Paper elevation={1} sx={{ height: '100%', borderRadius: 2, overflow: 'hidden' }}>
                 {section.image && (
                   <Box
@@ -168,11 +179,11 @@ const Landing = () => {
                     <Stack direction="row" spacing={1} flexWrap="wrap">
                       {section.chips.map((c) => (
                           <Chip
-                            key={c}
-                            label={c}
+                            key={c.id}
+                            label={c.label}
                             size="small"
                             clickable
-                            onClick={() => handleChipClick(section.title, c)}
+                            onClick={() => handleChipClick(section.key, c)}
                           />
                       ))}
                     </Stack>

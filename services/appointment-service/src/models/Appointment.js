@@ -84,6 +84,15 @@ class AppointmentModel {
         case 'servedAt':
           column = 'served_at';
           break;
+        case 'voiceNoteTranscript':
+          column = 'voice_note_transcript';
+          break;
+        case 'voiceNoteAudioBase64':
+          column = 'voice_note_audio_base64';
+          break;
+        case 'voiceNoteMimeType':
+          column = 'voice_note_mime_type';
+          break;
         default:
           column = key;
       }

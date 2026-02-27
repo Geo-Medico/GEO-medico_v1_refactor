@@ -5,14 +5,25 @@ const cors = require('cors');
 const morgan = require('morgan');
 const swaggerUi = require('swagger-ui-express');
 const swaggerJsdoc = require('swagger-jsdoc');
+let fetchFn = global.fetch;
+if (!fetchFn) {
+  try {
+    fetchFn = require('node-fetch');
+  } catch (err) {
+    console.warn('node-fetch not installed; LLM greeting endpoint will be unavailable without global fetch');
+  }
+}
 
 const app = express();
 const PORT = process.env.API_GATEWAY_PORT || 8088;
+const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'gemma:2b';
+const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS || 15000);
 
 // Middleware
 app.use(cors());
 app.use(morgan('dev'));
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // Health check
 app.get('/health', (req, res) => {
@@ -120,6 +131,35 @@ const swaggerSpec = swaggerJsdoc({
           },
         },
       },
+      '/api/hospital-admin/departments': {
+        get: {
+          summary: 'List departments for a hospital (proxy)',
+          security: [{ bearerAuth: [] }],
+          responses: { 200: { description: 'Departments list' }, 400: { description: 'Missing hospitalProviderId' } },
+        },
+      },
+      '/api/department-auth/login': {
+        post: {
+          summary: 'Department user login (proxy)',
+          security: [],
+          responses: { 200: { description: 'Token returned' }, 400: { description: 'Bad request' }, 401: { description: 'Invalid credentials' } },
+        },
+      },
+      '/api/department-auth/register': {
+        post: {
+          summary: 'Department user registration (proxy)',
+          security: [],
+          responses: { 201: { description: 'Registered' }, 400: { description: 'Bad request' }, 409: { description: 'Email already registered' } },
+        },
+      },
+      '/api/department-dashboard/{departmentId}': {
+        get: {
+          summary: 'Department dashboard data (proxy)',
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'departmentId', in: 'path', required: true, schema: { type: 'integer', example: 1 } }],
+          responses: { 200: { description: 'Dashboard data' }, 404: { description: 'Not found' } },
+        },
+      },
       '/api/appointments': {
         get: {
           summary: 'List appointments',
@@ -169,6 +209,125 @@ const swaggerSpec = swaggerJsdoc({
           responses: { 200: { description: 'Billing proxy' }, 401: { description: 'Unauthorized' } },
         },
       },
+      '/api/llm/greeting': {
+        post: {
+          summary: 'Generate a short time-aware greeting for the chatbot via Ollama',
+          security: [],
+          requestBody: {
+            required: false,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string', example: 'Abhi' },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: 'Greeting returned',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      greeting: { type: 'string', example: 'Hi, this is Abhi. Good evening!' },
+                      model: { type: 'string', example: 'llama3' },
+                      source: { type: 'string', example: 'ollama' },
+                    },
+                  },
+                },
+              },
+            },
+            503: { description: 'LLM unavailable' },
+          },
+        },
+      },
+      '/api/llm/recommendation': {
+        post: {
+          summary: 'Recommend a department/doctor direction for a symptom via Ollama',
+          security: [],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    symptom: { type: 'string', example: 'chest pain and shortness of breath' },
+                  },
+                  required: ['symptom'],
+                },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: 'Recommendation returned',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      recommendation: { type: 'string', example: 'Cardiology. Chest pain needs ECG and troponin; book the earliest slot.' },
+                      model: { type: 'string', example: 'llama3' },
+                      source: { type: 'string', example: 'ollama' },
+                    },
+                  },
+                },
+              },
+            },
+            400: { description: 'Missing symptom' },
+            503: { description: 'LLM unavailable' },
+          },
+        },
+      },
+      '/api/voice-symptoms': {
+        post: {
+          summary: 'Transcribe Odia speech to English text using Google Cloud APIs',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    audioContent: { type: 'string', description: 'Base64 audio (no data URL prefix)' },
+                    languageCode: { type: 'string', example: 'or-IN' },
+                    mimeType: { type: 'string', example: 'audio/webm' },
+                  },
+                  required: ['audioContent'],
+                },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: 'Transcript and translation returned',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      originalText: { type: 'string' },
+                      translatedText: { type: 'string' },
+                      languageCode: { type: 'string', example: 'or-IN' },
+                    },
+                  },
+                },
+              },
+            },
+            400: { description: 'Invalid payload' },
+            401: { description: 'Unauthorized' },
+            422: { description: 'No speech detected' },
+            503: { description: 'Speech service unavailable' },
+          },
+        },
+      },
     },
   },
   apis: [],
@@ -206,7 +365,11 @@ app.use('/api/auth', createProxy(services.auth));
 app.use('/api/users', createProxy(services.user));
 app.use('/api/providers', createProxy(services.provider));
 app.use('/api/departments', createProxy(services.provider));
+app.use('/api/hospital-admin', createProxy(services.provider));
+app.use('/api/department-auth', createProxy(services.provider));
+app.use('/api/department-dashboard', createProxy(services.provider));
 app.use('/api/appointments', createProxy(services.appointment));
+app.use('/api/voice-symptoms', createProxy(services.appointment));
 app.use(
   '/api/medical-records',
   createProxy(services['medical-records'], { '^/api/medical-records': '/api/records' })
@@ -220,6 +383,83 @@ app.use('/api/vitals', createProxy(services['medical-records'], { '^/api/vitals'
 app.use('/api/consents', createProxy(services.consent));
 app.use('/api/billing', createProxy(services.billing));
 app.use('/api/analytics', createProxy(services.analytics));
+
+// Lightweight LLM endpoint for chatbot greeting (non-streaming)
+app.post('/api/llm/greeting', async (req, res) => {
+  const name = (req.body?.name || 'Abhi').trim() || 'Abhi';
+  const hour = new Date().getHours();
+  const timeGreeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night';
+  const prompt = `You are ${name}. Say exactly "Hi, this is ${name}." then add a ${timeGreeting.toLowerCase()} greeting. Keep it under 20 words.`;
+
+  if (!fetchFn) {
+    return res.status(503).json({ error: 'LLM unavailable' });
+  }
+
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        prompt,
+        stream: false,
+        options: { temperature: 0.2 },
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error('Ollama greeting failed:', response.status, text);
+      return res.status(503).json({ error: 'LLM unavailable' });
+    }
+
+    const data = await response.json();
+    const greeting = (data?.response || '').trim();
+    if (!greeting) {
+      return res.status(503).json({ error: 'Empty LLM response' });
+    }
+
+    res.json({ greeting, model: OLLAMA_MODEL, source: 'ollama' });
+  } catch (err) {
+    console.error('Ollama greeting error:', err.message);
+    res.status(503).json({ error: 'LLM unavailable' });
+  }
+});
+
+// Symptom-based recommendation via Ollama
+app.post('/api/llm/recommendation', async (req, res) => {
+  if (!fetchFn) return res.status(503).json({ error: 'LLM unavailable' });
+  const symptom = (req.body?.symptom || '').trim();
+  if (!symptom) return res.status(400).json({ error: 'symptom is required' });
+
+  const prompt = `You are triage assistant Abhi. Symptom: "${symptom}". Recommend one department or specialty and a concise action in under 30 words. Example: "Cardiology: Chest pain needs ECG; book nearest cardiologist."`;
+
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0.2 } }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error('Ollama recommend failed:', response.status, text);
+      return res.status(503).json({ error: 'LLM unavailable' });
+    }
+
+    const data = await response.json();
+    const recommendation = (data?.response || '').trim();
+    if (!recommendation) return res.status(503).json({ error: 'Empty LLM response' });
+    res.json({ recommendation, model: OLLAMA_MODEL, source: 'ollama' });
+  } catch (err) {
+    console.error('Ollama recommend error:', err.message);
+    res.status(503).json({ error: 'LLM unavailable' });
+  }
+});
 
 // Swagger UI
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));

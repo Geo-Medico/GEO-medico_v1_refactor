@@ -1,15 +1,27 @@
 import React from 'react';
-import { AppBar, Toolbar, Typography, Button, Box } from '@mui/material';
+import { AppBar, Toolbar, Typography, Button, Box, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import LogoutIcon from '@mui/icons-material/Logout';
+import { useTranslation } from 'react-i18next';
 
 const Navigation = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
 
   const brandForRole = () => {
+    // If in a department portal session, show GEO-<hospital>-<department>
+    if (typeof window !== 'undefined') {
+      const deptToken = localStorage.getItem('deptToken');
+      const deptName = localStorage.getItem('deptDepartmentName');
+      const hospName = localStorage.getItem('deptHospitalName');
+      if (deptToken && deptName && hospName) {
+        return `GEO-${hospName}-${deptName}`;
+      }
+    }
+
     if (!user?.role) return 'GEO-Medico';
     if (user.role === 'hospital') {
       const hospitalName = user.firstName || user.first_name || user.name || user.email || 'Hospital';
@@ -26,6 +38,14 @@ const Navigation = () => {
     navigate('/login');
   };
 
+  const handleLangChange = (e) => {
+    const nextLang = e.target.value;
+    i18n.changeLanguage(nextLang);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lang', nextLang);
+    }
+  };
+
   return (
     <AppBar position="fixed">
       <Toolbar>
@@ -33,56 +53,69 @@ const Navigation = () => {
         <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
           {brandForRole()}
         </Typography>
-        <Box sx={{ display: 'flex', gap: 2 }}>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel sx={{ color: 'white' }}>{t('nav.language')}</InputLabel>
+            <Select
+              value={i18n.language}
+              label={t('nav.language')}
+              onChange={handleLangChange}
+              sx={{ color: 'white', borderColor: 'white', '.MuiOutlinedInput-notchedOutline': { borderColor: 'white' } }}
+            >
+              <MenuItem value="en">English</MenuItem>
+              <MenuItem value="hi">हिन्दी</MenuItem>
+              <MenuItem value="or">ଓଡିଆ</MenuItem>
+            </Select>
+          </FormControl>
           <Button color="inherit" component={Link} to="/">
-            Home
+            {t('nav.home')}
           </Button>
           <Button color="inherit" component={Link} to="/department/access">
-            Department Access
+            {t('nav.departmentAccess')}
           </Button>
           {user ? (
             <>
               <Button color="inherit" component={Link} to="/dashboard">
-                Dashboard
+                {t('nav.dashboard')}
               </Button>
               <Button color="inherit" component={Link} to="/providers">
-                Providers
+                {t('nav.providers')}
               </Button>
               <Button color="inherit" component={Link} to="/appointments">
-                Appointments
+                {t('nav.appointments')}
               </Button>
               <Button color="inherit" component={Link} to="/records">
-                Records
+                {t('nav.records')}
               </Button>
               {user?.role === 'patient' && (
                 <Button color="inherit" component={Link} to="/consents">
-                  Consents
+                  {t('nav.consents')}
                 </Button>
               )}
               <Button color="inherit" component={Link} to="/billing">
-                Billing
+                {t('nav.billing')}
               </Button>
               {user?.role === 'admin' && (
                 <Button color="inherit" component={Link} to="/admin/users">
-                  Admin
+                  {t('nav.admin')}
                 </Button>
               )}
               {user?.role === 'hospital' && (
                 <Button color="inherit" component={Link} to="/hospital/admin">
-                  Hospital Admin
+                  {t('nav.hospitalAdmin')}
                 </Button>
               )}
               <Button color="inherit" onClick={handleLogout} startIcon={<LogoutIcon />}>
-                Logout
+                {t('nav.logout')}
               </Button>
             </>
           ) : (
             <>
               <Button color="inherit" component={Link} to="/login">
-                Login
+                {t('nav.login')}
               </Button>
               <Button color="inherit" component={Link} to="/register">
-                Register
+                {t('nav.register')}
               </Button>
             </>
           )}

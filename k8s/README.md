@@ -7,6 +7,37 @@
 3. `gcloud` CLI installed and authenticated
 4. Docker images built and pushed to GCR
 
+## 🚀 Automated GKE Deployment (PowerShell)
+
+For Windows users (or anyone with PowerShell 7), run the end-to-end script located at `scripts/deploy-gke.ps1`:
+
+```powershell
+# 1) Authenticate if you have not already done so
+gcloud auth login
+
+# 2) Deploy (defaults: us-central1-a zone, e2-standard-4 nodes)
+.\scripts\deploy-gke.ps1 -ProjectId YOUR_PROJECT_ID
+edeploy-gke.ps1 -ProjectId YOUR_PROJECT_ID
+```
+
+Key switches:
+
+- `-SkipBuild`: reuse previously pushed images
+- `-SkipClusterCreate`: target an existing cluster without create attempt
+- `-Zone` / `-Region`: change the deployment location (set one or the other)
+- `-MinNodes`, `-MaxNodes`, `-MachineType`: tune cluster resources
+
+What the script does:
+
+1. Verifies `gcloud`, `kubectl`, and `docker`
+2. Sets the active project and enables required Google APIs
+3. Creates (or reuses) the target cluster and fetches credentials
+4. Builds and pushes all service images (unless `-SkipBuild`)
+5. Copies the manifests to a temporary folder, swaps `PROJECT_ID`, and applies them sequentially
+6. Waits for every deployment rollout to complete and prints `kubectl get svc -n healthcare` instructions
+
+> Tip: The script copies manifests to a temp directory, so the repo files remain untouched.
+
 ## Setup Steps
 
 ### 1. Create GKE Cluster

@@ -58,7 +58,8 @@ A comprehensive healthcare platform built with microservices architecture, desig
 │   ├── medical-records-service/ # Port 3004
 │   ├── consent-service/    # Port 3005
 │   ├── billing-service/    # Port 3006
-│   └── analytics-service/  # Port 3007
+│   ├── analytics-service/  # Port 3007
+│   └── voice-transcriber/  # Whisper/faster-whisper microservice (Python)
 ├── api-gateway/            # Port 8080
 ├── frontend/               # Port 3000
 ├── k8s/                    # Kubernetes manifests
@@ -168,13 +169,70 @@ docker compose up
 ```
 
 ### Kubernetes/GKE
-```bash
-# Build images
-.\scripts\build-and-push.ps1
-
-# Deploy
-kubectl apply -f k8s/
+```powershell
+.\scripts\deploy-gke.ps1 -ProjectId YOUR_GCP_PROJECT
 ```
+
+#### Step-by-step GKE flow with scripts
+
+- **Prerequisites:** Install Google Cloud CLI, authenticate `docker` with GCP, and ensure `kubectl` is on your `PATH`.
+- **1. Authenticate once** (opens a browser window):
+   ```powershell
+   gcloud auth login
+   gcloud auth application-default login
+   ```
+- **2. Run the orchestration script** in [scripts/deploy-gke.ps1](scripts/deploy-gke.ps1). It enables required APIs, creates (or reuses) the cluster, builds/pushes images via [scripts/build-and-push.ps1](scripts/build-and-push.ps1), patches manifests with your project ID, and waits for rollouts:
+   ```powershell
+   .\scripts\deploy-gke.ps1 -ProjectId YOUR_GCP_PROJECT `
+         -ClusterName healthcare-cluster `
+         -Region us-central1 `
+         -MinNodes 3 -MaxNodes 10
+   ```
+   Use `-SkipClusterCreate` if the cluster already exists or `-SkipBuild` when images are already in Container Registry.
+- **3. Verify the deployment** once the script reports success:
+   ```powershell
+   kubectl get svc -n healthcare
+   kubectl get pods -n healthcare
+   ```
+- **4. Update manifests or redeploy** any time by rerunning the same script; it is idempotent and reapplies only the changed resources.
+
+#### Linux/macOS alternative
+
+If PowerShell is not available, build and push with [scripts/build-and-push.sh](scripts/build-and-push.sh) and then apply the manifests manually:
+
+```bash
+./scripts/build-and-push.sh YOUR_GCP_PROJECT
+kubectl apply -f k8s/
+kubectl rollout status deployment/api-gateway -n healthcare
+```
+
+## 🎙️ Whisper Voice Intake (Local)
+
+`/api/voice-symptoms` now delegates to a lightweight FastAPI wrapper around Whisper via [`faster-whisper`](https://github.com/SYSTRAN/faster-whisper). Run it locally to unlock Odia speech capture without Google APIs.
+
+1. **Install prerequisites**
+   - Python 3.10+ and FFmpeg available on your `PATH` (`choco install ffmpeg` on Windows)
+2. **Set up the service**
+   ```powershell
+   cd services\voice-transcriber
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+3. **Start the Whisper API** (keep this window running):
+   ```powershell
+   uvicorn app:app --host 0.0.0.0 --port 9000
+   ```
+4. **Point the platform at it** by adding to your root `.env`:
+   ```
+   VOICE_SERVICE_URL=http://localhost:9000
+   VOICE_SERVICE_TIMEOUT_MS=45000
+   ```
+   Re-run `.\start-dev.ps1` so the setting is copied to the appointment service.
+5. **Test in the UI**: log in as a patient, open the Symptom Bot, click the mic icon, and watch the transcription + translation arrive from Whisper.
+6. **Doctor voice notes**: when a doctor opens an appointment in the visit drawer, the new *Voice note* controls let you record audio, run transcription via Whisper, and persist both the audio clip and transcript back to the appointment + medical record.
+
+See [services/voice-transcriber/README.md](services/voice-transcriber/README.md) for advanced tuning (GPU, model size, translation toggles).
 
 ## 🧪 Testing
 
@@ -219,6 +277,7 @@ taskkill /PID <PID> /F
 ✅ Real-time event streaming
 ✅ File upload support
 ✅ Role-based access control
+✅ Odia voice symptom intake (Whisper + faster-whisper)
 
 ## 🤝 Contributing
 

@@ -18,12 +18,14 @@ import DepartmentDashboard from './pages/DepartmentDashboard';
 import DepartmentAccess from './pages/DepartmentAccess';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
+import { useTranslation } from 'react-i18next';
 
 function App() {
   const { user, loading } = useAuth();
+  const { t } = useTranslation();
 
   if (loading) {
-    return <Box>Loading...</Box>;
+    return <Box>{t('common.loading')}</Box>;
   }
 
   return (

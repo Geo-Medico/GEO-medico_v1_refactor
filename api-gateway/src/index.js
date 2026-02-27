@@ -13,7 +13,7 @@ const PORT = process.env.API_GATEWAY_PORT || 8088;
 app.use(helmet());
 app.use(cors());
 app.use(morgan('combined'));
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // Rate limiting
 const limiter = rateLimit({
@@ -110,6 +110,15 @@ app.use(
   createProxyMiddleware({
     target: services.appointment,
     pathRewrite: { '^/api/appointments': '/api/appointments' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/voice-symptoms',
+  createProxyMiddleware({
+    target: services.appointment,
+    pathRewrite: { '^/api/voice-symptoms': '/api/voice-symptoms' },
     ...proxyOptions,
   })
 );
