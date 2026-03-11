@@ -53,7 +53,7 @@ Write-Host "  sudo chown -R deploy:deploy /opt/healthcare"
 Write-Host ""
 Write-Host "  # 3. Deploy (as deploy user)"
 Write-Host "  sudo su - deploy"
-Write-Host "  export REPO_URL=https://github.com/YOUR_ORG/YOUR_REPO.git"
+  Write-Host "  export REPO_URL=https://github.com/amitwangdu/geo_med_v2.git"
 Write-Host "  bash /tmp/03-deploy.sh"
 Write-Host "─────────────────────────────────────────────────────────" -ForegroundColor Yellow
 Write-Host ""

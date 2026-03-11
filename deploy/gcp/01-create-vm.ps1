@@ -41,9 +41,10 @@ gcloud compute instances create $VmName `
 Write-Host "`n▶  Creating firewall rules..." -ForegroundColor Cyan
 
 $rules = @(
-    @{ name = "allow-http";         port = "tcp:80";   tag = "http-server";        desc = "Allow HTTP" },
-    @{ name = "allow-https";        port = "tcp:443";  tag = "https-server";       desc = "Allow HTTPS" },
-    @{ name = "allow-api-gateway";  port = "tcp:8080"; tag = "healthcare-server";  desc = "Allow API Gateway 8080" }
+    @{ name = "allow-http";   port = "tcp:80";  tag = "http-server";   desc = "Allow HTTP" },
+    @{ name = "allow-https";  port = "tcp:443"; tag = "https-server";  desc = "Allow HTTPS" }
+    # Port 8080 (API gateway) is NOT opened publicly.
+    # All external traffic enters via Nginx on 80/443 only.
 )
 
 foreach ($r in $rules) {

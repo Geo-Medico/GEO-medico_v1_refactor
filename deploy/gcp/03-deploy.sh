@@ -7,8 +7,8 @@
 set -euo pipefail
 
 APP_DIR="/opt/healthcare"
-REPO_URL="${REPO_URL:-https://github.com/YOUR_ORG/YOUR_REPO.git}"
-BRANCH="${BRANCH:-main}"
+REPO_URL="${REPO_URL:-https://github.com/amitwangdu/geo_med_v2.git}"
+BRANCH="${BRANCH:-stage}"
 ENV_FILE="$APP_DIR/.env.production"
 COMPOSE_BASE="$APP_DIR/docker-compose.yml"
 COMPOSE_PROD="$APP_DIR/deploy/gcp/docker-compose.prod.yml"
@@ -51,7 +51,12 @@ echo "✅ Secrets validated — no default placeholders found"
 echo "══════════════════════════════════════════════════════"
 echo "  Step 1 — Clone / pull repository"
 echo "══════════════════════════════════════════════════════"
-if [[ -d "$APP_DIR/.git" ]]; then
+
+# If code was uploaded directly (no git), skip clone entirely
+if [[ -f "$APP_DIR/docker-compose.yml" && ! -d "$APP_DIR/.git" ]]; then
+  echo "   Code already present (direct upload — no git). Skipping clone."
+  echo "✅ Code ready"
+elif [[ -d "$APP_DIR/.git" ]]; then
   echo "   Pulling latest $BRANCH..."
   cd "$APP_DIR"
   git fetch origin

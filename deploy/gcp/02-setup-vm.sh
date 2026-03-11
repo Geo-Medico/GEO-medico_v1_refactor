@@ -6,7 +6,8 @@
 set -euo pipefail
 
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
-REPO_URL="${REPO_URL:-https://github.com/YOUR_ORG/YOUR_REPO.git}"
+REPO_URL="${REPO_URL:-https://github.com/amitwangdu/geo_med_v2.git}"
+BRANCH="${BRANCH:-stage}"
 APP_DIR="/opt/healthcare"
 
 echo "══════════════════════════════════════════════════════════"

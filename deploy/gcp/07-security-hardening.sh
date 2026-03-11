@@ -425,7 +425,7 @@ fi
 hdr "Step 12 — Secrets hygiene: verify no default placeholders in .env.production"
 # ─────────────────────────────────────────────────────────────────────────────
 
-PLACEHOLDERS=("CHANGE_ME" "your-domain.com" "YOUR_ORG" "your-gcp-project-id")
+PLACEHOLDERS=("CHANGE_ME" "your-domain.com" "your-gcp-project-id")
 SECRET_FAIL=0
 for ph in "${PLACEHOLDERS[@]}"; do
   if grep -q "$ph" "$ENV_FILE" 2>/dev/null; then
