@@ -1,0 +1,6 @@
+apiVersion: v2
+name: healthcare-platform
+description: Helm chart that deploys the entire geo_trial healthcare microservice stack (Postgres, API gateway, frontend, and all Node services).
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

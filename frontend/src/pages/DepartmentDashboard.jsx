@@ -72,7 +72,7 @@ const DepartmentDashboard = () => {
             <Button variant="contained" onClick={() => navigate(`/hospital/departments/${departmentId}`)}>
               Doctors / Providers
             </Button>
-            <Button variant="outlined" onClick={() => navigate(`/appointments?departmentId=${departmentId}`)}>
+            <Button variant="outlined" onClick={() => navigate(`/department/${departmentId}/appointments`)}>
               Appointments
             </Button>
             <Button variant="outlined" onClick={() => navigate(`/records?departmentId=${departmentId}`)}>

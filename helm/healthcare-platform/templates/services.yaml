@@ -1,0 +1,103 @@
+{{- $namespace := .Values.global.namespace -}}
+{{- $configMapName := .Values.configMap.name -}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $servicePort := default 80 (default $svc.port $svc.service.port) -}}
+{{- $targetPort := default $servicePort (default $svc.port $svc.service.targetPort) -}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    app: {{ $name }}
+    {{- include "healthcare-platform.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ default 1 $svc.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+        {{- include "healthcare-platform.labels" $ | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: {{ $svc.image }}
+          ports:
+            - containerPort: {{ $targetPort }}
+          {{- if $svc.envFromConfigMap }}
+          envFrom:
+            - configMapRef:
+                name: {{ $configMapName }}
+          {{- end }}
+          {{- if $svc.env }}
+          env:
+{{ toYaml $svc.env | indent 12 }}
+          {{- end }}
+          {{- if $svc.resources }}
+          resources:
+{{ toYaml $svc.resources | indent 12 }}
+          {{- end }}
+          {{- with $svc.probes.liveness }}
+          livenessProbe:
+{{ toYaml . | indent 12 }}
+          {{- end }}
+          {{- with $svc.probes.readiness }}
+          readinessProbe:
+{{ toYaml . | indent 12 }}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    app: {{ $name }}
+    {{- include "healthcare-platform.labels" $ | nindent 4 }}
+spec:
+  type: {{ default "ClusterIP" $svc.service.type }}
+  selector:
+    app: {{ $name }}
+  ports:
+    - port: {{ $servicePort }}
+      targetPort: {{ $targetPort }}
+      protocol: TCP
+{{- if $svc.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-ingress
+  namespace: {{ $namespace }}
+  {{- if $svc.ingress.annotations }}
+  annotations:
+    {{- range $k, $v := $svc.ingress.annotations }}
+    {{ $k }}: {{ quote $v }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- if $svc.ingress.className }}ingressClassName: {{ $svc.ingress.className }}
+  {{- end }}
+  rules:
+  {{- range $rule := $svc.ingress.hosts }}
+    - host: {{ $rule.host }}
+      http:
+        paths:
+        {{- range $path := $rule.paths }}
+          - path: {{ $path.path }}
+            pathType: {{ default "Prefix" $path.pathType }}
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: {{ $servicePort }}
+        {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -7,6 +7,7 @@ const consentRoutes = require('./routes/consents');
 const { initDatabase } = require('./config/database');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
+const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
 
 const app = express();
 const PORT = process.env.PORT || 3005;
@@ -14,6 +15,8 @@ const PORT = process.env.PORT || 3005;
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+app.use(fhirMiddleware);
+registerFhirDiagnostics(app);
 
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'consent-service' });

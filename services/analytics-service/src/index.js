@@ -8,6 +8,7 @@ const { initDatabase } = require('./config/database');
 const { subscribeToEvents } = require('./subscribers/eventSubscriber');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
+const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
 
 const app = express();
 const PORT = process.env.PORT || 3007;
@@ -15,6 +16,8 @@ const PORT = process.env.PORT || 3007;
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+app.use(fhirMiddleware);
+registerFhirDiagnostics(app);
 
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'analytics-service' });

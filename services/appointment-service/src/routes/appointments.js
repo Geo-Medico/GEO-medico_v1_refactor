@@ -8,17 +8,86 @@ const router = express.Router();
 // Get all appointments
 router.get('/', async (req, res, next) => {
   try {
-    const { patientId, providerId, status, dateFrom, dateTo } = req.query;
+    const { patientId, providerId, status, dateFrom, dateTo, departmentId, hospitalId, directOnly } = req.query;
 
     const appointments = await AppointmentModel.list({
       patientId: patientId ? parseInt(patientId) : undefined,
       providerId: providerId ? parseInt(providerId) : undefined,
+      departmentId: departmentId ? parseInt(departmentId) : undefined,
+      hospitalId: hospitalId ? parseInt(hospitalId) : undefined,
+      directOnly: directOnly === 'true',
       status,
       dateFrom,
       dateTo,
     });
 
     res.json({ appointments, count: appointments.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Get available time slots for a provider on a given date
+// GET /available-slots?providerId=X&date=YYYY-MM-DD&duration=30
+router.get('/available-slots', async (req, res, next) => {
+  try {
+    const { providerId, date, duration } = req.query;
+    if (!providerId || !date) {
+      return res.status(400).json({ error: 'providerId and date are required' });
+    }
+
+    const slotDuration = parseInt(duration) || 30; // minutes
+    const WORK_START = 9;   // 09:00
+    const WORK_END   = 17;  // until 17:00 (last slot 16:30)
+
+    const baseDate = new Date(`${date}T00:00:00`);
+    const dayOfWeek = baseDate.getDay(); // 0=Sun,6=Sat
+    if (dayOfWeek === 0 || dayOfWeek === 6) {
+      return res.json({ slots: [], date, note: 'No slots on weekends' });
+    }
+
+    // Build all theoretical slots for the day
+    const slots = [];
+    for (let h = WORK_START; h < WORK_END; h++) {
+      for (let m = 0; m < 60; m += slotDuration) {
+        const hh = String(h).padStart(2, '0');
+        const mm = String(m).padStart(2, '0');
+        const localIso = `${date}T${hh}:${mm}:00`;
+        const slotStart = new Date(localIso);
+        slots.push({ time: `${hh}:${mm}`, isoTime: slotStart.toISOString(), available: true });
+      }
+    }
+
+    // Fetch booked appointments for that provider on that day
+    const dayStart = new Date(`${date}T00:00:00`).toISOString();
+    const dayEnd   = new Date(`${date}T23:59:59`).toISOString();
+    const booked = await AppointmentModel.list({
+      providerId: parseInt(providerId),
+      dateFrom: dayStart,
+      dateTo: dayEnd,
+    });
+
+    // Mark slots that overlap a booked appointment as unavailable
+    booked.forEach((appt) => {
+      if (['cancelled', 'completed'].includes(appt.status)) return;
+      const apptStart = new Date(appt.appointment_date).getTime();
+      const apptEnd   = apptStart + ((appt.duration_minutes || 30) * 60000);
+      slots.forEach((slot) => {
+        const slotStart = new Date(slot.isoTime).getTime();
+        const slotEnd   = slotStart + (slotDuration * 60000);
+        if (slotStart < apptEnd && slotEnd > apptStart) {
+          slot.available = false;
+        }
+      });
+    });
+
+    // Don't return past slots
+    const now = Date.now();
+    slots.forEach((slot) => {
+      if (new Date(slot.isoTime).getTime() < now) slot.available = false;
+    });
+
+    res.json({ slots, date, providerId: parseInt(providerId), slotDuration });
   } catch (error) {
     next(error);
   }

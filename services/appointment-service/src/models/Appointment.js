@@ -2,12 +2,12 @@ const { pool } = require('../config/database');
 
 class AppointmentModel {
   static async create(appointmentData) {
-    const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes } = appointmentData;
+    const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId } = appointmentData;
 
     const result = await pool.query(
-      `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes]
+      `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null]
     );
 
     return result.rows[0];
@@ -33,6 +33,23 @@ class AppointmentModel {
       query += ` AND provider_id = $${paramIndex}`;
       values.push(filters.providerId);
       paramIndex++;
+    }
+
+    if (filters.departmentId) {
+      query += ` AND department_id = $${paramIndex}`;
+      values.push(filters.departmentId);
+      paramIndex++;
+    }
+
+    if (filters.hospitalId) {
+      query += ` AND hospital_id = $${paramIndex}`;
+      values.push(filters.hospitalId);
+      paramIndex++;
+    }
+
+    if (filters.directOnly) {
+      // Only return appointments NOT booked through a hospital department
+      query += ` AND department_id IS NULL`;
     }
 
     if (filters.status) {

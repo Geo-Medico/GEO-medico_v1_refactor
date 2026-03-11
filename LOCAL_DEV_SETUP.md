@@ -21,6 +21,8 @@ Use a free cloud PostgreSQL database to get started immediately without installi
 
 **After creating a database, you'll get a connection string like:**
 ```
+
+> **Tip:** run `gcloud auth application-default login` once, note the path printed for your Application Default Credentials JSON, and set `GOOGLE_APPLICATION_CREDENTIALS` to that path so every Node process can mint access tokens for FHIR.
 postgresql://username:password@hostname:5432/database_name
 ```
 
@@ -63,6 +65,16 @@ JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
 GCP_PROJECT_ID=your-project-id
 GCP_PUBSUB_ENABLED=false
 GCS_BUCKET_NAME=medical-records-bucket
+
+# FHIR / Google Cloud Healthcare API
+FHIR_PROJECT_ID=your-project-id
+FHIR_REGION=us-east4
+FHIR_DATASET=healthcare-platform
+FHIR_STORE=prod-fhir
+FHIR_BASE_URL=https://healthcare.googleapis.com/v1/projects/your-project-id/locations/us-east4/datasets/healthcare-platform/fhirStores/prod-fhir/fhir
+
+# ADC JSON path emitted by `gcloud auth application-default login`
+GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\application_default_credentials.json
 ```
 
 ### Step 2: Create Environment Files for Each Service
@@ -71,14 +83,20 @@ I'll create a script to copy the .env file to each service directory.
 
 ### Step 3: Install Dependencies
 
-Run this PowerShell script to install dependencies for all services:
+Quick path (installs every backend, HL7 helper, sync worker, gateway, frontend):
+
+```powershell
+npm run setup:stack
+```
+
+Or run this manual PowerShell loop if you prefer:
 
 ```powershell
 # Navigate to project root
 cd c:\Users\19089\Desktop\Personal\geo_trial
 
 # Install dependencies for all services
-foreach ($service in @("user-service", "provider-service", "appointment-service", "medical-records-service", "consent-service", "billing-service", "analytics-service")) {
+foreach ($service in @("user-service", "provider-service", "appointment-service", "medical-records-service", "consent-service", "billing-service", "analytics-service", "hl7-ingester", "fhir-sync-worker")) {
     Write-Host "Installing dependencies for $service..." -ForegroundColor Green
     cd "services\$service"
     npm install
@@ -168,6 +186,18 @@ npm run dev
 **Terminal 9 - Frontend:**
 ```powershell
 cd frontend
+npm run dev
+```
+
+**Terminal 10 - HL7 Ingester:**
+```powershell
+cd services\hl7-ingester
+npm run dev
+```
+
+**Terminal 11 - FHIR Sync Worker:**
+```powershell
+cd services\fhir-sync-worker
 npm run dev
 ```
 
@@ -321,6 +351,9 @@ try {
 
 **First time setup:**
 ```powershell
+# Shortcut via npm script
+npm run setup:stack
+
 # Install dependencies
 .\start-dev.ps1 -InstallDeps
 
@@ -330,6 +363,9 @@ try {
 
 **Start all services:**
 ```powershell
+# Shortcut via npm script
+npm run dev:stack
+
 .\start-dev.ps1
 ```
 
@@ -339,6 +375,18 @@ Press `Ctrl+C` or run:
 Get-Job | Stop-Job
 Get-Job | Remove-Job
 ```
+
+### Step 6: Verify FHIR connectivity
+
+1. Ensure `GOOGLE_APPLICATION_CREDENTIALS` points to your ADC JSON and `FHIR_BASE_URL` matches the dataset (e.g., `https://healthcare.googleapis.com/v1/projects/<project>/locations/us-east4/datasets/healthcare-platform/fhirStores/prod-fhir/fhir`).
+2. With any backend service running, hit its diagnostic endpoint:
+
+```powershell
+Invoke-RestMethod http://localhost:3001/fhir/metadata | Select-Object -Property fhirVersion, software
+```
+
+3. Repeat on other services (ports 3001-3007) if you want to double-check that every process can mint tokens.
+4. HL7 ingester exposes `POST /ingest/hl7`; send an HL7 sample and verify the FHIR sync worker logs the mirrored resource.
 
 ## 🗄️ Database Schema
 

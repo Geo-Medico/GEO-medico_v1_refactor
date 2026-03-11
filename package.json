@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "install:all": "npm run install:services && npm run install:gateway && npm run install:frontend",
-    "install:services": "cd services/user-service && npm install && cd ../provider-service && npm install && cd ../appointment-service && npm install && cd ../medical-records-service && npm install && cd ../consent-service && npm install && cd ../billing-service && npm install && cd ../analytics-service && npm install",
+    "install:services": "cd services/user-service && npm install && cd ../provider-service && npm install && cd ../appointment-service && npm install && cd ../medical-records-service && npm install && cd ../consent-service && npm install && cd ../billing-service && npm install && cd ../analytics-service && npm install && cd ../hl7-ingester && npm install && cd ../fhir-sync-worker && npm install",
     "install:gateway": "cd api-gateway && npm install",
     "install:frontend": "cd frontend && npm install",
     "dev:user": "cd services/user-service && npm run dev",
@@ -15,8 +15,12 @@
     "dev:consent": "cd services/consent-service && npm run dev",
     "dev:billing": "cd services/billing-service && npm run dev",
     "dev:analytics": "cd services/analytics-service && npm run dev",
+    "dev:hl7": "cd services/hl7-ingester && npm run dev",
+    "dev:fhir-sync": "cd services/fhir-sync-worker && npm run dev",
     "dev:gateway": "cd api-gateway && npm run dev",
     "dev:frontend": "cd frontend && npm start",
+    "dev:stack": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\start-dev.ps1",
+    "setup:stack": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\start-dev.ps1 -InstallDeps",
     "docker:build": "docker-compose build",
     "docker:up": "docker-compose up",
     "docker:down": "docker-compose down"
@@ -30,6 +34,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "dotenv": "^17.3.1"
+    "dotenv": "^17.3.1",
+    "google-auth-library": "^9.15.1"
   }
 }

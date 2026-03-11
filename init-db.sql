@@ -53,6 +53,62 @@ CREATE INDEX idx_providers_type ON providers(type);
 CREATE INDEX idx_providers_city ON providers(city);
 CREATE INDEX idx_providers_location ON providers(latitude, longitude);
 
+-- Backfill missing provider columns for existing deployments
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS license_number VARCHAR(100);
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS experience_years INTEGER;
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS consultation_fee DECIMAL(10, 2);
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS subscription_tier VARCHAR(50) DEFAULT 'basic';
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS bio TEXT;
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS hospital_id INTEGER REFERENCES providers(id) ON DELETE SET NULL;
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS department_id INTEGER;
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
+
+-- ============================================
+-- DEPARTMENTS TABLE
+-- ============================================
+CREATE TABLE IF NOT EXISTS departments (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    description TEXT,
+    phone VARCHAR(30),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_departments_name ON departments(name);
+
+-- ============================================
+-- HOSPITAL ↔ DEPARTMENT LINK TABLE
+-- ============================================
+CREATE TABLE IF NOT EXISTS hospital_departments (
+    id SERIAL PRIMARY KEY,
+    hospital_provider_id INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (hospital_provider_id, department_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_hospital_departments_hospital ON hospital_departments(hospital_provider_id);
+CREATE INDEX IF NOT EXISTS idx_hospital_departments_dept ON hospital_departments(department_id);
+
+-- ============================================
+-- DEPARTMENT USERS (staff who log in per dept)
+-- ============================================
+CREATE TABLE IF NOT EXISTS department_users (
+    id SERIAL PRIMARY KEY,
+    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    name VARCHAR(200),
+    role VARCHAR(50) DEFAULT 'department_admin',
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (email)
+);
+
+CREATE INDEX IF NOT EXISTS idx_department_users_email ON department_users(email);
+CREATE INDEX IF NOT EXISTS idx_department_users_dept ON department_users(department_id);
+
 -- ============================================
 -- APPOINTMENTS TABLE
 -- ============================================
@@ -196,6 +252,21 @@ CREATE INDEX idx_analytics_events_type ON analytics_events(event_type);
 CREATE INDEX idx_analytics_events_user ON analytics_events(user_id);
 CREATE INDEX idx_analytics_events_timestamp ON analytics_events(timestamp);
 CREATE INDEX idx_analytics_events_session ON analytics_events(session_id);
+
+-- ============================================
+-- FHIR RESOURCES CACHE TABLE
+-- ============================================
+CREATE TABLE IF NOT EXISTS fhir_resources (
+    resource_type TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    resource_version TEXT,
+    payload JSONB NOT NULL,
+    last_changed TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (resource_type, resource_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_fhir_resources_type ON fhir_resources(resource_type);
+CREATE INDEX IF NOT EXISTS idx_fhir_resources_last_changed ON fhir_resources(last_changed);
 
 -- ============================================
 -- TRIGGERS FOR UPDATED_AT

@@ -9,7 +9,7 @@ const router = express.Router();
 // Get all providers
 router.get('/', async (req, res, next) => {
   try {
-    const { type, city, specialization, isVerified, limit, offset } = req.query;
+    const { type, city, specialization, isVerified, limit, offset, departmentId } = req.query;
     
     const providers = await ProviderModel.list({
       type,
@@ -18,6 +18,7 @@ router.get('/', async (req, res, next) => {
       isVerified: isVerified !== undefined ? isVerified === 'true' : undefined,
       limit: limit ? parseInt(limit) : undefined,
       offset: offset ? parseInt(offset) : undefined,
+      departmentId: departmentId ? parseInt(departmentId) : undefined,
     });
 
     res.json({ providers, count: providers.length });

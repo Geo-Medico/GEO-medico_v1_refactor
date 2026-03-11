@@ -1,0 +1,345 @@
+global:
+  nameOverride: ""
+  fullnameOverride: ""
+  namespace: healthcare
+
+configMap:
+  name: services-config
+  data:
+    DB_HOST: "postgres-service"
+    DB_PORT: "5432"
+    DB_NAME: "healthcare"
+    DB_USER: "healthcare"
+    NODE_ENV: "production"
+
+secret:
+  name: db-secret
+  stringData:
+    DB_PASSWORD: "healthcare123"
+    JWT_SECRET: "your-secret-key-change-in-production"
+
+namespace:
+  create: true
+
+postgres:
+  enabled: true
+  image: postgres:15-alpine
+  serviceName: postgres-service
+  replicaCount: 1
+  storage:
+    size: 10Gi
+    accessModes:
+      - ReadWriteOnce
+    storageClassName: ""
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+
+services:
+  user-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/user-service:latest
+    port: 3001
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3001"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+      - name: JWT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: JWT_SECRET
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3001
+      targetPort: 3001
+    probes:
+      liveness:
+        httpGet:
+          path: /health
+          port: 3001
+        initialDelaySeconds: 30
+        periodSeconds: 10
+      readiness:
+        httpGet:
+          path: /health
+          port: 3001
+        initialDelaySeconds: 5
+        periodSeconds: 5
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 70
+
+  provider-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/provider-service:latest
+    port: 3002
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3002"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3002
+      targetPort: 3002
+    probes:
+      liveness:
+        httpGet:
+          path: /health
+          port: 8080
+        initialDelaySeconds: 30
+        periodSeconds: 10
+
+  appointment-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/appointment-service:latest
+    port: 3003
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3003"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3003
+      targetPort: 3003
+
+  medical-records-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/medical-records-service:latest
+    port: 3004
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3004"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+      - name: GCS_BUCKET
+        value: healthcare-records
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3004
+      targetPort: 3004
+
+  consent-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/consent-service:latest
+    port: 3005
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3005"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3005
+      targetPort: 3005
+
+  billing-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/billing-service:latest
+    port: 3006
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3006"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3006
+      targetPort: 3006
+
+  analytics-service:
+    enabled: true
+    image: gcr.io/PROJECT_ID/analytics-service:latest
+    port: 3007
+    replicas: 2
+    envFromConfigMap: true
+    env:
+      - name: PORT
+        value: "3007"
+      - name: DB_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: db-secret
+            key: DB_PASSWORD
+      - name: BIGQUERY_PROJECT
+        value: your-gcp-project
+      - name: BIGQUERY_DATASET
+        value: healthcare_analytics
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: ClusterIP
+      port: 3007
+      targetPort: 3007
+
+  api-gateway:
+    enabled: true
+    image: gcr.io/PROJECT_ID/api-gateway:latest
+    port: 8080
+    replicas: 3
+    env:
+      - name: PORT
+        value: "8080"
+      - name: NODE_ENV
+        value: production
+      - name: USER_SERVICE_URL
+        value: http://user-service:3001
+      - name: PROVIDER_SERVICE_URL
+        value: http://provider-service:3002
+      - name: APPOINTMENT_SERVICE_URL
+        value: http://appointment-service:3003
+      - name: MEDICAL_RECORDS_SERVICE_URL
+        value: http://medical-records-service:3004
+      - name: CONSENT_SERVICE_URL
+        value: http://consent-service:3005
+      - name: BILLING_SERVICE_URL
+        value: http://billing-service:3006
+      - name: ANALYTICS_SERVICE_URL
+        value: http://analytics-service:3007
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+    service:
+      type: LoadBalancer
+      port: 8080
+      targetPort: 8080
+    probes:
+      liveness:
+        path: /health
+        initialDelaySeconds: 30
+        periodSeconds: 10
+    autoscaling:
+      enabled: true
+      minReplicas: 3
+      maxReplicas: 15
+      targetCPUUtilizationPercentage: 70
+    ingress:
+      enabled: true
+      className: gce
+      annotations:
+        networking.gke.io/managed-certificates: api-gateway-cert
+      hosts:
+        - host: api.healthcare-platform.com
+          paths:
+            - path: /*
+              pathType: ImplementationSpecific
+
+  frontend:
+    enabled: true
+    image: gcr.io/PROJECT_ID/frontend:latest
+    port: 3000
+    replicas: 3
+    env:
+      - name: REACT_APP_API_URL
+        value: http://api-gateway:8080
+    resources:
+      requests:
+        memory: "128Mi"
+        cpu: "100m"
+      limits:
+        memory: "256Mi"
+        cpu: "200m"
+    service:
+      type: LoadBalancer
+      port: 80
+      targetPort: 3000
+    ingress:
+      enabled: true
+      className: gce
+      annotations:
+        networking.gke.io/managed-certificates: frontend-cert
+      hosts:
+        - host: healthcare-platform.com
+          paths:
+            - path: /*
+              pathType: ImplementationSpecific

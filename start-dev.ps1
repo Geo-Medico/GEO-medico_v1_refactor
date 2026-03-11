@@ -36,6 +36,16 @@ GCP_PROJECT_ID=your-project-id
 GCP_PUBSUB_ENABLED=false
 GCS_BUCKET_NAME=medical-records-bucket
 
+# FHIR / Google Cloud Healthcare API
+FHIR_PROJECT_ID=your-project-id
+FHIR_REGION=us-east4
+FHIR_DATASET=healthcare-platform
+FHIR_STORE=prod-fhir
+FHIR_BASE_URL=https://healthcare.googleapis.com/v1/projects/your-project-id/locations/us-east4/datasets/healthcare-platform/fhirStores/prod-fhir/fhir
+
+# Local ADC JSON path for GoogleAuth (set after running `gcloud auth application-default login`)
+GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\application_default_credentials.json
+
 # Voice Transcription Service
 VOICE_SERVICE_URL=http://localhost:9000
 VOICE_SERVICE_TIMEOUT_MS=45000
@@ -71,7 +81,7 @@ if ($InstallDeps) {
     
     $services = @("user-service", "provider-service", "appointment-service", 
                   "medical-records-service", "consent-service", "billing-service", 
-                  "analytics-service")
+                  "analytics-service", "hl7-ingester", "fhir-sync-worker")
     
     foreach ($service in $services) {
         Write-Host "  Installing $service..." -ForegroundColor Gray
@@ -119,7 +129,7 @@ Write-Host ""
 Write-Host "Copying environment variables to all services..." -ForegroundColor Green
 $services = @("user-service", "provider-service", "appointment-service", 
               "medical-records-service", "consent-service", "billing-service", 
-              "analytics-service")
+              "analytics-service", "hl7-ingester", "fhir-sync-worker")
 
 foreach ($service in $services) {
     $targetPath = "services\$service\.env"
@@ -158,6 +168,8 @@ $serviceConfigs = @(
     @{Name="Consent Service"; Path="services\consent-service"; Port=3005},
     @{Name="Billing Service"; Path="services\billing-service"; Port=3006},
     @{Name="Analytics Service"; Path="services\analytics-service"; Port=3007},
+    @{Name="HL7 Ingester"; Path="services\hl7-ingester"; Port=3010},
+    @{Name="FHIR Sync Worker"; Path="services\fhir-sync-worker"; Port=3011},
     @{Name="API Gateway"; Path="api-gateway"; Port=8080}
 )
 
@@ -222,6 +234,8 @@ Write-Host "  Medical Records:     http://localhost:3004/health" -ForegroundColo
 Write-Host "  Consent Service:     http://localhost:3005/health" -ForegroundColor White
 Write-Host "  Billing Service:     http://localhost:3006/health" -ForegroundColor White
 Write-Host "  Analytics Service:   http://localhost:3007/health" -ForegroundColor White
+Write-Host "  HL7 Ingester:        http://localhost:3010/health" -ForegroundColor White
+Write-Host "  FHIR Sync Worker:    http://localhost:3011/health" -ForegroundColor White
 
 Write-Host ""
 Write-Host "Main Endpoints:" -ForegroundColor Cyan

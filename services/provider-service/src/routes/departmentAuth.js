@@ -31,12 +31,15 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'departmentId, email, and password are required' });
     }
     const user = await DepartmentUserModel.findByEmail(email);
-    if (!user || String(user.department_id) !== String(departmentId)) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+    if (!user) {
+      return res.status(401).json({ error: `No account found for ${email}. Please register first via the Department Access page.` });
+    }
+    if (String(user.department_id) !== String(departmentId)) {
+      return res.status(401).json({ error: `This account is not registered for Department ID ${departmentId}.` });
     }
     const ok = await DepartmentUserModel.validatePassword(user, password);
     if (!ok) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ error: 'Incorrect password.' });
     }
     const token = jwt.sign({ departmentId, userId: user.id, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
     res.json({ token, user: { id: user.id, departmentId: user.department_id, email: user.email, name: user.name, role: user.role } });

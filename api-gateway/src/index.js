@@ -5,9 +5,20 @@ const morgan = require('morgan');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
+let fetchFn = global.fetch;
+if (!fetchFn) {
+  try {
+    fetchFn = require('node-fetch');
+  } catch (err) {
+    console.warn('node-fetch not installed; LLM endpoints will be unavailable without global fetch');
+  }
+}
 
 const app = express();
 const PORT = process.env.API_GATEWAY_PORT || 8088;
+const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'gemma:2b';
+const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS || 15000);
 
 // Middleware
 app.use(helmet());
@@ -16,13 +27,22 @@ app.use(morgan('combined'));
 app.use(express.json({ limit: '10mb' }));
 
 // Rate limiting
+// Raise the ceiling in dev (RATE_LIMIT_MAX env var, default 1000 for local).
+const RATE_LIMIT_MAX = parseInt(process.env.RATE_LIMIT_MAX || '1000', 10);
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: 'Too many requests from this IP, please try again later.',
+  max: RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests', retryAfter: '15 minutes' },
 });
 
-app.use('/api/', limiter);
+// Only apply rate limiting when explicitly enabled or in production
+if (process.env.RATE_LIMIT_ENABLED === 'true' || process.env.NODE_ENV === 'production') {
+  app.use('/api/', limiter);
+} else {
+  console.log(`Rate limiter disabled in dev mode (set RATE_LIMIT_ENABLED=true to enable, max=${RATE_LIMIT_MAX})`);
+}
 
 // Health check
 app.get('/health', (req, res) => {
@@ -51,10 +71,17 @@ const proxyOptions = {
       message: 'The requested service is not responding. Please try again later.',
     });
   },
-  onProxyReq: (proxyReq, req, res) => {
+  onProxyReq: (proxyReq, req) => {
     // Forward authentication headers
     if (req.headers.authorization) {
       proxyReq.setHeader('Authorization', req.headers.authorization);
+    }
+    // Re-stream body consumed by express.json()
+    if (req.body && Object.keys(req.body).length) {
+      const bodyData = JSON.stringify(req.body);
+      proxyReq.setHeader('Content-Type', 'application/json');
+      proxyReq.setHeader('Content-Length', Buffer.byteLength(bodyData));
+      proxyReq.write(bodyData);
     }
   },
 };
@@ -101,6 +128,24 @@ app.use(
   createProxyMiddleware({
     target: services.provider,
     pathRewrite: { '^/api/departments': '/api/departments' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/department-auth',
+  createProxyMiddleware({
+    target: services.provider,
+    pathRewrite: { '^/api/department-auth': '/api/department-auth' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/department-dashboard',
+  createProxyMiddleware({
+    target: services.provider,
+    pathRewrite: { '^/api/department-dashboard': '/api/department-dashboard' },
     ...proxyOptions,
   })
 );
@@ -195,6 +240,92 @@ app.use(
     ...proxyOptions,
   })
 );
+
+// Build a static greeting so we always return 200 even when Ollama is down
+const staticGreeting = (name) => {
+  const hour = new Date().getHours();
+  const timeGreeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night';
+  return `Hi, this is ${name}. ${timeGreeting}! How can I assist you today?`;
+};
+
+// Lightweight LLM greeting endpoint (non-streaming)
+app.post('/api/llm/greeting', async (req, res) => {
+  const name = (req.body?.name || 'Abhi').trim() || 'Abhi';
+  const hour = new Date().getHours();
+  const timeGreeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night';
+  const prompt = `You are ${name}. Say exactly "Hi, this is ${name}." then add a ${timeGreeting.toLowerCase()} greeting. Keep it under 20 words.`;
+
+  if (!fetchFn) {
+    return res.json({ greeting: staticGreeting(name), model: 'static', source: 'fallback' });
+  }
+
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        prompt,
+        stream: false,
+        options: { temperature: 0.2 },
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      console.warn('Ollama greeting failed:', response.status, '— using static fallback');
+      return res.json({ greeting: staticGreeting(name), model: 'static', source: 'fallback' });
+    }
+
+    const data = await response.json();
+    const greeting = (data?.response || '').trim();
+    if (!greeting) {
+      return res.json({ greeting: staticGreeting(name), model: 'static', source: 'fallback' });
+    }
+
+    res.json({ greeting, model: OLLAMA_MODEL, source: 'ollama' });
+  } catch (err) {
+    console.warn('Ollama greeting error:', err.message, '— using static fallback');
+    res.json({ greeting: staticGreeting(name), model: 'static', source: 'fallback' });
+  }
+});
+
+// Symptom-based recommendation endpoint
+app.post('/api/llm/recommendation', async (req, res) => {
+  if (!fetchFn) return res.status(503).json({ error: 'LLM unavailable' });
+  const symptom = (req.body?.symptom || '').trim();
+  if (!symptom) return res.status(400).json({ error: 'symptom is required' });
+
+  const prompt = `You are triage assistant Abhi. Symptom: "${symptom}". Recommend one department or specialty and a concise action in under 30 words. Example: "Cardiology: Chest pain needs ECG; book nearest cardiologist."`;
+
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0.2 } }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error('Ollama recommendation failed:', response.status, text);
+      return res.status(503).json({ error: 'LLM unavailable' });
+    }
+
+    const data = await response.json();
+    const recommendation = (data?.response || '').trim();
+    if (!recommendation) {
+      return res.status(503).json({ error: 'Empty LLM response' });
+    }
+
+    res.json({ recommendation, model: OLLAMA_MODEL, source: 'ollama' });
+  } catch (err) {
+    console.error('Ollama recommendation error:', err.message);
+    res.status(503).json({ error: 'LLM unavailable' });
+  }
+});
 
 // Lightweight API library endpoint
 app.get('/api/docs', (req, res) => {

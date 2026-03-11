@@ -1,0 +1,99 @@
+# =============================================================================
+# docker-compose.prod.yml  —  Production overrides
+# Usage: docker compose -f ../../docker-compose.yml -f docker-compose.prod.yml up -d
+# =============================================================================
+version: '3.8'
+
+services:
+  postgres:
+    restart: always
+    # No port published to host in prod (only internal network)
+    ports: []
+    expose:
+      - "5432"
+
+  # MongoDB — no external port in prod, auth enforced via env
+  mongodb:
+    restart: always
+    ports: []
+    expose:
+      - "27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+
+  user-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3001"
+
+  provider-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3002"
+
+  appointment-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3003"
+
+  medical-records-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3004"
+
+  consent-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3005"
+
+  billing-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3006"
+
+  analytics-service:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    ports: []
+    expose:
+      - "3007"
+
+  voice-transcriber:
+    restart: always
+    ports: []
+    expose:
+      - "9100"
+
+  api-gateway:
+    restart: always
+    environment:
+      - NODE_ENV=production
+    # Only the gateway is exposed to the host (nginx proxies to it)
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  frontend:
+    restart: always
+    # Frontend served via nginx - only bind to loopback
+    ports:
+      - "127.0.0.1:3000:3000"

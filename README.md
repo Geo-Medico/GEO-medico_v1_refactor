@@ -34,6 +34,8 @@ A comprehensive healthcare platform built with microservices architecture, desig
 - **Analytics & Usage Service**: Usage tracking and analytics
 - **API Gateway**: Request routing and load balancing
 - **Frontend**: React-based web application
+- **HL7 Ingester**: Bridges HL7 v2 feeds into the managed FHIR store
+- **FHIR Sync Worker**: Mirrors FHIR resources to Postgres via Pub/Sub
 
 ## Tech Stack
 
@@ -106,6 +108,7 @@ Access at http://localhost:3000
 - **[LOCAL_DEV_SETUP.md](LOCAL_DEV_SETUP.md)** - Detailed local development guide
 - **[SETUP_GUIDE.md](SETUP_GUIDE.md)** - Comprehensive setup & deployment guide
 - **[PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md)** - Architecture & features overview
+- **[docs/fhir-integration-playbook.md](docs/fhir-integration-playbook.md)** - Google Cloud FHIR integration runbook
 
 ## 🛠️ Common Commands
 
@@ -136,6 +139,8 @@ kubectl apply -f k8s/        # Deploy to Kubernetes
 | Consent Service | 3005 | http://localhost:3005/health |
 | Billing Service | 3006 | http://localhost:3006/health |
 | Analytics Service | 3007 | http://localhost:3007/health |
+| HL7 Ingester | 3010 | http://localhost:3010/health |
+| FHIR Sync Worker | 3011 | http://localhost:3011/health |
 
 ## 🔒 Security Features
 
@@ -172,6 +177,15 @@ docker compose up
 ```powershell
 .\scripts\deploy-gke.ps1 -ProjectId YOUR_GCP_PROJECT
 ```
+
+### Helm (single command deploy)
+
+```bash
+helm upgrade --install healthcare helm/healthcare-platform \
+   --namespace healthcare --create-namespace
+```
+
+Override any value by supplying `-f custom-values.yaml` or `--set key=value`. The chart lives in [helm/healthcare-platform](helm/healthcare-platform) and provisions Postgres, all Node services, the API gateway, frontend, HPAs, and ingress resources with the defaults from [k8s](k8s).
 
 #### Step-by-step GKE flow with scripts
 

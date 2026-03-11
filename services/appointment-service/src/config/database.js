@@ -6,10 +6,29 @@ const pool = new Pool({
   database: process.env.DB_NAME,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000,
 });
 
+pool.on('error', (err) => console.warn('[DB Pool] Idle client error (recoverable):', err.message));
+
+const RETRYABLE_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', '57P03', '08006', '08001', '08P01']);
+
+const connectWithRetry = async (retries = 10, delayMs = 2000) => {
+  for (let i = 1; i <= retries; i++) {
+    try {
+      return await pool.connect();
+    } catch (err) {
+      const code = String(err.code || '');
+      if (!RETRYABLE_CODES.has(code) || i === retries) throw err;
+      console.warn(`[DB] Connect attempt ${i}/${retries} failed (${code}) — retrying in ${delayMs}ms…`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+};
+
 const initDatabase = async () => {
-  const client = await pool.connect();
+  const client = await connectWithRetry();
   try {
     await client.query(`
       CREATE TABLE IF NOT EXISTS appointments (
@@ -40,6 +59,12 @@ const initDatabase = async () => {
 
       ALTER TABLE appointments
         ADD COLUMN IF NOT EXISTS voice_note_mime_type VARCHAR(64);
+
+      ALTER TABLE appointments
+        ADD COLUMN IF NOT EXISTS department_id INTEGER;
+
+      ALTER TABLE appointments
+        ADD COLUMN IF NOT EXISTS hospital_id INTEGER;
     `);
     console.log('Appointment Service database initialized');
   } finally {

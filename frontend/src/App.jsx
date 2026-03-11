@@ -16,6 +16,7 @@ import HospitalDepartment from './pages/HospitalDepartment';
 import DepartmentLogin from './pages/DepartmentLogin';
 import DepartmentDashboard from './pages/DepartmentDashboard';
 import DepartmentAccess from './pages/DepartmentAccess';
+import DepartmentAppointments from './pages/DepartmentAppointments';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +59,7 @@ function App() {
           <Route path="/department/access" element={<DepartmentAccess />} />
           <Route path="/department/:departmentId/login" element={<DepartmentLogin />} />
           <Route path="/department/:departmentId/dashboard" element={<DepartmentDashboard />} />
+          <Route path="/department/:departmentId/appointments" element={<DepartmentAppointments />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Box>

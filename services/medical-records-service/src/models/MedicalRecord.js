@@ -73,8 +73,10 @@ class MedicalRecordModel {
     const result = await pool.query(
       `SELECT mr.*, 
               p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
-              labs.labs AS labs, vitals.vitals AS vitals
+              labs.labs AS labs, vitals.vitals AS vitals,
+              prov.name AS provider_name
        FROM medical_records mr
+       LEFT JOIN providers prov ON prov.id = mr.provider_id
        LEFT JOIN LATERAL (
          SELECT *
          FROM prescriptions p
@@ -108,8 +110,10 @@ class MedicalRecordModel {
   static async list(filters = {}) {
      let query = `SELECT mr.*, 
                         p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
-                        labs.labs AS labs, vitals.vitals AS vitals
+                        labs.labs AS labs, vitals.vitals AS vitals,
+                        prov.name AS provider_name
                  FROM medical_records mr
+                 LEFT JOIN providers prov ON prov.id = mr.provider_id
                  LEFT JOIN LATERAL (
                    SELECT *
                    FROM prescriptions p

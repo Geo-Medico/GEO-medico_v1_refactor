@@ -63,9 +63,15 @@ const DepartmentAccess = () => {
     setLoadingDeps(true);
     try {
       const res = await api.get(`/providers/${id}/departments`);
-      setDepartments(res.data?.departments || []);
-      if (res.data?.departments?.length) {
-        setDepartmentId(String(res.data.departments[0].id));
+      let depts = res.data?.departments || [];
+      // If hospital has no departments linked yet, fall back to full catalog
+      if (!depts.length) {
+        const catalogRes = await api.get('/departments');
+        depts = catalogRes.data?.departments || [];
+      }
+      setDepartments(depts);
+      if (depts.length) {
+        setDepartmentId(String(depts[0].id));
       }
     } catch (err) {
       setStatus({ type: 'error', message: 'Failed to load departments for this hospital' });

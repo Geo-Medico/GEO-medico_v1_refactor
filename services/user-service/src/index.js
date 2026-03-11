@@ -8,6 +8,7 @@ const authRoutes = require('./routes/auth');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
+const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -17,6 +18,8 @@ app.use(helmet());
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(fhirMiddleware);
+registerFhirDiagnostics(app);
 
 // Root endpoint
 app.get('/', (req, res) => {

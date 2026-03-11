@@ -25,15 +25,21 @@ import {
   ListItem,
   ListItemText,
   Tooltip,
+  CircularProgress,
   Dialog,
   DialogContent,
+  DialogActions,
+  DialogTitle,
+  DialogContentText,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
+import CancelIcon from '@mui/icons-material/Cancel';
 import { format } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import DoctorAIAgent from '../components/DoctorAIAgent';
+import BookAppointmentDialog from '../components/BookAppointmentDialog';
 
   const Appointments = () => {
     const [appointments, setAppointments] = useState([]);
@@ -42,8 +48,18 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
     const [hospitalProviderId, setHospitalProviderId] = useState(null);
     const [providerMap, setProviderMap] = useState({});
     const [providerDetails, setProviderDetails] = useState({});
+    const [deptNamesMap, setDeptNamesMap] = useState({});
     const [hospitalMap, setHospitalMap] = useState({});
     const [patientsMap, setPatientsMap] = useState({});
+    // Cascading booking selects (patient view)
+    const [bookHospitals, setBookHospitals] = useState([]);
+    const [bookHospitalId, setBookHospitalId] = useState('');
+    const [bookDepts, setBookDepts] = useState([]);
+    const [bookDeptId, setBookDeptId] = useState('');
+    const [bookDeptLoading, setBookDeptLoading] = useState(false);
+    const [bookDoctors, setBookDoctors] = useState([]);
+    const [bookDoctorLoading, setBookDoctorLoading] = useState(false);
+    const [bookOpen, setBookOpen] = useState(false);
     const [selectedAppointment, setSelectedAppointment] = useState(null);
     const [vitals, setVitals] = useState({ bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' });
     const [selectedLabs, setSelectedLabs] = useState([]);
@@ -82,6 +98,10 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       status: '',
       error: '',
     });
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [cancelConfirm, setCancelConfirm] = useState({ open: false, appointmentId: null, providerId: null, providerName: '' });
+    const [reschedule, setReschedule] = useState({ calDate: '', slots: [], slotsLoading: false, selectedSlot: null, saving: false, error: '' });
+
     const { user } = useAuth();
     const navigate = useNavigate();
     const voiceServiceUrl = import.meta.env.VITE_VOICE_SERVICE_URL || 'http://localhost:9100';
@@ -92,6 +112,60 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
     const canCreate = ['patient', 'admin', 'staff'].includes(user?.role);
     const isDoctor = user?.role === 'doctor';
     const isHospital = user?.role === 'hospital';
+
+    const handleCancelAppointment = async (id) => {
+      try {
+        await api.put(`/appointments/${id}`, { status: 'cancelled' });
+        setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a)));
+      } catch (err) {
+        console.error('Failed to cancel appointment', err);
+      }
+      closeRescheduleDialog();
+    };
+
+    const getNextWeekday = (from = new Date()) => {
+      const d = new Date(from);
+      d.setDate(d.getDate() + 1);
+      while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+      return d.toISOString().slice(0, 10);
+    };
+
+    const closeRescheduleDialog = () => {
+      setCancelConfirm({ open: false, appointmentId: null, providerId: null, providerName: '' });
+      setReschedule({ calDate: '', slots: [], slotsLoading: false, selectedSlot: null, saving: false, error: '' });
+    };
+
+    const fetchRescheduleSlots = async (dateStr, providerId) => {
+      if (!dateStr || !providerId) return;
+      setReschedule((r) => ({ ...r, slotsLoading: true, slots: [], selectedSlot: null, error: '' }));
+      try {
+        const res = await api.get('/appointments/available-slots', { params: { providerId, date: dateStr } });
+        setReschedule((r) => ({ ...r, slots: res.data.slots || [], slotsLoading: false }));
+      } catch {
+        setReschedule((r) => ({ ...r, slotsLoading: false, error: 'Could not load available slots.' }));
+      }
+    };
+
+    const handleReschedule = async () => {
+      if (!reschedule.selectedSlot || !cancelConfirm.appointmentId) return;
+      setReschedule((r) => ({ ...r, saving: true, error: '' }));
+      try {
+        await api.put(`/appointments/${cancelConfirm.appointmentId}`, {
+          appointmentDate: reschedule.selectedSlot,
+          status: 'scheduled',
+        });
+        setAppointments((prev) =>
+          prev.map((a) =>
+            a.id === cancelConfirm.appointmentId
+              ? { ...a, appointment_date: reschedule.selectedSlot, status: 'scheduled' }
+              : a
+          )
+        );
+        closeRescheduleDialog();
+      } catch {
+        setReschedule((r) => ({ ...r, saving: false, error: 'Failed to reschedule. Please try again.' }));
+      }
+    };
 
     const reconcilePastAppointments = async (list) => {
       const now = new Date();
@@ -126,6 +200,13 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       labTemplates.forEach((t) => t.items.forEach((i) => set.add(i)));
       return Array.from(set);
     }, [labTemplates]);
+
+    const filteredAppointments = useMemo(() => {
+      if (statusFilter === 'upcoming') return appointments.filter((a) => ['scheduled', 'pending', 'confirmed'].includes(a.status));
+      if (statusFilter === 'served') return appointments.filter((a) => a.status === 'served');
+      if (statusFilter === 'cancelled') return appointments.filter((a) => a.status === 'cancelled');
+      return appointments; // 'all'
+    }, [appointments, statusFilter]);
 
     const voiceNoteDataUrl = useMemo(() => {
       if (!voiceNote.audioBase64) return '';
@@ -167,6 +248,37 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
 
     useEffect(() => () => cleanupVoiceRecorder(), []);
 
+    // Auto-load next available slots when reschedule dialog opens for doctor/hospital
+    useEffect(() => {
+      if (cancelConfirm.open && (isDoctor || isHospital) && cancelConfirm.providerId) {
+        const nextDay = getNextWeekday();
+        setReschedule({ calDate: nextDay, slots: [], slotsLoading: true, selectedSlot: null, saving: false, error: '' });
+        fetchRescheduleSlots(nextDay, cancelConfirm.providerId);
+      }
+    }, [cancelConfirm.open, cancelConfirm.providerId]);
+
+    // Cascade: when hospital changes, load its departments
+    useEffect(() => {
+      if (bookHospitalId) {
+        loadBookDepts(bookHospitalId);
+      } else {
+        setBookDepts([]);
+        setBookDeptId('');
+        setBookDoctors([]);
+        setFormData((f) => ({ ...f, providerId: '' }));
+      }
+    }, [bookHospitalId]);
+
+    // Cascade: when dept changes, load its doctors
+    useEffect(() => {
+      if (bookHospitalId && bookDeptId) {
+        loadBookDoctors(bookDeptId);
+      } else {
+        setBookDoctors([]);
+        setFormData((f) => ({ ...f, providerId: '' }));
+      }
+    }, [bookDeptId]);
+
     const fetchAppointments = async (providerOverride) => {
       try {
         const params = {};
@@ -176,6 +288,7 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
           const providerIdToUse = providerOverride || doctorProviderId;
           if (providerIdToUse) {
             params.providerId = providerIdToUse;
+            params.directOnly = 'true'; // exclude hospital-dept bookings managed via dept portal
           }
         } else if (isHospital) {
           const providerIdToUse = providerOverride || hospitalProviderId;
@@ -247,11 +360,70 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
         setProviders(list);
         const map = Object.entries(detailMap).reduce((acc, [id, val]) => {
           acc[id] = val.displayName;
-          return acc;
-        }, {});
+          return acc;        }, {});
         setProviderMap(map);
+
+        // Build dept name map by fetching departments for each hospital
+        const hospitalIds = Object.keys(hospitalsById);
+        if (hospitalIds.length) {
+          const deptResults = await Promise.allSettled(
+            hospitalIds.map((hid) =>
+              api.get(`/providers/${hid}/departments`).then((r) => r.data?.departments || [])
+            )
+          );
+          const deptMap = {};
+          deptResults.forEach((result) => {
+            if (result.status === 'fulfilled') {
+              (result.value || []).forEach((d) => { deptMap[d.id] = d.name; });
+            }
+          });
+          setDeptNamesMap(deptMap);
+        }
+
+        // Populate hospital list for cascading booking form
+        const hospitals = all
+          .filter((p) => p.type === 'hospital')
+          .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || ''));
+        setBookHospitals(hospitals);
       } catch (error) {
         console.error('Error fetching providers:', error);
+      }
+    };
+
+    const loadBookDepts = async (hospitalProviderId) => {
+      setBookDeptLoading(true);
+      setBookDepts([]);
+      setBookDeptId('');
+      setBookDoctors([]);
+      setFormData((f) => ({ ...f, providerId: '' }));
+      try {
+        const res = await api.get(`/providers/${hospitalProviderId}/departments`);
+        let depts = res.data?.departments || [];
+        if (!depts.length) {
+          // Fallback: full catalog
+          const cat = await api.get('/departments');
+          depts = cat.data?.departments || [];
+        }
+        setBookDepts(depts.sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+      } catch (err) {
+        console.error('Failed to load departments', err);
+      } finally {
+        setBookDeptLoading(false);
+      }
+    };
+
+    const loadBookDoctors = async (deptId) => {
+      setBookDoctorLoading(true);
+      setBookDoctors([]);
+      setFormData((f) => ({ ...f, providerId: '' }));
+      try {
+        const res = await api.get('/providers', { params: { departmentId: deptId, type: 'doctor' } });
+        const docs = res.data?.providers || [];
+        setBookDoctors(docs.sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || '')));
+      } catch (err) {
+        console.error('Failed to load doctors', err);
+      } finally {
+        setBookDoctorLoading(false);
       }
     };
 
@@ -411,6 +583,10 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
         await api.post('/appointments', payload);
         setStatus({ type: 'success', message: 'Appointment created.' });
         setFormData({ providerId: '', appointmentDate: '', type: 'consultation', reason: '' });
+        setBookHospitalId('');
+        setBookDeptId('');
+        setBookDepts([]);
+        setBookDoctors([]);
         fetchAppointments();
       } catch (error) {
         const message = error.response?.data?.error || 'Could not create appointment';
@@ -1008,6 +1184,7 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
     }, [appointments, isDoctor]);
 
     const pageTitle = isDoctor ? 'My Schedule' : 'Appointments';
+    const selectMenuProps = useMemo(() => ({ MenuProps: { keepMounted: false } }), []);
 
     // Dr Om modal handles AI suggestions; no inline fetch here
 
@@ -1015,12 +1192,21 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
       <>
         <Container maxWidth="lg">
           <Box sx={{ mb: 4 }}>
-            <Typography variant="h4" gutterBottom>
-              {pageTitle}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Role: {user?.role}
-            </Typography>
+            <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1}>
+              <Box>
+                <Typography variant="h4" gutterBottom>
+                  {pageTitle}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Role: {user?.role}
+                </Typography>
+              </Box>
+              {canCreate && (
+                <Button variant="contained" size="large" onClick={() => setBookOpen(true)} sx={{ alignSelf: 'flex-start' }}>
+                  + Book Appointment
+                </Button>
+              )}
+            </Stack>
             {isDoctor && doctorProviderId === null && (
               <Alert severity="warning" sx={{ mt: 2 }}>
                 We could not find a provider listing matching your email ({user?.email}). Ask an admin to create a provider record so your appointments show up.
@@ -1051,75 +1237,19 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
           )}
 
           <Grid container spacing={3}>
-            {canCreate && (
-              <Grid item xs={12} md={5}>
-                <Paper sx={{ p: 3 }}>
-                  <Typography variant="h6" gutterBottom>
-                    Create appointment
-                  </Typography>
-                  {status.message && (
-                    <Alert severity={status.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-                      {status.message}
-                    </Alert>
-                  )}
-                  <Box component="form" onSubmit={handleCreate}>
-                    <Stack spacing={2}>
-                      <TextField
-                        select
-                        required
-                        fullWidth
-                        label="Provider"
-                        name="providerId"
-                        value={formData.providerId}
-                        onChange={(e) => setFormData({ ...formData, providerId: e.target.value })}
-                      >
-                        {providers.map((provider) => (
-                          <MenuItem key={provider.id} value={provider.id}>
-                            {(provider.name || provider.full_name || provider.email || `Provider ${provider.id}`) + (provider.type ? ` (${provider.type})` : '')}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                      <TextField
-                        required
-                        fullWidth
-                        label="Date & Time"
-                        type="datetime-local"
-                        InputLabelProps={{ shrink: true }}
-                        value={formData.appointmentDate}
-                        onChange={(e) => setFormData({ ...formData, appointmentDate: e.target.value })}
-                      />
-                      <TextField
-                        select
-                        fullWidth
-                        label="Type"
-                        value={formData.type}
-                        onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                      >
-                        <MenuItem value="consultation">Consultation</MenuItem>
-                        <MenuItem value="follow-up">Follow-up</MenuItem>
-                        <MenuItem value="telehealth">Telehealth</MenuItem>
-                      </TextField>
-                      <TextField
-                        fullWidth
-                        multiline
-                        minRows={2}
-                        label="Reason (optional)"
-                        value={formData.reason}
-                        onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                      />
-                      <Button type="submit" variant="contained" disabled={loading}>
-                        {loading ? 'Creating...' : 'Schedule Appointment'}
-                      </Button>
-                    </Stack>
-                  </Box>
-                </Paper>
-              </Grid>
-            )}
 
-            <Grid item xs={12} md={canCreate ? 7 : 12}>
+            <Grid item xs={12}>
               <Paper sx={{ p: 3 }}>
                 <Typography variant="h6" gutterBottom>
-                  {isDoctor ? 'Scheduled appointments' : 'My appointments'}
+                  {isDoctor
+                    ? 'Scheduled appointments'
+                    : statusFilter === 'all'
+                    ? 'All appointments'
+                    : statusFilter === 'served'
+                    ? 'Past / Served appointments'
+                    : statusFilter === 'cancelled'
+                    ? 'Cancelled appointments'
+                    : 'Upcoming appointments'}
                 </Typography>
                 {consentStatus.message && (
                   <Alert severity={consentStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 1 }}>
@@ -1127,6 +1257,25 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
                   </Alert>
                 )}
                 <Divider sx={{ mb: 2 }} />
+                {!isDoctor && (
+                  <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
+                    {[
+                      { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed'].includes(a.status)).length})` },
+                      { key: 'served', label: `Served (${appointments.filter((a) => a.status === 'served').length})` },
+                      { key: 'cancelled', label: `Cancelled (${appointments.filter((a) => a.status === 'cancelled').length})` },
+                      { key: 'all', label: `All (${appointments.length})` },
+                    ].map(({ key, label }) => (
+                      <Chip
+                        key={key}
+                        label={label}
+                        clickable
+                        color={statusFilter === key ? 'primary' : 'default'}
+                        variant={statusFilter === key ? 'filled' : 'outlined'}
+                        onClick={() => setStatusFilter(key)}
+                      />
+                    ))}
+                  </Stack>
+                )}
                 <TableContainer>
                   <Table>
                     <TableHead>
@@ -1139,10 +1288,11 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
                         {isDoctor && <TableCell>Dr Om</TableCell>}
                         {isDoctor && <TableCell>Consent</TableCell>}
                         {isDoctor && <TableCell>Visit</TableCell>}
+                        <TableCell>Actions</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {appointments.map((appointment) => (
+                      {filteredAppointments.map((appointment) => (
                         <TableRow key={appointment.id}>
                           <TableCell>
                             {format(new Date(appointment.appointment_date), 'PPpp')}
@@ -1154,11 +1304,17 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
                             <TableCell>
                               <Stack spacing={0.25}>
                                 <Typography variant="body2">{providerMap[appointment.provider_id] || appointment.provider_id}</Typography>
-                                {providerDetails[appointment.provider_id]?.hospitalName && (
+                                {appointment.department_id ? (
+                                  <Typography variant="caption" color="primary.main" fontWeight={600}>
+                                    {providerDetails[appointment.provider_id]?.hospitalName
+                                      ? `${providerDetails[appointment.provider_id].hospitalName} — ${deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}`
+                                      : deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}
+                                  </Typography>
+                                ) : providerDetails[appointment.provider_id]?.hospitalName ? (
                                   <Typography variant="caption" color="text.secondary">
                                     {providerDetails[appointment.provider_id].hospitalName}
                                   </Typography>
-                                )}
+                                ) : null}
                               </Stack>
                             </TableCell>
                           )}
@@ -1233,6 +1389,26 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
                               </Button>
                             </TableCell>
                           )}
+                          <TableCell>
+                            {['scheduled', 'pending', 'confirmed'].includes(appointment.status) && (
+                              <Tooltip title={isDoctor || isHospital ? 'Reschedule or cancel' : 'Cancel appointment'}>
+                                <Button
+                                  variant="outlined"
+                                  color="error"
+                                  size="small"
+                                  startIcon={<CancelIcon fontSize="inherit" />}
+                                  onClick={() => setCancelConfirm({
+                                    open: true,
+                                    appointmentId: appointment.id,
+                                    providerId: appointment.provider_id,
+                                    providerName: providerMap[appointment.provider_id] || `Doctor ${appointment.provider_id}`,
+                                  })}
+                                >
+                                  {isDoctor || isHospital ? 'Reschedule / Cancel' : 'Cancel'}
+                                </Button>
+                              </Tooltip>
+                            )}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -1539,6 +1715,111 @@ import DoctorAIAgent from '../components/DoctorAIAgent';
             )}
           </Box>
         </Drawer>
+
+        {/* Book Appointment Dialog */}
+        <BookAppointmentDialog
+          open={bookOpen}
+          onClose={() => setBookOpen(false)}
+          patientId={user?.id}
+          onBooked={() => { fetchAppointments(); setBookOpen(false); }}
+        />
+
+        {/* Reschedule-or-Cancel Dialog — Doctors & Hospitals */}
+        {(isDoctor || isHospital) && (
+          <Dialog open={cancelConfirm.open} onClose={closeRescheduleDialog} maxWidth="sm" fullWidth>
+            <DialogTitle>Reschedule or Cancel</DialogTitle>
+            <DialogContent>
+              <Stack spacing={2} sx={{ mt: 1 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Doctor: <strong>{cancelConfirm.providerName}</strong>
+                </Typography>
+                <Typography variant="body2">
+                  Pick a new date to reschedule, or cancel the appointment entirely.
+                </Typography>
+                <TextField
+                  type="date"
+                  label="New date"
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ min: getNextWeekday() }}
+                  value={reschedule.calDate}
+                  onChange={(e) => {
+                    const d = e.target.value;
+                    setReschedule((r) => ({ ...r, calDate: d, slots: [], selectedSlot: null }));
+                    fetchRescheduleSlots(d, cancelConfirm.providerId);
+                  }}
+                  fullWidth
+                />
+                {reschedule.slotsLoading && (
+                  <Stack alignItems="center"><CircularProgress size={28} /></Stack>
+                )}
+                {!reschedule.slotsLoading && reschedule.slots.length > 0 && (
+                  <>
+                    <Typography variant="body2" fontWeight={600}>Available slots:</Typography>
+                    <Stack direction="row" flexWrap="wrap" gap={1}>
+                      {reschedule.slots.map((slot) => (
+                        <Chip
+                          key={slot.time}
+                          label={slot.time}
+                          clickable={slot.available}
+                          disabled={!slot.available}
+                          color={reschedule.selectedSlot === slot.isoTime ? 'primary' : 'default'}
+                          variant={reschedule.selectedSlot === slot.isoTime ? 'filled' : 'outlined'}
+                          onClick={() => slot.available && setReschedule((r) => ({ ...r, selectedSlot: slot.isoTime }))}
+                        />
+                      ))}
+                    </Stack>
+                  </>
+                )}
+                {!reschedule.slotsLoading && reschedule.calDate && reschedule.slots.filter((s) => s.available).length === 0 && !reschedule.error && (
+                  <Alert severity="info">No available slots on this date — try another day.</Alert>
+                )}
+                {reschedule.error && <Alert severity="error">{reschedule.error}</Alert>}
+              </Stack>
+            </DialogContent>
+            <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
+              <Button color="error" onClick={() => handleCancelAppointment(cancelConfirm.appointmentId)}>
+                Cancel appointment
+              </Button>
+              <Stack direction="row" spacing={1}>
+                <Button onClick={closeRescheduleDialog}>Keep appointment</Button>
+                <Button
+                  variant="contained"
+                  disabled={!reschedule.selectedSlot || reschedule.saving}
+                  onClick={handleReschedule}
+                >
+                  {reschedule.saving ? 'Saving…' : 'Reschedule'}
+                </Button>
+              </Stack>
+            </DialogActions>
+          </Dialog>
+        )}
+
+        {/* Simple Cancel Dialog — Patients only */}
+        {!isDoctor && !isHospital && (
+          <Dialog
+            open={cancelConfirm.open}
+            onClose={closeRescheduleDialog}
+            maxWidth="xs"
+            fullWidth
+          >
+            <DialogTitle>Cancel appointment?</DialogTitle>
+            <DialogContent>
+              <DialogContentText>
+                Are you sure you want to cancel this appointment? This action cannot be undone.
+              </DialogContentText>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={closeRescheduleDialog}>Keep appointment</Button>
+              <Button
+                variant="contained"
+                color="error"
+                onClick={() => handleCancelAppointment(cancelConfirm.appointmentId)}
+              >
+                Yes, cancel it
+              </Button>
+            </DialogActions>
+          </Dialog>
+        )}
       </>
     );
   };

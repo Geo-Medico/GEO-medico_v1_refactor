@@ -43,6 +43,9 @@ const DepartmentLogin = () => {
           <Button type="submit" variant="contained" disabled={submitting}>
             {submitting ? 'Signing in...' : 'Login'}
           </Button>
+          <Button variant="text" onClick={() => navigate('/department/access')}>
+            Don't have an account? Register here
+          </Button>
           <Button variant="text" onClick={() => navigate('/')}>Back to home</Button>
         </Stack>
       </Paper>

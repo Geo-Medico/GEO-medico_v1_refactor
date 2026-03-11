@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppBar, Toolbar, Typography, Button, Box, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -9,11 +9,12 @@ import { useTranslation } from 'react-i18next';
 const Navigation = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { t, i18n } = useTranslation();
 
   const brandForRole = () => {
-    // If in a department portal session, show GEO-<hospital>-<department>
-    if (typeof window !== 'undefined') {
+    // Only show department brand when actually on a /department/ route
+    if (typeof window !== 'undefined' && location.pathname.startsWith('/department/')) {
       const deptToken = localStorage.getItem('deptToken');
       const deptName = localStorage.getItem('deptDepartmentName');
       const hospName = localStorage.getItem('deptHospitalName');

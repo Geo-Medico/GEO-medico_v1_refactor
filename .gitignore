@@ -27,9 +27,12 @@ Thumbs.db
 
 # Misc
 .idea/
-*.pem# Dependencies
+*.pem
+
+# Dependencies
 node_modules/
-package-lock.json
+# package-lock.json is intentionally tracked — required for reproducible
+# Docker builds (npm ci). Do NOT add it back to this ignore list.
 
 # Environment variables
 .env

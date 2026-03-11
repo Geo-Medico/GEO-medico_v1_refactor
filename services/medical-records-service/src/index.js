@@ -11,6 +11,7 @@ const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
+const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
 
 const app = express();
 const PORT = process.env.PORT || 3004;
@@ -18,6 +19,8 @@ const PORT = process.env.PORT || 3004;
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+app.use(fhirMiddleware);
+registerFhirDiagnostics(app);
 
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'medical-records-service' });

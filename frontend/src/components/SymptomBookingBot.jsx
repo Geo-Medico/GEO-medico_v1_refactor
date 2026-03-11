@@ -483,7 +483,7 @@ const SymptomBookingBot = () => {
               </IconButton>
             </span>
           </Tooltip>
-          <Button variant="contained" onClick={commitSymptom} disabled={!symptomInput.trim()}>
+          <Button variant="contained" onClick={() => commitSymptom()} disabled={!symptomInput.trim()}>
             Send
           </Button>
         </Stack>

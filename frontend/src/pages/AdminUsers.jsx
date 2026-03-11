@@ -353,6 +353,7 @@ const AdminUsers = () => {
               label="Password"
               name="password"
               type="password"
+              autoComplete="current-password"
               value={formData.password}
               onChange={handleChange}
             />

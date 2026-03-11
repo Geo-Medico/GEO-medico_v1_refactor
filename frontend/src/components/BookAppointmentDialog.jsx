@@ -1,0 +1,574 @@
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Grid,
+  IconButton,
+  MenuItem,
+  Paper,
+  Stack,
+  Step,
+  StepLabel,
+  Stepper,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import PersonIcon from '@mui/icons-material/Person';
+import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
+import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay, isBefore, isWeekend, startOfDay } from 'date-fns';
+import api from '../utils/api';
+
+const APPT_TYPES = ['consultation', 'follow-up', 'telehealth', 'emergency', 'procedure'];
+const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+export default function BookAppointmentDialog({ open, onClose, patientId, onBooked }) {
+  // ── Mode + step ─────────────────────────────────────────────────────────────
+  const [mode, setMode] = useState('direct'); // 'direct' | 'hospital'
+  const [step, setStep] = useState(0); // 0=select doctor, 1=pick date+slot, 2=confirm
+
+  // ── Direct mode ─────────────────────────────────────────────────────────────
+  const [allDoctors, setAllDoctors] = useState([]);
+  const [doctorSearch, setDoctorSearch] = useState('');
+  const [doctorLoading, setDoctorLoading] = useState(false);
+
+  // ── Hospital cascade ─────────────────────────────────────────────────────────
+  const [hospitals, setHospitals] = useState([]);
+  const [hospitalId, setHospitalId] = useState('');
+  const [depts, setDepts] = useState([]);
+  const [deptId, setDeptId] = useState('');
+  const [deptLoading, setDeptLoading] = useState(false);
+  const [deptDoctors, setDeptDoctors] = useState([]);
+  const [deptDoctorLoading, setDeptDoctorLoading] = useState(false);
+
+  // ── Shared selected doctor ───────────────────────────────────────────────────
+  const [selectedDoctor, setSelectedDoctor] = useState(null);
+
+  // ── Calendar ─────────────────────────────────────────────────────────────────
+  const [calMonth, setCalMonth] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(null);
+  const [slots, setSlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState(null);
+
+  // ── Confirm form ─────────────────────────────────────────────────────────────
+  const [apptType, setApptType] = useState('consultation');
+  const [apptReason, setApptReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [bookStatus, setBookStatus] = useState({ type: '', message: '' });
+
+  // ── Init ─────────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!open) return;
+    // Reset on open
+    setStep(0);
+    setSelectedDoctor(null);
+    setSelectedDate(null);
+    setSlots([]);
+    setSelectedSlot(null);
+    setBookStatus({ type: '', message: '' });
+    setApptType('consultation');
+    setApptReason('');
+    setCalMonth(new Date());
+    if (mode === 'direct') fetchAllDoctors();
+    else fetchHospitals();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedDoctor(null);
+    setSelectedDate(null);
+    setSlots([]);
+    setSelectedSlot(null);
+    setStep(0);
+    if (mode === 'direct') fetchAllDoctors();
+    else fetchHospitals();
+  }, [mode]);
+
+  useEffect(() => {
+    if (hospitalId) loadDepts(hospitalId);
+    else { setDepts([]); setDeptId(''); setDeptDoctors([]); }
+  }, [hospitalId]);
+
+  useEffect(() => {
+    if (deptId) loadDeptDoctors(deptId);
+    else setDeptDoctors([]);
+  }, [deptId]);
+
+  useEffect(() => {
+    if (selectedDoctor && selectedDate) fetchSlots(selectedDoctor.id, selectedDate);
+  }, [selectedDate]);
+
+  // ── Data fetchers ─────────────────────────────────────────────────────────────
+  const fetchAllDoctors = async () => {
+    setDoctorLoading(true);
+    try {
+      const res = await api.get('/providers', { params: { type: 'doctor' } });
+      setAllDoctors((res.data?.providers || []).sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+    } catch (e) { console.error(e); }
+    finally { setDoctorLoading(false); }
+  };
+
+  const fetchHospitals = async () => {
+    try {
+      const res = await api.get('/providers', { params: { type: 'hospital' } });
+      setHospitals((res.data?.providers || []).sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+    } catch (e) { console.error(e); }
+  };
+
+  const loadDepts = async (hid) => {
+    setDeptLoading(true);
+    setDepts([]); setDeptId(''); setDeptDoctors([]);
+    try {
+      const res = await api.get(`/providers/${hid}/departments`);
+      let d = res.data?.departments || [];
+      if (!d.length) { const c = await api.get('/departments'); d = c.data?.departments || []; }
+      setDepts(d.sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+    } catch (e) { console.error(e); }
+    finally { setDeptLoading(false); }
+  };
+
+  const loadDeptDoctors = async (did) => {
+    setDeptDoctorLoading(true);
+    setDeptDoctors([]);
+    try {
+      const res = await api.get('/providers', { params: { departmentId: did, type: 'doctor' } });
+      setDeptDoctors((res.data?.providers || []).sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+    } catch (e) { console.error(e); }
+    finally { setDeptDoctorLoading(false); }
+  };
+
+  const fetchSlots = async (docId, date) => {
+    setSlotsLoading(true);
+    setSlots([]);
+    setSelectedSlot(null);
+    try {
+      const res = await api.get('/appointments/available-slots', {
+        params: { providerId: docId, date: format(date, 'yyyy-MM-dd') },
+      });
+      setSlots(res.data?.slots || []);
+    } catch (e) { console.error(e); }
+    finally { setSlotsLoading(false); }
+  };
+
+  // ── Calendar helpers ──────────────────────────────────────────────────────────
+  const calDays = useMemo(() => {
+    const first = startOfMonth(calMonth);
+    const last  = endOfMonth(calMonth);
+    const days  = eachDayOfInterval({ start: first, end: last });
+    const prefixBlanks = getDay(first); // 0=Sun
+    return { days, prefixBlanks };
+  }, [calMonth]);
+
+  const today = startOfDay(new Date());
+
+  const dayDisabled = (day) => isBefore(day, today) || isWeekend(day);
+
+  // ── Booking submit ────────────────────────────────────────────────────────────
+  const handleBook = async () => {
+    if (!selectedDoctor || !selectedSlot) return;
+    setSubmitting(true);
+    setBookStatus({ type: '', message: '' });
+    try {
+      await api.post('/appointments', {
+        patientId: Number(patientId),
+        providerId: Number(selectedDoctor.id),
+        appointmentDate: selectedSlot.isoTime,
+        type: apptType,
+        reason: apptReason,
+        status: 'scheduled',
+        ...(mode === 'hospital' && deptId ? { departmentId: Number(deptId) } : {}),
+        ...(mode === 'hospital' && hospitalId ? { hospitalId: Number(hospitalId) } : {}),
+      });
+      setBookStatus({ type: 'success', message: 'Appointment booked successfully!' });
+      onBooked && onBooked();
+      setTimeout(onClose, 1400);
+    } catch (e) {
+      const msg = e.response?.data?.error || 'Failed to book appointment';
+      setBookStatus({ type: 'error', message: msg });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ── Derived ───────────────────────────────────────────────────────────────────
+  const currentDoctors = mode === 'direct' ? allDoctors : deptDoctors;
+  const filteredDoctors = useMemo(() => {
+    if (!doctorSearch.trim()) return currentDoctors;
+    const q = doctorSearch.toLowerCase();
+    return currentDoctors.filter(
+      (d) => (d.name || '').toLowerCase().includes(q) ||
+             (d.specialization || '').toLowerCase().includes(q) ||
+             (d.email || '').toLowerCase().includes(q)
+    );
+  }, [currentDoctors, doctorSearch]);
+
+  const availableSlots = useMemo(() => slots.filter((s) => s.available), [slots]);
+  const canProceedStep0 = !!selectedDoctor;
+  const canProceedStep1 = !!selectedSlot;
+
+  const steps = ['Select Doctor', 'Pick Date & Time', 'Confirm'];
+
+  const doctorLabel = (d) => {
+    let label = d.name || d.email || `Doctor ${d.id}`;
+    if (d.specialization) label += ` — ${d.specialization}`;
+    return label;
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth PaperProps={{ sx: { minHeight: 560 } }}>
+      <DialogTitle sx={{ pb: 1 }}>
+        <Typography variant="h6" fontWeight={700}>Book Appointment</Typography>
+        <Stepper activeStep={step} sx={{ mt: 1.5 }} alternativeLabel>
+          {steps.map((label) => (
+            <Step key={label}><StepLabel>{label}</StepLabel></Step>
+          ))}
+        </Stepper>
+      </DialogTitle>
+
+      <DialogContent dividers sx={{ p: 3 }}>
+        {/* ── STEP 0: Select Doctor ───────────────────────────────────────── */}
+        {step === 0 && (
+          <Stack spacing={2}>
+            <ToggleButtonGroup
+              value={mode}
+              exclusive
+              onChange={(_, v) => v && setMode(v)}
+              size="small"
+              fullWidth
+            >
+              <ToggleButton value="direct" sx={{ gap: 1 }}>
+                <PersonIcon fontSize="small" /> Direct Doctor
+              </ToggleButton>
+              <ToggleButton value="hospital" sx={{ gap: 1 }}>
+                <LocalHospitalIcon fontSize="small" /> Via Hospital & Department
+              </ToggleButton>
+            </ToggleButtonGroup>
+
+            {/* Hospital cascade */}
+            {mode === 'hospital' && (
+              <Grid container spacing={2}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    select label="Hospital" fullWidth size="small"
+                    value={hospitalId} onChange={(e) => setHospitalId(e.target.value)}
+                    helperText="Select a hospital"
+                  >
+                    {hospitals.map((h) => (
+                      <MenuItem key={h.id} value={h.id}>{h.name || h.email || `Hospital ${h.id}`}</MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    select label="Department" fullWidth size="small"
+                    value={deptId} onChange={(e) => setDeptId(e.target.value)}
+                    disabled={!hospitalId || deptLoading}
+                    helperText={!hospitalId ? 'Select hospital first' : deptLoading ? 'Loading…' : 'Select department'}
+                  >
+                    {depts.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                  </TextField>
+                </Grid>
+              </Grid>
+            )}
+
+            {/* Search */}
+            <TextField
+              size="small" fullWidth placeholder="Search doctor by name or specialization…"
+              value={doctorSearch} onChange={(e) => setDoctorSearch(e.target.value)}
+              disabled={(mode === 'hospital' && (!deptId || deptDoctorLoading))}
+            />
+
+            {/* Doctor list */}
+            {(mode === 'direct' ? doctorLoading : deptDoctorLoading) ? (
+              <Box sx={{ textAlign: 'center', py: 3 }}><CircularProgress size={28} /></Box>
+            ) : filteredDoctors.length === 0 ? (
+              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                {mode === 'hospital' && !deptId ? 'Select a department to see doctors' : 'No doctors found'}
+              </Typography>
+            ) : (
+              <Box sx={{ maxHeight: 300, overflowY: 'auto' }}>
+                <Grid container spacing={1.5}>
+                  {filteredDoctors.map((doc) => {
+                    const selected = selectedDoctor?.id === doc.id;
+                    return (
+                      <Grid item xs={12} sm={6} key={doc.id}>
+                        <Paper
+                          variant="outlined"
+                          onClick={() => setSelectedDoctor(selected ? null : doc)}
+                          sx={{
+                            p: 1.5, cursor: 'pointer', borderRadius: 2,
+                            border: selected ? '2px solid' : undefined,
+                            borderColor: selected ? 'primary.main' : undefined,
+                            bgcolor: selected ? 'primary.50' : 'background.paper',
+                            '&:hover': { bgcolor: 'action.hover' },
+                          }}
+                        >
+                          <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Avatar sx={{ bgcolor: selected ? 'primary.main' : 'grey.300', width: 38, height: 38 }}>
+                              {(doc.name || 'D')[0].toUpperCase()}
+                            </Avatar>
+                            <Box sx={{ flex: 1, overflow: 'hidden' }}>
+                              <Typography variant="body2" fontWeight={600} noWrap>
+                                {doc.name || doc.email || `Doctor ${doc.id}`}
+                              </Typography>
+                              {doc.specialization && (
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {doc.specialization}
+                                </Typography>
+                              )}
+                              {doc.city && (
+                                <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                                  📍 {doc.city}
+                                </Typography>
+                              )}
+                            </Box>
+                            {selected && <Chip label="Selected" size="small" color="primary" />}
+                          </Stack>
+                        </Paper>
+                      </Grid>
+                    );
+                  })}
+                </Grid>
+              </Box>
+            )}
+
+            {selectedDoctor && (
+              <Alert severity="info" sx={{ py: 0.5 }}>
+                Selected: <strong>{doctorLabel(selectedDoctor)}</strong>
+              </Alert>
+            )}
+          </Stack>
+        )}
+
+        {/* ── STEP 1: Date & Slot ─────────────────────────────────────────── */}
+        {step === 1 && selectedDoctor && (
+          <Grid container spacing={3}>
+            {/* Left: calendar */}
+            <Grid item xs={12} md={6}>
+              <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                {/* Month nav */}
+                <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
+                  <IconButton size="small" onClick={() => setCalMonth((m) => subMonths(m, 1))}>
+                    <ChevronLeftIcon />
+                  </IconButton>
+                  <Typography fontWeight={600}>{format(calMonth, 'MMMM yyyy')}</Typography>
+                  <IconButton size="small" onClick={() => setCalMonth((m) => addMonths(m, 1))}>
+                    <ChevronRightIcon />
+                  </IconButton>
+                </Stack>
+
+                {/* Day labels */}
+                <Grid container columns={7} sx={{ mb: 0.5 }}>
+                  {DAY_LABELS.map((d) => (
+                    <Grid item xs={1} key={d}>
+                      <Typography variant="caption" textAlign="center" display="block" color="text.secondary" fontWeight={600}>
+                        {d}
+                      </Typography>
+                    </Grid>
+                  ))}
+                </Grid>
+
+                {/* Day cells */}
+                <Grid container columns={7}>
+                  {/* prefix blanks */}
+                  {Array.from({ length: calDays.prefixBlanks }).map((_, i) => (
+                    <Grid item xs={1} key={`b${i}`} />
+                  ))}
+                  {calDays.days.map((day) => {
+                    const disabled = dayDisabled(day);
+                    const isSelected = selectedDate && isSameDay(day, selectedDate);
+                    const isToday = isSameDay(day, today);
+                    return (
+                      <Grid item xs={1} key={day.toISOString()}>
+                        <Tooltip title={disabled ? (isWeekend(day) ? 'Weekend' : 'Past date') : format(day, 'EEE, MMM d')}>
+                          <span>
+                            <Button
+                              size="small"
+                              disabled={disabled}
+                              onClick={() => setSelectedDate(day)}
+                              sx={{
+                                minWidth: 0, width: '100%', aspectRatio: '1',
+                                borderRadius: '50%', p: 0,
+                                fontWeight: isToday ? 800 : 400,
+                                bgcolor: isSelected ? 'primary.main' : 'transparent',
+                                color: isSelected ? 'white' : isToday ? 'primary.main' : 'inherit',
+                                '&:hover': { bgcolor: isSelected ? 'primary.dark' : 'action.hover' },
+                              }}
+                            >
+                              {format(day, 'd')}
+                            </Button>
+                          </span>
+                        </Tooltip>
+                      </Grid>
+                    );
+                  })}
+                </Grid>
+              </Paper>
+
+              <Box mt={1.5}>
+                <Typography variant="body2" color="text.secondary">
+                  Doctor: <strong>{selectedDoctor.name || selectedDoctor.email}</strong>
+                  {selectedDoctor.specialization && ` — ${selectedDoctor.specialization}`}
+                </Typography>
+                {selectedDate && (
+                  <Typography variant="body2" color="text.secondary">
+                    Date: <strong>{format(selectedDate, 'EEEE, MMMM d yyyy')}</strong>
+                  </Typography>
+                )}
+              </Box>
+            </Grid>
+
+            {/* Right: time slots */}
+            <Grid item xs={12} md={6}>
+              {!selectedDate ? (
+                <Box sx={{ textAlign: 'center', pt: 5, color: 'text.secondary' }}>
+                  <Typography>Select a date to see available slots</Typography>
+                </Box>
+              ) : slotsLoading ? (
+                <Box sx={{ textAlign: 'center', pt: 5 }}><CircularProgress size={28} /></Box>
+              ) : (
+                <Stack spacing={1.5}>
+                  <Typography variant="subtitle2" fontWeight={600}>
+                    Available Slots for {format(selectedDate, 'MMM d')}
+                    <Typography component="span" variant="caption" color="text.secondary" ml={1}>
+                      ({availableSlots.length} open)
+                    </Typography>
+                  </Typography>
+
+                  {slots.length === 0 ? (
+                    <Alert severity="warning">No slots generated — this day may be a holiday.</Alert>
+                  ) : (
+                    <>
+                      <Grid container spacing={1}>
+                        {slots.map((slot) => {
+                          const chosen = selectedSlot?.time === slot.time;
+                          return (
+                            <Grid item xs={4} sm={3} key={slot.time}>
+                              <Button
+                                fullWidth
+                                size="small"
+                                variant={chosen ? 'contained' : 'outlined'}
+                                color={slot.available ? (chosen ? 'primary' : 'success') : 'inherit'}
+                                disabled={!slot.available}
+                                onClick={() => setSelectedSlot(slot)}
+                                sx={{
+                                  fontSize: 12,
+                                  fontWeight: chosen ? 700 : 400,
+                                  opacity: slot.available ? 1 : 0.45,
+                                  textDecoration: slot.available ? 'none' : 'line-through',
+                                }}
+                              >
+                                {slot.time}
+                              </Button>
+                            </Grid>
+                          );
+                        })}
+                      </Grid>
+
+                      <Stack direction="row" spacing={2} mt={1}>
+                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: 'success.main' }} />
+                          <Typography variant="caption">Available</Typography>
+                        </Stack>
+                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: 'grey.400' }} />
+                          <Typography variant="caption">Booked / Past</Typography>
+                        </Stack>
+                        {selectedSlot && (
+                          <Stack direction="row" alignItems="center" spacing={0.5}>
+                            <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: 'primary.main' }} />
+                            <Typography variant="caption" fontWeight={600}>Selected: {selectedSlot.time}</Typography>
+                          </Stack>
+                        )}
+                      </Stack>
+                    </>
+                  )}
+                </Stack>
+              )}
+            </Grid>
+          </Grid>
+        )}
+
+        {/* ── STEP 2: Confirm ─────────────────────────────────────────────── */}
+        {step === 2 && selectedDoctor && selectedSlot && (
+          <Stack spacing={2.5}>
+            {bookStatus.message && (
+              <Alert severity={bookStatus.type === 'error' ? 'error' : 'success'}>{bookStatus.message}</Alert>
+            )}
+
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, bgcolor: 'grey.50' }}>
+              <Typography variant="subtitle2" fontWeight={700} gutterBottom>Appointment Summary</Typography>
+              <Grid container spacing={1}>
+                {[
+                  ['Doctor', `${selectedDoctor.name || selectedDoctor.email}${selectedDoctor.specialization ? ` (${selectedDoctor.specialization})` : ''}`],
+                  ['Date', format(selectedDate, 'EEEE, MMMM d yyyy')],
+                  ['Time', selectedSlot.time],
+                  ['Duration', '30 minutes'],
+                ].map(([label, val]) => (
+                  <React.Fragment key={label}>
+                    <Grid item xs={4}><Typography variant="body2" color="text.secondary">{label}</Typography></Grid>
+                    <Grid item xs={8}><Typography variant="body2" fontWeight={500}>{val}</Typography></Grid>
+                  </React.Fragment>
+                ))}
+              </Grid>
+            </Paper>
+
+            <TextField
+              select label="Appointment Type" fullWidth
+              value={apptType} onChange={(e) => setApptType(e.target.value)}
+            >
+              {APPT_TYPES.map((t) => <MenuItem key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</MenuItem>)}
+            </TextField>
+
+            <TextField
+              label="Reason / Symptoms (optional)"
+              multiline rows={3} fullWidth
+              value={apptReason} onChange={(e) => setApptReason(e.target.value)}
+              placeholder="Describe your symptoms or reason for visit…"
+            />
+          </Stack>
+        )}
+      </DialogContent>
+
+      <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between' }}>
+        <Button onClick={step === 0 ? onClose : () => setStep((s) => s - 1)} color="inherit">
+          {step === 0 ? 'Cancel' : '← Back'}
+        </Button>
+
+        <Box>
+          {step < 2 && (
+            <Button
+              variant="contained"
+              disabled={(step === 0 && !canProceedStep0) || (step === 1 && !canProceedStep1)}
+              onClick={() => {
+                if (step === 0) { setSelectedDate(null); setSlots([]); setSelectedSlot(null); }
+                setStep((s) => s + 1);
+              }}
+            >
+              Next →
+            </Button>
+          )}
+          {step === 2 && (
+            <Button variant="contained" color="success" disabled={submitting} onClick={handleBook}>
+              {submitting ? 'Booking…' : '✓ Confirm Booking'}
+            </Button>
+          )}
+        </Box>
+      </DialogActions>
+    </Dialog>
+  );
+}

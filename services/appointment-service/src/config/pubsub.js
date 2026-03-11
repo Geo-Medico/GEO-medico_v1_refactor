@@ -2,24 +2,30 @@ const { PubSub } = require('@google-cloud/pubsub');
 
 let pubsubClient = null;
 
-const initPubSub = () => {
-  if (process.env.NODE_ENV === 'production' && process.env.PUBSUB_PROJECT_ID) {
-    pubsubClient = new PubSub({ projectId: process.env.PUBSUB_PROJECT_ID });
-  }
+const getClient = () => {
+  if (pubsubClient) return pubsubClient;
+  const projectId =
+    process.env.PUBSUB_PROJECT_ID ||
+    process.env.GCP_PROJECT_ID ||
+    process.env.GOOGLE_CLOUD_PROJECT;
+  if (!projectId) return null;
+  pubsubClient = new PubSub({ projectId });
+  console.log('PubSub initialized for project:', projectId);
+  return pubsubClient;
 };
 
 const publishEvent = async (topicName, data) => {
-  if (!pubsubClient) {
-    console.log('Pub/Sub not configured, event not published:', topicName);
+  const client = getClient();
+  if (!client) {
+    console.warn('Pub/Sub not configured: PUBSUB_PROJECT_ID / GCP_PROJECT_ID not set');
     return;
   }
   try {
-    const topic = pubsubClient.topic(topicName);
-    await topic.publish(Buffer.from(JSON.stringify(data)));
+    const topic = client.topic(topicName);
+    await topic.publishMessage({ data: Buffer.from(JSON.stringify(data)) });
   } catch (error) {
-    console.error('Error publishing event:', error);
+    console.error(`Error publishing to ${topicName}:`, error.message);
   }
 };
 
-initPubSub();
 module.exports = { publishEvent };

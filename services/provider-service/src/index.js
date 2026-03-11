@@ -7,6 +7,7 @@ const providerRoutes = require('./routes/providers');
 const { initDatabase } = require('./config/database');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
+const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
 const departmentRoutes = require('./routes/departments');
 const hospitalAdminRoutes = require('./routes/hospitalAdmin');
 const departmentAuthRoutes = require('./routes/departmentAuth');
@@ -19,6 +20,8 @@ const PORT = process.env.PORT || 3002;
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+app.use(fhirMiddleware);
+registerFhirDiagnostics(app);
 
 // Health check
 app.get('/health', (req, res) => {

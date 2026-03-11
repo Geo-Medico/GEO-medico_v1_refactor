@@ -4,6 +4,41 @@ const { body, validationResult } = require('express-validator');
 const MedicalRecordModel = require('../models/MedicalRecord');
 const { uploadFile, deleteFile } = require('../config/storage');
 const { publishEvent } = require('../config/pubsub');
+const { mapRecordToFhir } = require('../config/fhirMapper');
+const { fhirRequest } = require('../../../shared/fhirClient');
+
+const FHIR_SYNC_URL = process.env.FHIR_SYNC_URL || 'http://localhost:3011';
+
+/**
+ * Push a medical record to:
+ *  1. GCP Cloud Healthcare FHIR store (if FHIR_BASE_URL is set)
+ *  2. fhir-sync-worker local mirror via POST /ingest/fhir
+ * Both are best-effort and never block the HTTP response.
+ */
+async function pushToFhir(record) {
+  const resources = mapRecordToFhir(record);
+  for (const resource of resources) {
+    // 1. Push to GCP FHIR store
+    if (process.env.FHIR_BASE_URL) {
+      fhirRequest({
+        method: 'PUT',
+        resourcePath: `${resource.resourceType}/${resource.id}`,
+        body: resource,
+      }).catch((err) =>
+        console.warn(`[fhir] GCP PUT ${resource.resourceType}/${resource.id} failed:`, err.message)
+      );
+    }
+
+    // 2. Mirror to local fhir_resources table via fhir-sync-worker
+    fetch(`${FHIR_SYNC_URL}/ingest/fhir`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resource }),
+    }).catch((err) =>
+      console.warn(`[fhir] sync-worker mirror ${resource.resourceType}/${resource.id} failed:`, err.message)
+    );
+  }
+}
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -133,11 +168,16 @@ router.post(
 
       const record = await MedicalRecordModel.create(recordData);
 
+      // Push to FHIR store (async, best-effort — does not block response)
+      pushToFhir(record);
+
       await publishEvent('data-access-logs', {
         type: 'RECORD_CREATED',
         recordId: record.id,
         patientId: record.patient_id,
         providerId: record.provider_id,
+        recordType: record.record_type,
+        fhirResourceId: `${mapRecordToFhir(record)[0]?.resourceType}-${record.id}`,
         timestamp: new Date().toISOString(),
       });
 
@@ -160,6 +200,9 @@ router.put('/:id', async (req, res, next) => {
     if (!record) {
       return res.status(404).json({ error: 'Record not found' });
     }
+
+    // Sync updated record to FHIR store (async, best-effort)
+    pushToFhir(record);
 
     res.json({ message: 'Record updated successfully', record });
   } catch (error) {

@@ -5,13 +5,27 @@ services:
   postgres:
     image: postgres:15-alpine
     environment:
-      POSTGRES_USER: healthcare
-      POSTGRES_PASSWORD: healthcare123
-      POSTGRES_DB: healthcare
+      POSTGRES_USER: ${POSTGRES_USER:-healthcare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-healthcare123}
+      POSTGRES_DB: ${POSTGRES_DB:-healthcare}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - healthcare-network
+
+  # MongoDB (used by user-service and medical-records-service)
+  mongodb:
+    image: mongo:7-jammy
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGODB_DB:-healthcare}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-mongoadmin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-changeme_mongo_dev}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
     networks:
       - healthcare-network
 
@@ -25,12 +39,15 @@ services:
       - PORT=3001
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
-      - JWT_SECRET=your-secret-key-change-in-production
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - MONGODB_URI=mongodb://${MONGO_ROOT_USER:-mongoadmin}:${MONGO_ROOT_PASSWORD:-changeme_mongo_dev}@mongodb:27017/${MONGODB_DB:-healthcare}?authSource=admin
+      - MONGODB_DB=${MONGODB_DB:-healthcare}
     depends_on:
       - postgres
+      - mongodb
     networks:
       - healthcare-network
 
@@ -44,9 +61,9 @@ services:
       - PORT=3002
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
     depends_on:
       - postgres
     networks:
@@ -62,11 +79,13 @@ services:
       - PORT=3003
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - VOICE_SERVICE_URL=http://voice-transcriber:9100
     depends_on:
       - postgres
+      - voice-transcriber
     networks:
       - healthcare-network
 
@@ -80,12 +99,15 @@ services:
       - PORT=3004
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - GCS_BUCKET=healthcare-records
+      - MONGODB_URI=mongodb://${MONGO_ROOT_USER:-mongoadmin}:${MONGO_ROOT_PASSWORD:-changeme_mongo_dev}@mongodb:27017/${MONGODB_DB:-healthcare}?authSource=admin
+      - MONGODB_DB=${MONGODB_DB:-healthcare}
     depends_on:
       - postgres
+      - mongodb
     networks:
       - healthcare-network
 
@@ -99,9 +121,9 @@ services:
       - PORT=3005
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
     depends_on:
       - postgres
     networks:
@@ -117,9 +139,9 @@ services:
       - PORT=3006
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
     depends_on:
       - postgres
     networks:
@@ -135,9 +157,9 @@ services:
       - PORT=3007
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_NAME=healthcare
-      - DB_USER=healthcare
-      - DB_PASSWORD=healthcare123
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - BIGQUERY_PROJECT=your-gcp-project
       - BIGQUERY_DATASET=healthcare_analytics
     depends_on:
@@ -149,10 +171,11 @@ services:
   api-gateway:
     build: ./api-gateway
     ports:
-      - "8080:8080"
+      - "${API_GATEWAY_HOST_PORT:-8080}:8080"
     environment:
       - NODE_ENV=development
-      - PORT=8080
+      - API_GATEWAY_PORT=${API_GATEWAY_PORT:-8080}
+      - PORT=${API_GATEWAY_PORT:-8080}
       - USER_SERVICE_URL=http://user-service:3001
       - PROVIDER_SERVICE_URL=http://provider-service:3002
       - APPOINTMENT_SERVICE_URL=http://appointment-service:3003
@@ -171,13 +194,33 @@ services:
     networks:
       - healthcare-network
 
+  # Voice Transcriber Service
+  voice-transcriber:
+    build: ./services/voice-transcriber
+    ports:
+      - "9100:9100"
+    environment:
+      - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-small}
+      - WHISPER_DEVICE=${WHISPER_DEVICE:-cpu}
+      - WHISPER_COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-int8_float32}
+      - WHISPER_DEFAULT_LANGUAGE=${WHISPER_DEFAULT_LANGUAGE:-en}
+      - WHISPER_MAX_AUDIO_BYTES=${WHISPER_MAX_AUDIO_BYTES:-3000000}
+    networks:
+      - healthcare-network
+
   # Frontend
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        - VITE_API_URL=${FRONTEND_VITE_API_URL:-/api}
+        - VITE_USER_API_URL=${FRONTEND_VITE_USER_API_URL:-/api/users}
+        - VITE_AUTH_API_URL=${FRONTEND_VITE_AUTH_API_URL:-/api/auth}
+        - VITE_VOICE_SERVICE_URL=${FRONTEND_VITE_VOICE_SERVICE_URL:-/api/voice-symptoms}
+        - VITE_OLLAMA_URL=${FRONTEND_VITE_OLLAMA_URL:-http://localhost:11434}
+        - VITE_OLLAMA_MODEL=${FRONTEND_VITE_OLLAMA_MODEL:-gemma:2b}
     ports:
-      - "3000:3000"
-    environment:
-      - REACT_APP_API_URL=http://localhost:8080
+      - "${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - api-gateway
     networks:
@@ -189,3 +232,4 @@ networks:
 
 volumes:
   postgres_data:
+  mongo_data:

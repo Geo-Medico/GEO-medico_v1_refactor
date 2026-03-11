@@ -4,10 +4,16 @@ const { insertEvent } = require('../config/bigquery');
 
 let pubsubClient = null;
 
-const initPubSub = () => {
-  if (process.env.NODE_ENV === 'production' && process.env.PUBSUB_PROJECT_ID) {
-    pubsubClient = new PubSub({ projectId: process.env.PUBSUB_PROJECT_ID });
-  }
+const getClient = () => {
+  if (pubsubClient) return pubsubClient;
+  const projectId =
+    process.env.PUBSUB_PROJECT_ID ||
+    process.env.GCP_PROJECT_ID ||
+    process.env.GOOGLE_CLOUD_PROJECT;
+  if (!projectId) return null;
+  pubsubClient = new PubSub({ projectId });
+  console.log('PubSub analytics subscriber initialized for project:', projectId);
+  return pubsubClient;
 };
 
 const handleEvent = async (message, source) => {
@@ -43,8 +49,9 @@ const handleEvent = async (message, source) => {
 };
 
 const subscribeToEvents = () => {
-  if (!pubsubClient) {
-    console.log('PubSub not configured, skipping event subscription');
+  const client = getClient();
+  if (!client) {
+    console.warn('PubSub not configured, skipping event subscription');
     return;
   }
 
@@ -58,7 +65,7 @@ const subscribeToEvents = () => {
   ];
 
   topics.forEach((topicName) => {
-    const subscription = pubsubClient.subscription(`${topicName}-analytics`);
+    const subscription = client.subscription(`${topicName}-analytics`);
 
     subscription.on('message', (message) => handleEvent(message, topicName));
     subscription.on('error', (error) => {
@@ -68,7 +75,5 @@ const subscribeToEvents = () => {
     console.log(`Subscribed to ${topicName}`);
   });
 };
-
-initPubSub();
 
 module.exports = { subscribeToEvents };
