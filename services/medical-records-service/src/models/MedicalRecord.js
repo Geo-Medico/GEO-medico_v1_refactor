@@ -55,8 +55,8 @@ class MedicalRecordModel {
         title,
         description,
         diagnosis,
-        null,
-        labResults,
+        null,  // medications (always null on create)
+        labResults != null ? JSON.stringify(labResults) : null,
         fileUrl,
         fileType,
         visitDate,
@@ -211,7 +211,10 @@ class MedicalRecordModel {
       let value = recordData[key];
       if (key === 'medications' || key === 'labResults') {
         try {
-          value = typeof value === 'string' ? JSON.parse(value) : value;
+          // Parse if received as string, then re-stringify so pg sends JSON
+          // text to the JSONB column (not a PostgreSQL array literal)
+          const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+          value = parsed != null ? JSON.stringify(parsed) : null;
         } catch (err) {
           // Plain text is not valid JSONB — store null rather than letting
           // PostgreSQL throw "invalid input syntax for type json"
