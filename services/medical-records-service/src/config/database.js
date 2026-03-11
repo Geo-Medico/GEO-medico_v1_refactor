@@ -46,9 +46,13 @@ const initDatabase = async () => {
         file_type VARCHAR(50),
         visit_date DATE,
         is_sensitive BOOLEAN DEFAULT false,
+        ai_suggested TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+
+      ALTER TABLE medical_records
+        ADD COLUMN IF NOT EXISTS ai_suggested TEXT;
 
       ALTER TABLE medical_records
         ADD COLUMN IF NOT EXISTS appointment_id INTEGER;

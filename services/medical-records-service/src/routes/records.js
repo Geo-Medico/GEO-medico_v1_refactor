@@ -157,11 +157,22 @@ router.post(
         fileType = req.file.mimetype;
       }
 
+      let parsedLabResults = null;
+      if (req.body.labResults) {
+        try {
+          parsedLabResults = typeof req.body.labResults === 'string'
+            ? JSON.parse(req.body.labResults)
+            : req.body.labResults;
+        } catch (_) {
+          // ignore parse errors — plain text is not valid JSONB
+        }
+      }
+
       const recordData = {
         ...req.body,
         appointmentId: req.body.appointmentId ? parseInt(req.body.appointmentId, 10) : null,
         medications: null,
-        labResults: req.body.labResults ? JSON.parse(req.body.labResults) : null,
+        labResults: parsedLabResults,
         fileUrl,
         fileType,
       };

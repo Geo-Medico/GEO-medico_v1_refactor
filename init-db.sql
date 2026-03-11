@@ -162,6 +162,14 @@ CREATE INDEX idx_medical_records_provider ON medical_records(provider_id);
 CREATE INDEX idx_medical_records_date ON medical_records(record_date);
 CREATE INDEX idx_medical_records_type ON medical_records(record_type);
 
+-- Backfill missing columns for existing deployments
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL;
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS medications TEXT;
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS file_type VARCHAR(50);
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS visit_date DATE;
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS is_sensitive BOOLEAN DEFAULT FALSE;
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS ai_suggested TEXT;
+
 -- ============================================
 -- CONSENTS TABLE
 -- ============================================

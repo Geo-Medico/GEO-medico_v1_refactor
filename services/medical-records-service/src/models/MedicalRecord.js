@@ -213,7 +213,9 @@ class MedicalRecordModel {
         try {
           value = typeof value === 'string' ? JSON.parse(value) : value;
         } catch (err) {
-          // fall back to original value if parse fails
+          // Plain text is not valid JSONB — store null rather than letting
+          // PostgreSQL throw "invalid input syntax for type json"
+          value = null;
         }
       }
 
