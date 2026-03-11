@@ -85,17 +85,37 @@ echo "════════════════════════�
 echo "  Step 2 — Configure Nginx"
 echo "══════════════════════════════════════════════════════"
 NGINX_CONF_SRC="$APP_DIR/deploy/gcp/nginx.conf"
+NGINX_PRE_SSL="$APP_DIR/deploy/gcp/nginx-pre-ssl.conf"
 NGINX_SITE="/etc/nginx/sites-available/healthcare"
 
-if [[ -f "$NGINX_CONF_SRC" ]]; then
-  sudo cp "$NGINX_CONF_SRC" "$NGINX_SITE"
+# Use HTTP-only config if SSL certs are not yet provisioned
+CERT_EXISTS=false
+[[ -f "/etc/letsencrypt/live/$(hostname -f)/fullchain.pem" || \
+   -f "/etc/letsencrypt/live/geomedico.com/fullchain.pem" ]] && CERT_EXISTS=true
+
+if [[ "$CERT_EXISTS" == "true" && -f "$NGINX_CONF_SRC" ]]; then
+  ACTIVE_CONF="$NGINX_CONF_SRC"
+  echo "   SSL certs found — using full HTTPS config"
+elif [[ -f "$NGINX_PRE_SSL" ]]; then
+  ACTIVE_CONF="$NGINX_PRE_SSL"
+  echo "   No SSL certs yet — using HTTP-only pre-SSL config"
+elif [[ -f "$NGINX_CONF_SRC" ]]; then
+  ACTIVE_CONF="$NGINX_CONF_SRC"
+fi
+
+if [[ -n "$ACTIVE_CONF" ]]; then
+  sudo cp "$ACTIVE_CONF" "$NGINX_SITE"
   sudo ln -sf "$NGINX_SITE" /etc/nginx/sites-enabled/healthcare
   # Remove default nginx site if present
   sudo rm -f /etc/nginx/sites-enabled/default
-  sudo nginx -t && sudo systemctl reload nginx
-  echo "✅ Nginx configured"
+  if sudo nginx -t 2>&1; then
+    sudo systemctl reload nginx
+    echo "✅ Nginx configured ($(basename "$ACTIVE_CONF"))"
+  else
+    echo "   ⚠  nginx -t failed — check /etc/nginx for errors"
+  fi
 else
-  echo "   ⚠  $NGINX_CONF_SRC not found — skipping nginx config"
+  echo "   ⚠  No nginx config found — skipping"
 fi
 
 # ─── Build & start services ──────────────────────────────────────────────────
