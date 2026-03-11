@@ -23,9 +23,9 @@ const BLANK_FORM = {
   name: '',
   type: '',
   specialization: '',
-  license_number: '',
-  experience_years: '',
-  consultation_fee: '',
+  licenseNumber: '',
+  experienceYears: '',
+  consultationFee: '',
   phone: '',
   email: '',
   address: '',
@@ -101,8 +101,8 @@ const Providers = () => {
     setFormSubmitting(true);
     try {
       const payload = { ...form };
-      if (payload.experience_years) payload.experience_years = Number(payload.experience_years);
-      if (payload.consultation_fee) payload.consultation_fee = Number(payload.consultation_fee);
+      if (payload.experienceYears) payload.experienceYears = Number(payload.experienceYears);
+      if (payload.consultationFee) payload.consultationFee = Number(payload.consultationFee);
       // Remove empty strings so DB uses defaults
       Object.keys(payload).forEach((k) => { if (payload[k] === '') delete payload[k]; });
       await api.post('/providers', payload);
@@ -248,9 +248,9 @@ const Providers = () => {
               <MenuItem value="pharmacy">Pharmacy</MenuItem>
             </TextField>
             <TextField label="Specialization" name="specialization" value={form.specialization} onChange={handleFormChange} fullWidth />
-            <TextField label="License Number" name="license_number" value={form.license_number} onChange={handleFormChange} fullWidth />
-            <TextField label="Years of Experience" name="experience_years" type="number" value={form.experience_years} onChange={handleFormChange} fullWidth />
-            <TextField label="Consultation Fee" name="consultation_fee" type="number" value={form.consultation_fee} onChange={handleFormChange} fullWidth />
+            <TextField label="License Number" name="licenseNumber" value={form.licenseNumber} onChange={handleFormChange} fullWidth />
+            <TextField label="Years of Experience" name="experienceYears" type="number" value={form.experienceYears} onChange={handleFormChange} fullWidth />
+            <TextField label="Consultation Fee" name="consultationFee" type="number" value={form.consultationFee} onChange={handleFormChange} fullWidth />
             <TextField label="Phone" name="phone" value={form.phone} onChange={handleFormChange} fullWidth />
             <TextField label="Email" name="email" value={form.email} onChange={handleFormChange} fullWidth />
             <TextField label="Address" name="address" value={form.address} onChange={handleFormChange} fullWidth />
