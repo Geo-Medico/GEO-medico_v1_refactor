@@ -515,7 +515,7 @@ ${header}\n` +
               <TableRow>
                 <TableCell>Date</TableCell>
                 {isDoctor && <TableCell>Patient</TableCell>}
-                {!isDoctor && <TableCell>Doctor</TableCell>}
+                <TableCell>Doctor</TableCell>
                 <TableCell>Title</TableCell>
                 <TableCell>Type</TableCell>
                 <TableCell>Diagnosis</TableCell>
@@ -543,7 +543,7 @@ ${header}\n` +
                   <TableRow key={record.id} hover>
                     <TableCell>{date ? format(new Date(date), 'PP') : '—'}</TableCell>
                     {isDoctor && <TableCell>{getPatientLabel(patientId)}</TableCell>}
-                    {!isDoctor && <TableCell>{providerName}</TableCell>}
+                    <TableCell>{providerName}</TableCell>
                     <TableCell>
                       <Stack spacing={0.5}>
                         <Typography variant="body1">{record.title || 'Record'}</Typography>
