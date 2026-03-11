@@ -1137,6 +1137,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           await api.put(`/appointments/${selectedAppointment.id}`, {
             status: 'served',
             servedAt: new Date().toISOString(),
+            servedByProviderId: selectedAppointment.provider_id,
           });
           setSelectedAppointment((prev) => (prev ? { ...prev, status: 'served' } : prev));
           setAppointments((prev) => prev.map((a) => (a.id === selectedAppointment.id ? { ...a, status: 'served' } : a)));

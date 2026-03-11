@@ -137,6 +137,8 @@ UPDATE appointments
 SET duration_minutes = COALESCE(duration_minutes, duration, 30)
 WHERE duration_minutes IS NULL;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS served_at TIMESTAMP;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS served_by_provider_id INTEGER;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS appointment_source VARCHAR(50) DEFAULT 'direct';
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS voice_note_transcript TEXT;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS voice_note_audio_base64 TEXT;
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS voice_note_mime_type VARCHAR(64);

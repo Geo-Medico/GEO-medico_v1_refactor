@@ -68,6 +68,12 @@ const initDatabase = async () => {
 
       ALTER TABLE appointments
         ADD COLUMN IF NOT EXISTS served_at TIMESTAMP;
+
+      ALTER TABLE appointments
+        ADD COLUMN IF NOT EXISTS served_by_provider_id INTEGER;
+
+      ALTER TABLE appointments
+        ADD COLUMN IF NOT EXISTS appointment_source VARCHAR(50) DEFAULT 'direct';
     `);
     console.log('Appointment Service database initialized');
   } finally {

@@ -2,12 +2,12 @@ const { pool } = require('../config/database');
 
 class AppointmentModel {
   static async create(appointmentData) {
-    const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId } = appointmentData;
+    const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource } = appointmentData;
 
     const result = await pool.query(
-      `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-      [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null]
+      `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct']
     );
 
     return result.rows[0];
@@ -100,6 +100,12 @@ class AppointmentModel {
           break;
         case 'servedAt':
           column = 'served_at';
+          break;
+        case 'servedByProviderId':
+          column = 'served_by_provider_id';
+          break;
+        case 'appointmentSource':
+          column = 'appointment_source';
           break;
         case 'voiceNoteTranscript':
           column = 'voice_note_transcript';
