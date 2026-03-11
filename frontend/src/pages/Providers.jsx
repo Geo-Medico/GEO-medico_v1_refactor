@@ -11,16 +11,47 @@ import {
   TextField,
   MenuItem,
   Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+
+const BLANK_FORM = {
+  name: '',
+  type: '',
+  specialization: '',
+  license_number: '',
+  experience_years: '',
+  consultation_fee: '',
+  phone: '',
+  email: '',
+  address: '',
+  city: '',
+  state: '',
+  bio: '',
+};
 
 const Providers = () => {
   const [providers, setProviders] = useState([]);
   const [filterType, setFilterType] = useState('');
   const [ratingDraft, setRatingDraft] = useState({});
   const [status, setStatus] = useState({ type: '', message: '' });
+  const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState(BLANK_FORM);
+  const [formSubmitting, setFormSubmitting] = useState(false);
   const { user } = useAuth();
+
+  const canCreateProfile = user?.role === 'doctor' || user?.role === 'hospital';
+
+  const hasOwnProfile = providers.some((p) => {
+    const email = (user?.email || '').toLowerCase();
+    if (user?.role === 'doctor') return p.type === 'doctor' && p.email?.toLowerCase() === email;
+    if (user?.role === 'hospital') return p.type === 'hospital' && p.email?.toLowerCase() === email;
+    return false;
+  });
 
   useEffect(() => {
     fetchProviders();
@@ -45,6 +76,44 @@ const Providers = () => {
       setProviders(list);
     } catch (error) {
       console.error('Error fetching providers:', error);
+    }
+  };
+
+  const openCreate = () => {
+    setForm({
+      ...BLANK_FORM,
+      type: user?.role === 'hospital' ? 'hospital' : 'doctor',
+      email: user?.email || '',
+      name: user?.name || '',
+    });
+    setCreateOpen(true);
+  };
+
+  const handleFormChange = (e) => {
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const submitCreate = async () => {
+    if (!form.name.trim() || !form.type) {
+      setStatus({ type: 'error', message: 'Name and type are required.' });
+      return;
+    }
+    setFormSubmitting(true);
+    try {
+      const payload = { ...form };
+      if (payload.experience_years) payload.experience_years = Number(payload.experience_years);
+      if (payload.consultation_fee) payload.consultation_fee = Number(payload.consultation_fee);
+      // Remove empty strings so DB uses defaults
+      Object.keys(payload).forEach((k) => { if (payload[k] === '') delete payload[k]; });
+      await api.post('/providers', payload);
+      setStatus({ type: 'success', message: 'Provider profile created successfully!' });
+      setCreateOpen(false);
+      fetchProviders();
+    } catch (err) {
+      const msg = err.response?.data?.errors?.[0]?.msg || err.response?.data?.error || 'Failed to create provider profile.';
+      setStatus({ type: 'error', message: msg });
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
@@ -79,19 +148,26 @@ const Providers = () => {
             </Typography>
           </Paper>
         )}
-        <TextField
-          select
-          label="Filter by Type"
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-          sx={{ minWidth: 200 }}
-        >
-          <MenuItem value="">All</MenuItem>
-          <MenuItem value="hospital">Hospital</MenuItem>
-          <MenuItem value="doctor">Doctor</MenuItem>
-          <MenuItem value="lab">Lab</MenuItem>
-          <MenuItem value="pharmacy">Pharmacy</MenuItem>
-        </TextField>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+          <TextField
+            select
+            label="Filter by Type"
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            sx={{ minWidth: 200 }}
+          >
+            <MenuItem value="">All</MenuItem>
+            <MenuItem value="hospital">Hospital</MenuItem>
+            <MenuItem value="doctor">Doctor</MenuItem>
+            <MenuItem value="lab">Lab</MenuItem>
+            <MenuItem value="pharmacy">Pharmacy</MenuItem>
+          </TextField>
+          {canCreateProfile && !hasOwnProfile && (
+            <Button variant="contained" color="primary" onClick={openCreate}>
+              Create My Provider Profile
+            </Button>
+          )}
+        </Box>
       </Box>
 
       <Grid container spacing={3}>
@@ -158,6 +234,38 @@ const Providers = () => {
           </Typography>
         </Paper>
       )}
+
+      {/* Create Provider Profile Dialog */}
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Create Provider Profile</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+            <TextField label="Full Name *" name="name" value={form.name} onChange={handleFormChange} fullWidth />
+            <TextField select label="Type *" name="type" value={form.type} onChange={handleFormChange} fullWidth>
+              <MenuItem value="doctor">Doctor</MenuItem>
+              <MenuItem value="hospital">Hospital</MenuItem>
+              <MenuItem value="lab">Lab</MenuItem>
+              <MenuItem value="pharmacy">Pharmacy</MenuItem>
+            </TextField>
+            <TextField label="Specialization" name="specialization" value={form.specialization} onChange={handleFormChange} fullWidth />
+            <TextField label="License Number" name="license_number" value={form.license_number} onChange={handleFormChange} fullWidth />
+            <TextField label="Years of Experience" name="experience_years" type="number" value={form.experience_years} onChange={handleFormChange} fullWidth />
+            <TextField label="Consultation Fee" name="consultation_fee" type="number" value={form.consultation_fee} onChange={handleFormChange} fullWidth />
+            <TextField label="Phone" name="phone" value={form.phone} onChange={handleFormChange} fullWidth />
+            <TextField label="Email" name="email" value={form.email} onChange={handleFormChange} fullWidth />
+            <TextField label="Address" name="address" value={form.address} onChange={handleFormChange} fullWidth />
+            <TextField label="City" name="city" value={form.city} onChange={handleFormChange} fullWidth />
+            <TextField label="State" name="state" value={form.state} onChange={handleFormChange} fullWidth />
+            <TextField label="Bio" name="bio" value={form.bio} onChange={handleFormChange} multiline rows={3} fullWidth />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCreateOpen(false)} disabled={formSubmitting}>Cancel</Button>
+          <Button variant="contained" onClick={submitCreate} disabled={formSubmitting}>
+            {formSubmitting ? 'Creating…' : 'Create Profile'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };
