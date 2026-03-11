@@ -88,12 +88,10 @@ services:
     restart: always
     environment:
       - NODE_ENV=production
-    # Only the gateway is exposed to the host (nginx proxies to it)
-    ports:
-      - "127.0.0.1:8080:8080"
+    # Port binding inherited from base compose (127.0.0.1:8080:8080).
+    # No override needed — avoids duplicate port bindings from Compose merge.
 
   frontend:
     restart: always
-    # Frontend served via nginx - only bind to loopback
-    ports:
-      - "127.0.0.1:3000:3000"
+    # Port binding inherited from base compose (127.0.0.1:3000:3000).
+    # No override needed — avoids duplicate port bindings from Compose merge.

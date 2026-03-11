@@ -185,7 +185,7 @@ services:
   api-gateway:
     build: ./api-gateway
     ports:
-      - "${API_GATEWAY_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${API_GATEWAY_PORT:-8080}:8080"
     environment:
       - NODE_ENV=development
       - API_GATEWAY_PORT=${API_GATEWAY_PORT:-8080}
@@ -234,7 +234,7 @@ services:
         - VITE_OLLAMA_URL=${FRONTEND_VITE_OLLAMA_URL:-http://localhost:11434}
         - VITE_OLLAMA_MODEL=${FRONTEND_VITE_OLLAMA_MODEL:-gemma:2b}
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - api-gateway
     networks:
