@@ -52,6 +52,12 @@ echo "════════════════════════�
 echo "  Step 1 — Clone / pull repository"
 echo "══════════════════════════════════════════════════════"
 
+# Inject GitHub token into clone URL if set in env file
+_GH_TOKEN=$(grep "^GITHUB_TOKEN=" "$ENV_FILE" | head -1 | cut -d'=' -f2- | tr -d '[:space:]')
+if [[ -n "$_GH_TOKEN" ]]; then
+  REPO_URL="${REPO_URL/https:\/\//https:\/\/$_GH_TOKEN@}"
+fi
+
 # If code was uploaded directly (no git), skip clone entirely
 if [[ -f "$APP_DIR/docker-compose.yml" && ! -d "$APP_DIR/.git" ]]; then
   echo "   Code already present (direct upload — no git). Skipping clone."

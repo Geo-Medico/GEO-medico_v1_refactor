@@ -31,7 +31,9 @@ services:
 
   # User Service
   user-service:
-    build: ./services/user-service
+    build:
+      context: ./services
+      dockerfile: user-service/Dockerfile
     ports:
       - "3001:3001"
     environment:
@@ -53,7 +55,9 @@ services:
 
   # Provider Service
   provider-service:
-    build: ./services/provider-service
+    build:
+      context: ./services
+      dockerfile: provider-service/Dockerfile
     ports:
       - "3002:3002"
     environment:
@@ -71,7 +75,9 @@ services:
 
   # Appointment Service
   appointment-service:
-    build: ./services/appointment-service
+    build:
+      context: ./services
+      dockerfile: appointment-service/Dockerfile
     ports:
       - "3003:3003"
     environment:
@@ -91,7 +97,9 @@ services:
 
   # Medical Records Service
   medical-records-service:
-    build: ./services/medical-records-service
+    build:
+      context: ./services
+      dockerfile: medical-records-service/Dockerfile
     ports:
       - "3004:3004"
     environment:
@@ -113,7 +121,9 @@ services:
 
   # Consent Service
   consent-service:
-    build: ./services/consent-service
+    build:
+      context: ./services
+      dockerfile: consent-service/Dockerfile
     ports:
       - "3005:3005"
     environment:
@@ -131,7 +141,9 @@ services:
 
   # Billing Service
   billing-service:
-    build: ./services/billing-service
+    build:
+      context: ./services
+      dockerfile: billing-service/Dockerfile
     ports:
       - "3006:3006"
     environment:
@@ -149,7 +161,9 @@ services:
 
   # Analytics Service
   analytics-service:
-    build: ./services/analytics-service
+    build:
+      context: ./services
+      dockerfile: analytics-service/Dockerfile
     ports:
       - "3007:3007"
     environment:
