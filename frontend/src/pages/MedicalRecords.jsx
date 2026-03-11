@@ -36,7 +36,8 @@ const MedicalRecords = () => {
       border: '1px solid #e0e0e0',
       padding: '6px 8px',
       fontSize: 13,
-      whiteSpace: 'nowrap',
+      whiteSpace: 'normal',
+      wordBreak: 'break-word',
     },
     '& thead th': {
       backgroundColor: '#f7f9fb',
@@ -509,7 +510,7 @@ ${header}\n` +
           </Typography>
         </Paper>
       ) : (
-        <TableContainer component={Paper}>
+        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
           <Table size="small" stickyHeader sx={tableSx}>
             <TableHead>
               <TableRow>

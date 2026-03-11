@@ -1137,7 +1137,6 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           await api.put(`/appointments/${selectedAppointment.id}`, {
             status: 'served',
             servedAt: new Date().toISOString(),
-            servedByProviderId: selectedAppointment.provider_id,
           });
           setSelectedAppointment((prev) => (prev ? { ...prev, status: 'served' } : prev));
           setAppointments((prev) => prev.map((a) => (a.id === selectedAppointment.id ? { ...a, status: 'served' } : a)));
@@ -1277,8 +1276,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     ))}
                   </Stack>
                 )}
-                <TableContainer>
-                  <Table>
+                <TableContainer sx={{ overflowX: 'auto' }}>
+                  <Table sx={{ '& th, & td': { whiteSpace: 'normal', wordBreak: 'break-word' } }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Date & Time</TableCell>
@@ -1465,7 +1464,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         )}
 
         <Drawer anchor="right" open={Boolean(selectedAppointment)} onClose={closeVisit}>
-          <Box sx={{ width: 420, p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box sx={{ width: { xs: '100vw', sm: 420 }, p: { xs: 2, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Box>
                 <Typography variant="h6">Scheduled visit</Typography>

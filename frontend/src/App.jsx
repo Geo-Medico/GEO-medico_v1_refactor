@@ -32,7 +32,7 @@ function App() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Navigation />
-      <Box component="main" sx={{ flexGrow: 1, p: 3, mt: 8 }}>
+      <Box component="main" sx={{ flexGrow: 1, p: { xs: 1, sm: 2, md: 3 }, mt: { xs: 7, sm: 8 } }}>
         <Routes>
           <Route index element={user ? <Navigate to="/dashboard" /> : <Landing />} />
           <Route path="/" element={user ? <Navigate to="/dashboard" /> : <Landing />} />

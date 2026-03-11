@@ -1,9 +1,21 @@
-import React from 'react';
-import { AppBar, Toolbar, Typography, Button, Box, FormControl, InputLabel, Select, MenuItem } from '@mui/material';
+import React, { useState } from 'react';
+import {
+  AppBar, Toolbar, Typography, Button, Box, FormControl, InputLabel, Select, MenuItem,
+  IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Divider, useMediaQuery,
+} from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import LogoutIcon from '@mui/icons-material/Logout';
+import MenuIcon from '@mui/icons-material/Menu';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import PeopleIcon from '@mui/icons-material/People';
+import EventIcon from '@mui/icons-material/Event';
+import DescriptionIcon from '@mui/icons-material/Description';
+import PaymentIcon from '@mui/icons-material/Payment';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import { useTranslation } from 'react-i18next';
 
 const Navigation = () => {
@@ -11,6 +23,9 @@ const Navigation = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const brandForRole = () => {
     // Only show department brand when actually on a /department/ route
@@ -37,6 +52,7 @@ const Navigation = () => {
   const handleLogout = () => {
     logout();
     navigate('/login');
+    setDrawerOpen(false);
   };
 
   const handleLangChange = (e) => {
@@ -47,81 +63,136 @@ const Navigation = () => {
     }
   };
 
-  return (
-    <AppBar position="fixed">
-      <Toolbar>
-        <LocalHospitalIcon sx={{ mr: 2 }} />
-        <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-          {brandForRole()}
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-          <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel sx={{ color: 'white' }}>{t('nav.language')}</InputLabel>
-            <Select
-              value={i18n.language}
-              label={t('nav.language')}
-              onChange={handleLangChange}
-              sx={{ color: 'white', borderColor: 'white', '.MuiOutlinedInput-notchedOutline': { borderColor: 'white' } }}
-            >
+  const navLinks = user
+    ? [
+        { to: '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> },
+        { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
+        { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
+        { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
+        ...(user?.role === 'patient' ? [{ to: '/consents', label: t('nav.consents'), icon: <VerifiedUserIcon /> }] : []),
+        { to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> },
+        ...(user?.role === 'admin' ? [{ to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> }] : []),
+        ...(user?.role === 'hospital' ? [{ to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> }] : []),
+      ]
+    : [
+        { to: '/login', label: t('nav.login'), icon: <DashboardIcon /> },
+        { to: '/register', label: t('nav.register'), icon: <PeopleIcon /> },
+      ];
+
+  const mobileDrawer = (
+    <Drawer anchor="left" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+      <Box sx={{ width: 260, pt: 1 }} role="presentation">
+        <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'primary.main', color: 'white' }}>
+          <LocalHospitalIcon />
+          <Typography variant="subtitle1" fontWeight={700}>{brandForRole()}</Typography>
+        </Box>
+        <Divider />
+        <Box sx={{ px: 2, py: 1.5 }}>
+          <FormControl size="small" fullWidth>
+            <InputLabel>{t('nav.language')}</InputLabel>
+            <Select value={i18n.language} label={t('nav.language')} onChange={handleLangChange}>
               <MenuItem value="en">English</MenuItem>
               <MenuItem value="hi">हिन्दी</MenuItem>
               <MenuItem value="or">ଓଡିଆ</MenuItem>
             </Select>
           </FormControl>
-          <Button color="inherit" component={Link} to="/">
-            {t('nav.home')}
-          </Button>
-          <Button color="inherit" component={Link} to="/department/access">
-            {t('nav.departmentAccess')}
-          </Button>
-          {user ? (
-            <>
-              <Button color="inherit" component={Link} to="/dashboard">
-                {t('nav.dashboard')}
-              </Button>
-              <Button color="inherit" component={Link} to="/providers">
-                {t('nav.providers')}
-              </Button>
-              <Button color="inherit" component={Link} to="/appointments">
-                {t('nav.appointments')}
-              </Button>
-              <Button color="inherit" component={Link} to="/records">
-                {t('nav.records')}
-              </Button>
-              {user?.role === 'patient' && (
-                <Button color="inherit" component={Link} to="/consents">
-                  {t('nav.consents')}
-                </Button>
-              )}
-              <Button color="inherit" component={Link} to="/billing">
-                {t('nav.billing')}
-              </Button>
-              {user?.role === 'admin' && (
-                <Button color="inherit" component={Link} to="/admin/users">
-                  {t('nav.admin')}
-                </Button>
-              )}
-              {user?.role === 'hospital' && (
-                <Button color="inherit" component={Link} to="/hospital/admin">
-                  {t('nav.hospitalAdmin')}
-                </Button>
-              )}
-              <Button color="inherit" onClick={handleLogout} startIcon={<LogoutIcon />}>
-                {t('nav.logout')}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button color="inherit" component={Link} to="/login">
-                {t('nav.login')}
-              </Button>
-              <Button color="inherit" component={Link} to="/register">
-                {t('nav.register')}
-              </Button>
-            </>
-          )}
         </Box>
+        <Divider />
+        <List dense>
+          <ListItemButton component={Link} to="/" onClick={() => setDrawerOpen(false)}>
+            <ListItemText primary={t('nav.home')} />
+          </ListItemButton>
+          <ListItemButton component={Link} to="/department/access" onClick={() => setDrawerOpen(false)}>
+            <ListItemText primary={t('nav.departmentAccess')} />
+          </ListItemButton>
+          {navLinks.map((link) => (
+            <ListItemButton key={link.to} component={Link} to={link.to} onClick={() => setDrawerOpen(false)}
+              selected={location.pathname === link.to}>
+              <ListItemIcon sx={{ minWidth: 36 }}>{link.icon}</ListItemIcon>
+              <ListItemText primary={link.label} />
+            </ListItemButton>
+          ))}
+          {user && (
+            <ListItemButton onClick={handleLogout}>
+              <ListItemIcon sx={{ minWidth: 36 }}><LogoutIcon /></ListItemIcon>
+              <ListItemText primary={t('nav.logout')} />
+            </ListItemButton>
+          )}
+        </List>
+      </Box>
+    </Drawer>
+  );
+
+  return (
+    <AppBar position="fixed">
+      <Toolbar sx={{ minHeight: { xs: 56, sm: 64 } }}>
+        {isMobile && (
+          <IconButton color="inherit" edge="start" onClick={() => setDrawerOpen(true)} sx={{ mr: 1 }}>
+            <MenuIcon />
+          </IconButton>
+        )}
+        <LocalHospitalIcon sx={{ mr: 1 }} />
+        <Typography
+          variant="h6"
+          component={Link}
+          to="/"
+          sx={{ flexGrow: 1, color: 'inherit', textDecoration: 'none', fontSize: { xs: '0.95rem', sm: '1.25rem' } }}
+        >
+          {brandForRole()}
+        </Typography>
+
+        {/* Desktop nav */}
+        {!isMobile && (
+          <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'nowrap' }}>
+            <FormControl size="small" sx={{ minWidth: 110, mr: 1 }}>
+              <InputLabel sx={{ color: 'white' }}>{t('nav.language')}</InputLabel>
+              <Select
+                value={i18n.language}
+                label={t('nav.language')}
+                onChange={handleLangChange}
+                sx={{ color: 'white', borderColor: 'white', '.MuiOutlinedInput-notchedOutline': { borderColor: 'white' } }}
+              >
+                <MenuItem value="en">English</MenuItem>
+                <MenuItem value="hi">हिन्दी</MenuItem>
+                <MenuItem value="or">ଓଡିଆ</MenuItem>
+              </Select>
+            </FormControl>
+            <Button color="inherit" component={Link} to="/" size="small">{t('nav.home')}</Button>
+            <Button color="inherit" component={Link} to="/department/access" size="small">{t('nav.departmentAccess')}</Button>
+            {user ? (
+              <>
+                {navLinks.map((link) => (
+                  <Button key={link.to} color="inherit" component={Link} to={link.to} size="small">{link.label}</Button>
+                ))}
+                <Button color="inherit" onClick={handleLogout} startIcon={<LogoutIcon />} size="small">
+                  {t('nav.logout')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button color="inherit" component={Link} to="/login" size="small">{t('nav.login')}</Button>
+                <Button color="inherit" component={Link} to="/register" size="small">{t('nav.register')}</Button>
+              </>
+            )}
+          </Box>
+        )}
+
+        {/* Mobile: show language selector inline */}
+        {isMobile && (
+          <FormControl size="small" sx={{ minWidth: 90 }}>
+            <Select
+              value={i18n.language}
+              onChange={handleLangChange}
+              sx={{ color: 'white', '.MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.5)' }, '.MuiSvgIcon-root': { color: 'white' } }}
+            >
+              <MenuItem value="en">EN</MenuItem>
+              <MenuItem value="hi">हि</MenuItem>
+              <MenuItem value="or">OR</MenuItem>
+            </Select>
+          </FormControl>
+        )}
       </Toolbar>
+      {mobileDrawer}
     </AppBar>
   );
 };
