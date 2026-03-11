@@ -229,7 +229,7 @@ services:
       args:
         - VITE_API_URL=${FRONTEND_VITE_API_URL:-/api}
         - VITE_USER_API_URL=${FRONTEND_VITE_USER_API_URL:-/api/users}
-        - VITE_AUTH_API_URL=${FRONTEND_VITE_AUTH_API_URL:-/api/auth}
+        - VITE_AUTH_API_URL=${FRONTEND_VITE_AUTH_API_URL:-/api}
         - VITE_VOICE_SERVICE_URL=${FRONTEND_VITE_VOICE_SERVICE_URL:-/api/voice-symptoms}
         - VITE_OLLAMA_URL=${FRONTEND_VITE_OLLAMA_URL:-http://localhost:11434}
         - VITE_OLLAMA_MODEL=${FRONTEND_VITE_OLLAMA_MODEL:-gemma:2b}
