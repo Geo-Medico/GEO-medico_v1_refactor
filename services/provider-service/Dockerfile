@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY --chown=node:node provider-service/package*.json ./
 RUN npm install --omit=dev
+ENV NODE_PATH=/app/node_modules
 
 COPY --chown=node:node shared/ /shared/
 COPY --chown=node:node provider-service/src/ ./src/
