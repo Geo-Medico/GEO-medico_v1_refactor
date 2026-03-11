@@ -65,6 +65,9 @@ const initDatabase = async () => {
 
       ALTER TABLE appointments
         ADD COLUMN IF NOT EXISTS hospital_id INTEGER;
+
+      ALTER TABLE appointments
+        ADD COLUMN IF NOT EXISTS served_at TIMESTAMP;
     `);
     console.log('Appointment Service database initialized');
   } finally {

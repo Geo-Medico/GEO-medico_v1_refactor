@@ -136,6 +136,12 @@ ALTER TABLE appointments ADD COLUMN IF NOT EXISTS duration_minutes INTEGER DEFAU
 UPDATE appointments
 SET duration_minutes = COALESCE(duration_minutes, duration, 30)
 WHERE duration_minutes IS NULL;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS served_at TIMESTAMP;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS voice_note_transcript TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS voice_note_audio_base64 TEXT;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS voice_note_mime_type VARCHAR(64);
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS department_id INTEGER;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS hospital_id INTEGER;
 
 -- ============================================
 -- MEDICAL RECORDS TABLE
