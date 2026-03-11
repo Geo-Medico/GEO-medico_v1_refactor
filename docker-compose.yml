@@ -45,7 +45,7 @@ services:
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
-      - MONGODB_URI=mongodb://${MONGO_ROOT_USER:-mongoadmin}:${MONGO_ROOT_PASSWORD:-changeme_mongo_dev}@mongodb:27017/${MONGODB_DB:-healthcare}?authSource=admin
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongoadmin:changeme_mongo_dev@mongodb:27017/healthcare?authSource=admin}
       - MONGODB_DB=${MONGODB_DB:-healthcare}
     depends_on:
       - postgres
@@ -111,7 +111,7 @@ services:
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - GCS_BUCKET=healthcare-records
-      - MONGODB_URI=mongodb://${MONGO_ROOT_USER:-mongoadmin}:${MONGO_ROOT_PASSWORD:-changeme_mongo_dev}@mongodb:27017/${MONGODB_DB:-healthcare}?authSource=admin
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongoadmin:changeme_mongo_dev@mongodb:27017/healthcare?authSource=admin}
       - MONGODB_DB=${MONGODB_DB:-healthcare}
     depends_on:
       - postgres
