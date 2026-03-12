@@ -14,7 +14,10 @@ import {
   Button,
   Stack,
   TextField,
+  Divider,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { format } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +25,8 @@ import { useAuth } from '../context/AuthContext';
 const MedicalRecords = () => {
   const [records, setRecords] = useState([]);
   const { user } = useAuth();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const isDoctor = user?.role === 'doctor';
   const [patientFilter, setPatientFilter] = useState('');
   const [patientNameFilter, setPatientNameFilter] = useState('');
@@ -509,7 +514,86 @@ ${header}\n` +
             No medical records found.
           </Typography>
         </Paper>
+      ) : isMobile ? (
+        /* ── Mobile: one card per record ── */
+        <Stack spacing={2}>
+          {records.map((record) => {
+            const meds = parseField(record.medications).join(', ');
+            const date = record.visit_date || record.record_date || record.created_at;
+            const rx = record.prescription_text || (meds || null);
+            const aiPlan = record.ai_suggested || record.aiSuggested || null;
+            const vitals = formatVitals(record) || null;
+            const labs = formatLabs(record) || null;
+            const patientId = record.patient_id || record.patientId;
+            const providerName = resolveProviderName(record);
+            return (
+              <Paper key={record.id} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                {/* Header row: date + type chip */}
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75 }}>
+                  <Typography variant="body2" fontWeight={700}>
+                    {date ? format(new Date(date), 'dd MMM yyyy') : '—'}
+                  </Typography>
+                  <Chip label={record.record_type || 'record'} size="small" color="primary" />
+                </Stack>
+                <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 700 }}>
+                  {record.title || 'Medical Record'}
+                </Typography>
+                <Divider sx={{ my: 1 }} />
+                {/* Fields — only shown when non-empty */}
+                {isDoctor && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Patient:</strong> {getPatientLabel(patientId)}
+                  </Typography>
+                )}
+                <Typography variant="body2" sx={{ mb: 0.5 }}>
+                  <strong>Doctor:</strong> {providerName}
+                </Typography>
+                {record.diagnosis && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Diagnosis:</strong> {record.diagnosis}
+                  </Typography>
+                )}
+                {record.description && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Notes:</strong> {record.description}
+                  </Typography>
+                )}
+                {vitals && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Vitals:</strong> {vitals}
+                  </Typography>
+                )}
+                {labs && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Labs:</strong> {labs}
+                  </Typography>
+                )}
+                {rx && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Prescription:</strong> {rx}
+                  </Typography>
+                )}
+                {meds && meds !== rx && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Medications:</strong> {meds}
+                  </Typography>
+                )}
+                {aiPlan && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                    <strong>AI Plan:</strong> {aiPlan}
+                  </Typography>
+                )}
+                <Box sx={{ mt: 1.5 }}>
+                  <Button variant="outlined" size="small" fullWidth onClick={() => handlePrint(record)}>
+                    Print / PDF
+                  </Button>
+                </Box>
+              </Paper>
+            );
+          })}
+        </Stack>
       ) : (
+        /* ── Desktop: Excel-style table ── */
         <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
           <Table size="small" stickyHeader sx={tableSx}>
             <TableHead>
@@ -580,5 +664,6 @@ ${header}\n` +
     </Container>
   );
 };
+
 
 export default MedicalRecords;
