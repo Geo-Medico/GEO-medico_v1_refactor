@@ -1,296 +1,308 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Paper, Typography, IconButton, Button, Divider, Stack, TextField, Chip, CircularProgress, Tooltip } from '@mui/material';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Box, Paper, Typography, IconButton, Button, Stack,
+  TextField, Chip, CircularProgress, Divider, Avatar,
+} from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
 import CloseIcon from '@mui/icons-material/Close';
-import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
-import AccessTimeIcon from '@mui/icons-material/AccessTime';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import SendIcon from '@mui/icons-material/Send';
 import MicIcon from '@mui/icons-material/Mic';
 import StopIcon from '@mui/icons-material/Stop';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
+import PersonIcon from '@mui/icons-material/Person';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
 
-// Simple mapping from symptoms to visit type
+// â”€â”€â”€ keyword helpers (unchanged) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const symptomToType = (text) => {
-  const lower = text.toLowerCase();
-  if (lower.includes('fever') || lower.includes('flu') || lower.includes('cough')) return 'primary-care';
-  if (lower.includes('pain') || lower.includes('injury')) return 'urgent consult';
-  if (lower.includes('skin') || lower.includes('rash')) return 'dermatology';
-  if (lower.includes('heart') || lower.includes('cardio')) return 'cardiology';
-  if (lower.includes('diabetes') || lower.includes('sugar')) return 'endocrinology';
+  const l = text.toLowerCase();
+  if (l.includes('fever') || l.includes('flu') || l.includes('cough')) return 'primary-care';
+  if (l.includes('pain') || l.includes('injury')) return 'urgent consult';
+  if (l.includes('skin') || l.includes('rash')) return 'dermatology';
+  if (l.includes('heart') || l.includes('cardio')) return 'cardiology';
+  if (l.includes('diabetes') || l.includes('sugar')) return 'endocrinology';
   return 'consult';
 };
 
-// Map symptoms to the most relevant medical specialty to shortlist doctors
 const symptomToSpecialty = (text) => {
-  const lower = text.toLowerCase();
-  if (lower.includes('heart') || lower.includes('cardio') || lower.includes('chest')) return 'cardiology';
-  if (lower.includes('diabetes') || lower.includes('thyroid') || lower.includes('sugar')) return 'endocrinology';
-  if (lower.includes('skin') || lower.includes('rash') || lower.includes('acne')) return 'dermatology';
-  if (lower.includes('injury') || lower.includes('fracture') || lower.includes('back pain') || lower.includes('joint')) return 'orthopedics';
-  if (lower.includes('pregnan') || lower.includes('obgyn') || lower.includes('gyn')) return 'ob/gyn';
-  if (lower.includes('fever') || lower.includes('flu') || lower.includes('cough')) return 'internal';
+  const l = text.toLowerCase();
+  if (l.includes('heart') || l.includes('cardio') || l.includes('chest')) return 'cardiology';
+  if (l.includes('diabetes') || l.includes('thyroid') || l.includes('sugar')) return 'endocrinology';
+  if (l.includes('skin') || l.includes('rash') || l.includes('acne')) return 'dermatology';
+  if (l.includes('injury') || l.includes('fracture') || l.includes('joint')) return 'orthopedics';
+  if (l.includes('pregnan') || l.includes('gyn')) return 'ob/gyn';
   return 'general';
 };
 
-// Choose department ID when possible based on symptom keywords
-const symptomToTarget = (text, departments) => {
-  const lower = text.toLowerCase();
-  const choices = [
-    { keys: ['heart', 'cardio', 'chest'], dept: 'cardiology' },
-    { keys: ['diabetes', 'thyroid', 'sugar'], dept: 'endocrinology' },
-    { keys: ['skin', 'rash', 'acne'], dept: 'dermatology' },
-    { keys: ['injury', 'fracture', 'back pain', 'joint'], dept: 'orthopedics' },
-    { keys: ['pregnan', 'obgyn', 'gyn'], dept: 'ob/gyn' },
-    { keys: ['fever', 'flu', 'cough'], dept: 'internal' },
-  ];
-  const matched = choices.find((c) => c.keys.some((k) => lower.includes(k)));
-  const deptName = matched?.dept || 'general';
-  const deptId = departments.find((d) => (d.name || '').toLowerCase().includes(deptName))?.id || null;
-  return { deptName, deptId };
-};
+// â”€â”€â”€ chat phases â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// init â†’ askName â†’ askSymptom â†’ askDate â†’ pickDoctor â†’ pickSlot â†’ confirm â†’ done
+const PHASES = ['init', 'askName', 'askSymptom', 'askDate', 'pickDoctor', 'pickSlot', 'confirm', 'done'];
 
-// Generate next three 30-minute slots starting one hour from now
-const generateSlots = () => {
-  const slots = [];
-  const start = new Date();
-  start.setMinutes(0, 0, 0);
-  start.setHours(start.getHours() + 1);
-  for (let i = 0; i < 3; i++) {
-    const slot = new Date(start.getTime() + i * 30 * 60000);
-    slots.push(slot.toISOString());
-  }
-  return slots;
-};
+// â”€â”€â”€ message helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+let _msgId = 0;
+const botMsg  = (text) => ({ id: ++_msgId, role: 'assistant', text });
+const userMsg = (text) => ({ id: ++_msgId, role: 'user',      text });
 
+// â”€â”€â”€ component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const SymptomBookingBot = () => {
   const { user } = useAuth();
-  const [open, setOpen] = useState(true);
-  const [providers, setProviders] = useState([]);
-  const [hospitalMap, setHospitalMap] = useState({});
-  const [departments, setDepartments] = useState([]);
-  const [loadingProviders, setLoadingProviders] = useState(false);
-  const [symptom, setSymptom] = useState(''); // committed symptom
-  const [symptomInput, setSymptomInput] = useState(''); // user typing
+  const [open, setOpen]           = useState(true);
+
+  // conversation
+  const [phase, setPhase]         = useState('init');
+  const [chatLog, setChatLog]     = useState([]);   // {id, role, text}
+  const [historyForLLM, setHistoryForLLM] = useState([]); // {role, content} for api
+
+  // collected info
+  const [patientName, setPatientName]     = useState('');
+  const [symptom, setSymptom]             = useState('');
+  const [preferredDate, setPreferredDate] = useState('');
   const [selectedProvider, setSelectedProvider] = useState(null);
-  const [selectedSlot, setSelectedSlot] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [message, setMessage] = useState('');
-  const [llmGreeting, setLlmGreeting] = useState('');
-  const [messages, setMessages] = useState([]);
-  const [recording, setRecording] = useState(false);
+  const [selectedSlot, setSelectedSlot]   = useState('');
+
+  // data from API
+  const [providers, setProviders]       = useState([]);
+  const [providerList, setProviderList] = useState([]);   // filtered by symptom
+  const [availableSlots, setAvailableSlots] = useState([]);
+
+  // UI state
+  const [inputText, setInputText]   = useState('');
+  const [llmLoading, setLlmLoading] = useState(false);
+  const [creating, setCreating]     = useState(false);
+  const [bookingMsg, setBookingMsg] = useState('');
+
+  // voice
+  const [recording, setRecording]     = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
-  const [voiceError, setVoiceError] = useState('');
-  const [voicePreview, setVoicePreview] = useState(null);
+  const [voiceError, setVoiceError]   = useState('');
   const mediaRecorderRef = useRef(null);
-  const mediaStreamRef = useRef(null);
-  const audioChunksRef = useRef([]);
-  const slots = useMemo(() => generateSlots(), []);
-  const timeGreeting = useMemo(() => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    if (hour < 21) return 'Good evening';
-    return 'Good night';
-  }, []);
+  const mediaStreamRef   = useRef(null);
+  const audioChunksRef   = useRef([]);
 
+  const scrollRef = useRef(null);
+
+  // auto-scroll on new messages
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [chatLog]);
+
+  // â”€â”€ fetch all providers once on open â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!open) return;
-    const fetchProviders = async () => {
-      try {
-        setLoadingProviders(true);
-        const res = await api.get('/providers');
-        const list = res.data?.providers || [];
-        const hospitals = list.filter((p) => (p.type || '').toLowerCase() === 'hospital');
-        const hospitalsById = hospitals.reduce((acc, h) => {
-          acc[h.id] = h.name || h.full_name || h.email || `Hospital ${h.id}`;
-          return acc;
-        }, {});
-        const doctors = list
-          .filter((p) => (p.type || '').toLowerCase() === 'doctor')
-          .map((p) => ({
-            ...p,
-            hospitalName: hospitalsById[p.hospital_id || p.hospitalId] || null,
-          }));
-        setHospitalMap(hospitalsById);
-        setProviders(doctors);
-      } catch (err) {
-        console.warn('Failed to load providers', err?.response?.status);
-      } finally {
-        setLoadingProviders(false);
-      }
-    };
-    fetchProviders();
+    api.get('/providers').then((r) => {
+      const list = Array.isArray(r.data?.providers) ? r.data.providers
+                 : Array.isArray(r.data)            ? r.data
+                 : [];
+      setProviders(list);
+    }).catch(() => {});
   }, [open]);
 
-  useEffect(() => () => {
+  // â”€â”€ start conversation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  useEffect(() => {
+    if (!open || phase !== 'init') return;
+    const greet = user?.name
+      ? `Hi ${user.name}! ðŸ‘‹ I'm Abhi, your medical receptionist. What symptoms or health concerns are you experiencing today?`
+      : `Hi there! ðŸ‘‹ I'm Abhi, your medical receptionist at GeoMedico. May I know your name?`;
+    if (user?.name) {
+      setPatientName(user.name);
+      setPhase('askSymptom');
+    } else {
+      setPhase('askName');
+    }
+    setChatLog([botMsg(greet)]);
+    setHistoryForLLM([{ role: 'assistant', content: greet }]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // â”€â”€ filter providers when symptom is set â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  useEffect(() => {
+    if (!symptom || providers.length === 0) return;
+    const specialty = symptomToSpecialty(symptom);
+    const filtered = providers.filter((p) =>
+      (p.specialization || '').toLowerCase().includes(specialty) ||
+      (p.department || '').toLowerCase().includes(specialty)
+    );
+    setProviderList(filtered.length > 0 ? filtered : providers.slice(0, 5));
+  }, [symptom, providers]);
+
+  // â”€â”€ fetch real slots when provider + date are set â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  useEffect(() => {
+    if (!selectedProvider || !preferredDate) return;
+    const dateStr = preferredDate.match(/\d{4}-\d{2}-\d{2}/)
+      ? preferredDate.match(/\d{4}-\d{2}-\d{2}/)[0]
+      : new Date().toISOString().slice(0, 10);
+
+    api.get(`/appointments/available-slots?providerId=${selectedProvider.id}&date=${dateStr}&duration=30`)
+      .then((r) => {
+        const free = (r.data?.slots || []).filter((s) => s.available).slice(0, 6);
+        setAvailableSlots(free);
+      })
+      .catch(() => {
+        // fallback: generate 3 slots 1 hour from now
+        const fallback = [];
+        const start = new Date();
+        start.setMinutes(0, 0, 0);
+        start.setHours(start.getHours() + 1);
+        for (let i = 0; i < 3; i++) fallback.push({ isoTime: new Date(start.getTime() + i * 30 * 60000).toISOString(), time: '' });
+        setAvailableSlots(fallback);
+      });
+  }, [selectedProvider, preferredDate]);
+
+  // â”€â”€ call Ollama chat endpoint â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const askLLM = useCallback(async (newHistory, contextStr = '') => {
+    setLlmLoading(true);
     try {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        mediaRecorderRef.current.stop();
-      }
-      mediaStreamRef.current?.getTracks?.().forEach((track) => track.stop());
-    } catch (err) {
-      // No-op; component is unmounting.
+      const res = await api.post('/llm/chat', { messages: newHistory, context: contextStr });
+      return (res.data?.reply || '').trim();
+    } catch {
+      return "I'm having a little trouble right now. Please try again.";
+    } finally {
+      setLlmLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const fetchDepartments = async () => {
-      try {
-        const res = await api.get('/departments');
-        setDepartments(res.data?.departments || res.data || []);
-      } catch (err) {
-        console.warn('Failed to load departments', err?.response?.status);
+  // â”€â”€ push a user message and advance the conversation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const sendMessage = useCallback(async (text) => {
+    if (!text.trim() || llmLoading || creating) return;
+
+    // optimistic UI
+    const uMsg = userMsg(text.trim());
+    const updatedLog = [...chatLog, uMsg];
+    setChatLog(updatedLog);
+    setInputText('');
+
+    const updatedHistory = [...historyForLLM, { role: 'user', content: text.trim() }];
+
+    let botReply = '';
+    let nextPhase = phase;
+
+    if (phase === 'askName') {
+      setPatientName(text.trim());
+      nextPhase = 'askSymptom';
+      const ctx = `Patient name: ${text.trim()}`;
+      botReply = await askLLM([...updatedHistory], ctx);
+    } else if (phase === 'askSymptom') {
+      setSymptom(text.trim());
+      nextPhase = 'askDate';
+      const ctx = `Patient: ${patientName || text.trim()}, Symptom: ${text.trim()}.`;
+      botReply = await askLLM([...updatedHistory], ctx);
+    } else if (phase === 'askDate') {
+      setPreferredDate(text.trim());
+      nextPhase = 'pickDoctor';
+      const specialty = symptomToSpecialty(symptom);
+      const ctx = `Patient: ${patientName}, Symptom: ${symptom}, Preferred date: ${text.trim()}, Matching specialty: ${specialty}. Now present available doctors (listed separately in UI) and ask patient to tap one.`;
+      botReply = await askLLM([...updatedHistory], ctx);
+    } else if (phase === 'confirm') {
+      const yes = /\b(yes|confirm|ok|sure|book|proceed|correct|yeah|yep)\b/i.test(text.trim());
+      if (yes) {
+        botReply = "Great! I'm booking your appointment now.";
+        nextPhase = 'done';
+        // trigger booking after state update
+      } else {
+        botReply = "No problem! Which part would you like to change â€” the doctor, the date, or the time slot?";
+        nextPhase = 'pickDoctor';
+        setSelectedProvider(null);
+        setSelectedSlot('');
       }
-    };
-    const fetchGreeting = async () => {
-      try {
-        const res = await api.post('/llm/greeting', { name: 'Abhi' });
-        if (res.data?.greeting) {
-          const text = res.data.greeting;
-          setLlmGreeting(text);
-          setMessages((prev) => [{ id: 'greet', sender: 'bot', text }, ...prev.filter((m) => m.id !== 'greet')]);
-        }
-      } catch (err) {
-        // fallback will be used
-      }
-    };
-    fetchDepartments();
-    fetchGreeting();
-  }, [open]);
-
-  useEffect(() => {
-    if (messages.length === 0 && !llmGreeting) {
-      const fallback = `Hi, this is Abhi. ${timeGreeting}! May I help you?`;
-      setMessages([{ id: 'greet', sender: 'bot', text: fallback }]);
+    } else {
+      // fallback for pickDoctor/pickSlot â€” user typed instead of tapping
+      const ctx = `Patient: ${patientName}, Symptom: ${symptom}, Date: ${preferredDate}, Provider: ${selectedProvider?.name || 'not selected'}, Slot: ${selectedSlot || 'not selected'}.`;
+      botReply = await askLLM([...updatedHistory], ctx);
     }
-  }, [messages.length, llmGreeting, timeGreeting]);
 
-  const recommendedProviders = useMemo(() => {
-    if (!symptom) return [];
-    const target = symptomToTarget(symptom, departments);
-    const specialty = symptomToSpecialty(symptom).toLowerCase();
-    return providers.filter((p) => {
-      const spec = (p.specialization || '').toLowerCase();
-      const deptMatch = target.deptId && (p.department_id || p.departmentId) && Number(p.department_id || p.departmentId) === Number(target.deptId);
-      const specMatch = specialty !== 'general' && spec.includes(specialty);
-      return deptMatch || specMatch;
-    });
-  }, [providers, symptom, departments]);
+    const bMsg = botMsg(botReply);
+    setChatLog([...updatedLog, bMsg]);
+    setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+    setPhase(nextPhase);
 
-  const providerList = useMemo(() => {
-    if (!symptom) return [];
-    return recommendedProviders;
-  }, [recommendedProviders, symptom]);
-
-  const hospitalMatches = useMemo(() => {
-    const ids = new Set();
-    recommendedProviders.forEach((p) => {
-      const hid = p.hospital_id || p.hospitalId;
-      if (hid) ids.add(hid);
-    });
-    return Array.from(ids).map((id) => ({ id, name: hospitalMap[id] || `Hospital ${id}` }));
-  }, [recommendedProviders, hospitalMap]);
-
-  useEffect(() => {
-    if (!symptom) {
-      setSelectedProvider(null);
-      return;
+    if (nextPhase === 'done') {
+      createAppointment();
     }
-    if (!selectedProvider && providerList.length) {
-      setSelectedProvider(providerList[0]);
-    }
-  }, [providerList, selectedProvider, symptom]);
+  }, [phase, chatLog, historyForLLM, patientName, symptom, preferredDate, selectedProvider, selectedSlot, llmLoading, creating, askLLM]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleSelectProvider = (p) => {
-    setSelectedProvider(p);
-  };
+  // â”€â”€ doctor selected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const handlePickDoctor = useCallback(async (provider) => {
+    setSelectedProvider(provider);
+    setPhase('pickSlot');
+    const name = provider.name || provider.full_name || `Dr. ${provider.id}`;
+    const uText = `I'd like to see ${name}`;
+    const uMsg2 = userMsg(uText);
+    const updatedLog = [...chatLog, uMsg2];
+    setChatLog(updatedLog);
+    const updatedHistory = [...historyForLLM, { role: 'user', content: uText }];
+    const ctx = `Patient picked doctor: ${name}. Specialty: ${provider.specialization || 'General'}. Fetching available slots for ${preferredDate}. Ask the patient to pick a time slot (shown in UI).`;
+    const reply = await askLLM(updatedHistory, ctx);
+    const bMsg2 = botMsg(reply);
+    setChatLog([...updatedLog, bMsg2]);
+    setHistoryForLLM([...updatedHistory, { role: 'assistant', content: reply }]);
+  }, [chatLog, historyForLLM, preferredDate, askLLM]);
 
-  const handleSelectSlot = (slot) => {
-    setSelectedSlot(slot);
-  };
+  // â”€â”€ slot selected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const handlePickSlot = useCallback(async (slot) => {
+    setSelectedSlot(slot.isoTime);
+    setPhase('confirm');
+    const timeLabel = slot.time || new Date(slot.isoTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const uText = `I'll take the ${timeLabel} slot`;
+    const uMsg3 = userMsg(uText);
+    const updatedLog = [...chatLog, uMsg3];
+    setChatLog(updatedLog);
+    const updatedHistory = [...historyForLLM, { role: 'user', content: uText }];
+    const providerName = selectedProvider?.name || selectedProvider?.full_name || 'the doctor';
+    const ctx = `Booking summary â€” Patient: ${patientName}, Symptom: ${symptom}, Doctor: ${providerName}, Date/time: ${timeLabel} on ${preferredDate}. Ask the patient to confirm.`;
+    const reply = await askLLM(updatedHistory, ctx);
+    const bMsg3 = botMsg(reply);
+    setChatLog([...updatedLog, bMsg3]);
+    setHistoryForLLM([...updatedHistory, { role: 'assistant', content: reply }]);
+  }, [chatLog, historyForLLM, selectedProvider, patientName, symptom, preferredDate, askLLM]);
 
-  const commitSymptom = async (textOverride) => {
-    const rawInput = textOverride ?? symptomInput;
-    const trimmed = (rawInput || '').trim();
-    setSymptom(trimmed);
-    setMessage('');
-    setSelectedProvider(null);
-    setSelectedSlot('');
-    setSymptomInput('');
-    if (trimmed) {
-      const userMsg = { id: `u-${Date.now()}`, sender: 'user', text: trimmed };
-      const ack = {
-        id: `b-${Date.now()}-ack`,
-        sender: 'bot',
-        text: `Got it. Checking ${symptomToSpecialty(trimmed)} and nearby hospitals for you...`,
+  // â”€â”€ create appointment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const createAppointment = useCallback(async () => {
+    if (!selectedProvider || !selectedSlot) return;
+    setCreating(true);
+    try {
+      const payload = {
+        patientId: user?.id,
+        providerId: selectedProvider.id,
+        appointmentDate: selectedSlot,
+        durationMinutes: 30,
+        type: symptomToType(symptom),
+        reason: symptom,
+        notes: `Auto-booked via agentic bot. Patient: ${patientName}.`,
       };
-      setMessages((prev) => [...prev, userMsg, ack]);
-      try {
-        const res = await api.post('/llm/recommendation', { symptom: trimmed });
-        const rec = (res.data?.recommendation || '').trim();
-        if (rec) {
-          setMessages((prev) => [...prev, { id: `b-${Date.now()}-rec`, sender: 'bot', text: rec }]);
-        }
-      } catch (err) {
-        // silent fail, keep existing flow
+      const res = await api.post('/appointments', payload);
+      if (res.data?.appointment) {
+        setBookingMsg('âœ… Your appointment has been booked! Check your schedule.');
+      } else {
+        setBookingMsg('âŒ Booking failed. Please try another slot.');
       }
+    } catch {
+      setBookingMsg('âŒ Booking failed. Please try again.');
+    } finally {
+      setCreating(false);
     }
-  };
+  }, [user, selectedProvider, selectedSlot, symptom, patientName]);
 
+  // â”€â”€ voice recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const stopActiveStream = () => {
     if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks?.().forEach((track) => track.stop());
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
   };
 
-  const blobToBase64 = (blob) =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result;
-        if (typeof result === 'string') {
-          const base64 = result.includes(',') ? result.split(',').pop() : result;
-          resolve(base64);
-        } else {
-          reject(new Error('Unable to read audio blob.'));
-        }
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-
   const submitVoiceBlob = async (blob) => {
-    if (!blob || blob.size === 0) {
-      setVoiceError('No audio captured. Please try again.');
-      return;
-    }
-
     setVoiceLoading(true);
     setVoiceError('');
     try {
-      const audioContent = await blobToBase64(blob);
-      const res = await api.post('/voice-symptoms', {
-        audioContent,
-        mimeType: blob.type || 'audio/webm',
-        languageCode: 'or-IN',
+      const formData = new FormData();
+      formData.append('audio', blob, 'recording.webm');
+      formData.append('languageCode', 'or-IN');
+      const res = await api.post('/voice-symptoms/transcribe', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
-
-      const originalText = res.data?.originalText || '';
-      const translatedText = res.data?.translatedText || originalText;
-      const finalSymptom = (translatedText || originalText || '').trim();
-      setVoicePreview({ original: originalText, translated: translatedText });
-
-      if (finalSymptom) {
-        await commitSymptom(finalSymptom);
-      } else {
-        setVoiceError('Could not interpret the speech. Please try again.');
-      }
-    } catch (err) {
-      const detail = err?.response?.data?.error || err.message || 'Could not transcribe audio.';
-      setVoiceError(detail);
+      const translated = res.data?.translatedText || res.data?.transcribedText || '';
+      if (translated) setInputText(translated);
+    } catch {
+      setVoiceError('Voice transcription failed. Please type instead.');
     } finally {
       setVoiceLoading(false);
     }
@@ -298,103 +310,59 @@ const SymptomBookingBot = () => {
 
   const startRecording = async () => {
     if (recording || voiceLoading) return;
-    if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setVoiceError('Browser does not support microphone capture.');
       return;
     }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
       audioChunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
+      recorder.ondataavailable = (e) => { if (e.data?.size > 0) audioChunksRef.current.push(e.data); };
       recorder.onstop = async () => {
         stopActiveStream();
         mediaRecorderRef.current = null;
-        const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         audioChunksRef.current = [];
-        await submitVoiceBlob(audioBlob);
+        await submitVoiceBlob(blob);
       };
       mediaRecorderRef.current = recorder;
       recorder.start();
       setRecording(true);
-    } catch (err) {
-      console.error('Microphone error', err);
+    } catch {
       setVoiceError('Microphone permission denied.');
       stopActiveStream();
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    }
+    if (mediaRecorderRef.current?.state !== 'inactive') mediaRecorderRef.current?.stop();
     setRecording(false);
   };
 
-  const handleMicToggle = () => {
-    if (recording) {
-      stopRecording();
-    } else {
-      startRecording();
-    }
-  };
-
   const reset = () => {
+    setPhase('init');
+    setChatLog([]);
+    setHistoryForLLM([]);
+    setPatientName('');
     setSymptom('');
-    setSymptomInput('');
+    setPreferredDate('');
     setSelectedProvider(null);
     setSelectedSlot('');
-    setMessage('');
-    setVoicePreview(null);
+    setInputText('');
+    setBookingMsg('');
     setVoiceError('');
-    if (recording) {
-      stopRecording();
-    } else {
-      stopActiveStream();
-    }
+    setAvailableSlots([]);
+    if (recording) stopRecording(); else stopActiveStream();
   };
 
-  const createAppointment = async () => {
-    if (!selectedProvider || !selectedSlot || !symptom) return;
-    try {
-      setCreating(true);
-      setMessage('');
-      const type = symptomToType(symptom);
-      const payload = {
-        patientId: user?.id,
-        providerId: selectedProvider.id,
-        appointmentDate: selectedSlot,
-        durationMinutes: 30,
-        type,
-        reason: symptom,
-        notes: `Auto-created from symptom bot: ${symptom}`,
-      };
-      const res = await api.post('/appointments', payload);
-      if (res.data?.appointment) {
-        setMessage('Appointment booked. It will appear in your schedule and your doctor portal now.');
-        setCreating(false);
-        return;
-      }
-      setMessage('Could not create appointment. Please try another slot.');
-    } catch (err) {
-      console.error('Appointment create failed', err);
-      setMessage('Time slot unavailable. Pick another.');
-    } finally {
-      setCreating(false);
-    }
-  };
-
+  // â”€â”€ closed state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (!open) {
     return (
       <IconButton
         color="primary"
-        onClick={() => setOpen(true)}
+        onClick={() => { setOpen(true); if (phase === 'init') { /* will re-init via useEffect */ } }}
         sx={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1300, boxShadow: 3, bgcolor: 'white' }}
         aria-label="Open appointment helper"
       >
@@ -403,197 +371,169 @@ const SymptomBookingBot = () => {
     );
   }
 
+  // â”€â”€ render â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const canSend = inputText.trim() && !llmLoading && !creating && phase !== 'done';
+
   return (
     <Paper
-      elevation={6}
+      elevation={8}
       sx={{
-        position: 'fixed',
-        bottom: 16,
-        right: 16,
-        width: 360,
-        maxWidth: '92vw',
-        borderRadius: 2,
-        overflow: 'hidden',
-        zIndex: 1400,
+        position: 'fixed', bottom: 16, right: 16,
+        width: 380, maxWidth: '95vw',
+        height: 580, maxHeight: '90vh',
+        borderRadius: 3, overflow: 'hidden', zIndex: 1400,
+        display: 'flex', flexDirection: 'column',
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.5, bgcolor: 'primary.main', color: 'white' }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-          Quick Triage
-        </Typography>
-        <IconButton size="small" onClick={() => setOpen(false)} aria-label="Close helper" sx={{ color: 'white' }}>
+      {/* â”€â”€ header â”€â”€ */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5, bgcolor: 'primary.main', color: 'white', flexShrink: 0 }}>
+        <SmartToyIcon />
+        <Box sx={{ flex: 1 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>Abhi â€” Medical Receptionist</Typography>
+          <Typography variant="caption" sx={{ opacity: 0.85 }}>GeoMedico Â· Powered by Ollama</Typography>
+        </Box>
+        <IconButton size="small" onClick={() => setOpen(false)} sx={{ color: 'white' }} aria-label="Close">
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
 
-      <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        <Paper variant="outlined" sx={{ maxHeight: 220, overflowY: 'auto', p: 1, borderRadius: 1 }}>
-          <Stack spacing={1}>
-            {messages.map((m) => (
-              <Box
-                key={m.id}
+      {/* â”€â”€ chat area â”€â”€ */}
+      <Box ref={scrollRef} sx={{ flex: 1, overflowY: 'auto', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {chatLog.map((m) => {
+          const isBot = m.role === 'assistant';
+          return (
+            <Box key={m.id} sx={{ display: 'flex', alignItems: 'flex-end', gap: 0.75, flexDirection: isBot ? 'row' : 'row-reverse' }}>
+              <Avatar sx={{ width: 28, height: 28, bgcolor: isBot ? 'primary.main' : 'secondary.main', fontSize: 14 }}>
+                {isBot ? <SmartToyIcon sx={{ fontSize: 16 }} /> : <PersonIcon sx={{ fontSize: 16 }} />}
+              </Avatar>
+              <Paper
+                variant="outlined"
                 sx={{
-                  alignSelf: m.sender === 'user' ? 'flex-end' : 'flex-start',
-                  bgcolor: m.sender === 'user' ? 'primary.light' : 'grey.100',
-                  color: 'text.primary',
-                  px: 1.25,
-                  py: 0.75,
-                  borderRadius: 1.5,
-                  maxWidth: '85%',
+                  px: 1.5, py: 0.75, maxWidth: '78%', borderRadius: 2,
+                  bgcolor: isBot ? 'grey.100' : 'primary.light',
+                  borderColor: isBot ? 'grey.300' : 'primary.light',
                 }}
               >
                 <Typography variant="body2">{m.text}</Typography>
-              </Box>
-            ))}
-            {messages.length === 0 && (
-              <Typography variant="body2" color="text.secondary">
-                Start by sharing a symptom.
-              </Typography>
-            )}
-          </Stack>
-        </Paper>
-        <Typography variant="body2">What symptom are you experiencing?</Typography>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <TextField
-            size="small"
-            placeholder="e.g., fever, cough, chest pain"
-            value={symptomInput}
-            onChange={(e) => {
-              setSymptomInput(e.target.value);
-              if (voicePreview) setVoicePreview(null);
-              if (voiceError) setVoiceError('');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commitSymptom();
-              }
-            }}
-            fullWidth
-          />
-          <Tooltip title={recording ? 'Stop recording' : 'Speak symptom in Odia'}>
-            <span>
-              <IconButton
-                color={recording ? 'error' : 'primary'}
-                onClick={handleMicToggle}
-                disabled={voiceLoading}
-                size="large"
-              >
-                {recording ? <StopIcon /> : <MicIcon />}
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Button variant="contained" onClick={() => commitSymptom()} disabled={!symptomInput.trim()}>
-            Send
-          </Button>
-        </Stack>
-        <Typography variant="caption" color="text.secondary">
-          Type your concern, or tap the mic to speak in Odia and let us translate it to English for triage.
-        </Typography>
-        {voiceLoading && (
-          <Stack direction="row" spacing={1} alignItems="center">
+              </Paper>
+            </Box>
+          );
+        })}
+
+        {/* typing indicator */}
+        {llmLoading && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Avatar sx={{ width: 28, height: 28, bgcolor: 'primary.main' }}><SmartToyIcon sx={{ fontSize: 16 }} /></Avatar>
             <CircularProgress size={16} />
-            <Typography variant="caption" color="text.secondary">
-              Transcribing Odia audio...
-            </Typography>
-          </Stack>
-        )}
-        {voicePreview && (
-          <Paper variant="outlined" sx={{ p: 1, borderRadius: 1 }}>
-            <Typography variant="caption" color="text.secondary">
-              Odia: {voicePreview.original || '—'}
-            </Typography>
-            <Typography variant="caption" display="block">
-              English: {voicePreview.translated || '—'}
-            </Typography>
-          </Paper>
-        )}
-        {voiceError && (
-          <Typography variant="caption" color="error">
-            {voiceError}
-          </Typography>
-        )}
-
-        <Divider />
-
-        <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <LocalHospitalIcon fontSize="small" /> Suggested doctor/hospital {symptom ? `(best match: ${symptomToSpecialty(symptom)})` : ''}
-        </Typography>
-        {loadingProviders ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 1 }}>
-            <CircularProgress size={20} />
           </Box>
-        ) : !symptom ? (
-          <Typography variant="body2" color="text.secondary">
-            Enter a symptom to get tailored doctor or hospital suggestions.
-          </Typography>
-        ) : providerList.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            No doctors found for that department. Try a different symptom or choose a general consultation.
-          </Typography>
-        ) : (
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            {providerList.map((p) => {
-              const isRecommended = recommendedProviders.some((r) => r.id === p.id);
-              const name = p.name || p.full_name || `Dr. ${p.id}`;
-              const hospitalLabel = p.hospitalName || hospitalMap[p.hospital_id || p.hospitalId] || 'Hospital';
-              const specialtyLabel = p.specialization ? ` • ${p.specialization}` : '';
-              const label = `${name}${specialtyLabel} • ${hospitalLabel}`;
-              return (
-                <Chip
-                  key={p.id}
-                  label={label}
-                  color={selectedProvider?.id === p.id ? 'primary' : isRecommended ? 'success' : 'default'}
-                  variant={selectedProvider?.id === p.id ? 'filled' : 'outlined'}
-                  onClick={() => handleSelectProvider(p)}
-                />
-              );
-            })}
-          </Stack>
         )}
 
-        {hospitalMatches.length > 0 && symptom && (
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            {hospitalMatches.map((h) => (
-              <Chip key={h.id} label={`Hospital • ${h.name}`} variant="outlined" />
-            ))}
-          </Stack>
+        {/* â”€â”€ doctor picker â”€â”€ */}
+        {phase === 'pickDoctor' && providerList.length > 0 && (
+          <Box>
+            <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>Choose a doctor:</Typography>
+            <Stack direction="row" flexWrap="wrap" gap={0.75} mt={0.5}>
+              {providerList.map((p) => {
+                const name = p.name || p.full_name || `Dr. ${p.id}`;
+                const spec = p.specialization ? ` â€¢ ${p.specialization}` : '';
+                return (
+                  <Chip
+                    key={p.id}
+                    label={`${name}${spec}`}
+                    color={selectedProvider?.id === p.id ? 'primary' : 'default'}
+                    variant={selectedProvider?.id === p.id ? 'filled' : 'outlined'}
+                    size="small"
+                    onClick={() => handlePickDoctor(p)}
+                  />
+                );
+              })}
+            </Stack>
+          </Box>
         )}
 
-        <Divider />
+        {/* â”€â”€ slot picker â”€â”€ */}
+        {phase === 'pickSlot' && (
+          <Box>
+            <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
+              {availableSlots.length > 0 ? 'Choose a time slot:' : 'Loading slotsâ€¦'}
+            </Typography>
+            {availableSlots.length > 0 && (
+              <Stack direction="row" flexWrap="wrap" gap={0.75} mt={0.5}>
+                {availableSlots.map((s) => {
+                  const label = s.time || new Date(s.isoTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  return (
+                    <Chip
+                      key={s.isoTime}
+                      label={label}
+                      color={selectedSlot === s.isoTime ? 'primary' : 'default'}
+                      variant={selectedSlot === s.isoTime ? 'filled' : 'outlined'}
+                      size="small"
+                      onClick={() => handlePickSlot(s)}
+                    />
+                  );
+                })}
+              </Stack>
+            )}
+          </Box>
+        )}
 
-        <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <AccessTimeIcon fontSize="small" /> Pick a time
-        </Typography>
-        <Stack direction="row" flexWrap="wrap" gap={1}>
-          {slots.map((slot) => (
-            <Chip
-              key={slot}
-              label={new Date(slot).toLocaleString()}
-              variant={selectedSlot === slot ? 'filled' : 'outlined'}
-              color={selectedSlot === slot ? 'primary' : 'default'}
-              onClick={() => handleSelectSlot(slot)}
-            />
-          ))}
-        </Stack>
+        {/* â”€â”€ booking result â”€â”€ */}
+        {bookingMsg && (
+          <Typography variant="body2" color={bookingMsg.startsWith('âœ…') ? 'success.main' : 'error.main'} sx={{ px: 0.5 }}>
+            {bookingMsg}
+          </Typography>
+        )}
 
-        <Button
-          variant="contained"
-          fullWidth
-          disabled={!symptom || !selectedProvider || !selectedSlot || creating}
-          onClick={createAppointment}
-          startIcon={<CheckCircleIcon />}
+        {creating && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <CircularProgress size={16} />
+            <Typography variant="caption" color="text.secondary">Booking your appointmentâ€¦</Typography>
+          </Box>
+        )}
+      </Box>
+
+      {/* â”€â”€ input bar â”€â”€ */}
+      <Divider />
+      <Box sx={{ p: 1, display: 'flex', gap: 0.5, alignItems: 'flex-end', flexShrink: 0 }}>
+        <TextField
+          size="small"
+          multiline
+          maxRows={3}
+          placeholder={phase === 'done' ? 'Appointment booked!' : 'Type a messageâ€¦'}
+          value={inputText}
+          disabled={phase === 'done' || llmLoading}
+          onChange={(e) => { setInputText(e.target.value); if (voiceError) setVoiceError(''); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(inputText); } }}
+          sx={{ flex: 1 }}
+        />
+        <IconButton
+          color={recording ? 'error' : 'default'}
+          onClick={recording ? stopRecording : startRecording}
+          disabled={voiceLoading || phase === 'done'}
+          size="small"
+          aria-label={recording ? 'Stop recording' : 'Speak in Odia'}
         >
-          {creating ? 'Booking...' : 'Book this appointment'}
+          {voiceLoading ? <CircularProgress size={18} /> : recording ? <StopIcon /> : <MicIcon />}
+        </IconButton>
+        <IconButton
+          color="primary"
+          onClick={() => sendMessage(inputText)}
+          disabled={!canSend}
+          size="small"
+          aria-label="Send"
+        >
+          <SendIcon />
+        </IconButton>
+      </Box>
+      {voiceError && (
+        <Typography variant="caption" color="error" sx={{ px: 1.5, pb: 0.5 }}>{voiceError}</Typography>
+      )}
+
+      {/* â”€â”€ footer actions â”€â”€ */}
+      <Box sx={{ px: 1, pb: 1, display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
+        <Button size="small" variant="text" sx={{ color: 'text.secondary', fontSize: 11 }} onClick={reset}>
+          Start over
         </Button>
-        <Button variant="text" fullWidth onClick={reset} sx={{ color: 'text.secondary' }}>
-          Reset
-        </Button>
-        {message && (
-          <Typography variant="body2" color="success.main">
-            {message}
-          </Typography>
-        )}
       </Box>
     </Paper>
   );
