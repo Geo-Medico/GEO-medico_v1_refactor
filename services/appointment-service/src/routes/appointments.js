@@ -209,9 +209,9 @@ router.post('/:id/cancel', async (req, res, next) => {
 router.put(
   '/:id/voice-note',
   [
-    body('transcript').optional().isString(),
-    body('audioBase64').optional().isString(),
-    body('mimeType').optional().isString(),
+    body('transcript').optional({ nullable: true }).isString(),
+    body('audioBase64').optional({ nullable: true }).isString(),
+    body('mimeType').optional({ nullable: true }).isString(),
   ],
   async (req, res, next) => {
     try {

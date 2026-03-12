@@ -682,19 +682,12 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       }
       setVoiceNote((prev) => ({ ...prev, transcribing: true, error: '', status: 'Transcribing audio...' }));
       try {
-        const response = await fetch(`${voiceServiceUrl}/transcribe`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            audioContent: voiceNote.audioBase64,
-            mimeType: voiceNote.mimeType || 'audio/webm',
-            translateToEnglish: true,
-          }),
+        const response = await api.post('/voice-symptoms/transcribe', {
+          audioContent: voiceNote.audioBase64,
+          mimeType: voiceNote.mimeType || 'audio/webm',
+          translateToEnglish: true,
         });
-        if (!response.ok) {
-          throw new Error('Transcription failed');
-        }
-        const data = await response.json();
+        const data = response.data;
         const text = data?.translatedText || data?.originalText || '';
         setVoiceNote((prev) => ({
           ...prev,
@@ -720,9 +713,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       setVoiceNote((prev) => ({ ...prev, saving: true, error: '', status: 'Saving voice note...' }));
       try {
         const res = await api.put(`/appointments/${selectedAppointment.id}/voice-note`, {
-          transcript: voiceNote.transcript || null,
-          audioBase64: voiceNote.audioBase64 || null,
-          mimeType: voiceNote.mimeType || null,
+          ...(voiceNote.transcript ? { transcript: voiceNote.transcript } : {}),
+          ...(voiceNote.audioBase64 ? { audioBase64: voiceNote.audioBase64 } : {}),
+          ...(voiceNote.mimeType ? { mimeType: voiceNote.mimeType } : {}),
         });
         const updated = res.data?.appointment || null;
         if (updated) {
