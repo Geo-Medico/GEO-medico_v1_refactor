@@ -31,7 +31,9 @@ import {
   DialogActions,
   DialogTitle,
   DialogContentText,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import CancelIcon from '@mui/icons-material/Cancel';
@@ -104,6 +106,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
 
     const { user } = useAuth();
     const navigate = useNavigate();
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const voiceServiceUrl = import.meta.env.VITE_VOICE_SERVICE_URL || 'http://localhost:9100';
     const mediaRecorderRef = useRef(null);
     const voiceChunksRef = useRef([]);
@@ -1276,6 +1280,114 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     ))}
                   </Stack>
                 )}
+                {isMobile ? (
+                  <Stack spacing={1.5}>
+                    {filteredAppointments.map((appointment) => (
+                      <Paper key={appointment.id} variant="outlined" sx={{ p: 2 }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 0.5 }}>
+                          <Typography variant="body2" fontWeight={600} sx={{ flex: 1, mr: 1 }}>
+                            {format(new Date(appointment.appointment_date), 'PPpp')}
+                          </Typography>
+                          <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
+                        </Stack>
+                        <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
+                          {appointment.type}
+                        </Typography>
+                        <Box sx={{ mt: 0.75 }}>
+                          {isDoctor ? (
+                            <Typography variant="body2">
+                              <strong>Patient:</strong> {patientsMap[appointment.patient_id] || appointment.patient_id}
+                            </Typography>
+                          ) : (
+                            <Stack spacing={0}>
+                              <Typography variant="body2">
+                                <strong>Provider:</strong> {providerMap[appointment.provider_id] || appointment.provider_id}
+                              </Typography>
+                              {appointment.department_id ? (
+                                <Typography variant="caption" color="primary.main" fontWeight={600}>
+                                  {providerDetails[appointment.provider_id]?.hospitalName
+                                    ? `${providerDetails[appointment.provider_id].hospitalName} — ${deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}`
+                                    : deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}
+                                </Typography>
+                              ) : providerDetails[appointment.provider_id]?.hospitalName ? (
+                                <Typography variant="caption" color="text.secondary">
+                                  {providerDetails[appointment.provider_id].hospitalName}
+                                </Typography>
+                              ) : null}
+                            </Stack>
+                          )}
+                        </Box>
+                        {appointment.reason && (
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                            <strong>Reason:</strong> {appointment.reason}
+                          </Typography>
+                        )}
+                        <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', gap: 0.75 }} alignItems="center">
+                          {isDoctor && (
+                            <Tooltip title="Dr Om suggestions">
+                              <IconButton
+                                size="small"
+                                onClick={() => {
+                                  setDrOmAppointment(appointment);
+                                  setDrOmInitialSymptom(appointment.reason || '');
+                                  setAiSuggestedText(drOmSessionPlans[appointment.id]?.plan || '');
+                                  setAiSaveStatus({ type: '', message: '' });
+                                  setDrOmFields(drOmSessionPlans[appointment.id]?.fields || { symptoms: appointment.reason || '', history: '', medications: '' });
+                                  setDrOmOpen(true);
+                                }}
+                                disabled={appointment.status !== 'scheduled'}
+                              >
+                                <SmartToyIcon fontSize="inherit" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                          {isDoctor && (() => {
+                            const consent = consentMap[appointment.patient_id];
+                            const expired = consent?.expires_at && new Date(consent.expires_at).getTime() <= Date.now();
+                            return (
+                              <Button
+                                variant={consent && !expired ? 'contained' : 'outlined'}
+                                size="small"
+                                color={consent && !expired ? 'success' : 'primary'}
+                                onClick={() => requestConsent(appointment)}
+                                disabled={!doctorProviderId}
+                                sx={{ fontSize: '0.7rem', py: 0.25 }}
+                              >
+                                {expired ? 'Re-consent' : consent && !expired ? 'Consent ✓' : 'Consent'}
+                              </Button>
+                            );
+                          })()}
+                          {isDoctor && (
+                            <Button variant="outlined" size="small" onClick={() => openVisit(appointment)}
+                              sx={{ py: 0.25 }}>
+                              Open Visit
+                            </Button>
+                          )}
+                          {['scheduled', 'pending', 'confirmed'].includes(appointment.status) && (
+                            <Button
+                              variant="outlined" color="error" size="small"
+                              startIcon={<CancelIcon fontSize="inherit" />}
+                              sx={{ py: 0.25 }}
+                              onClick={() => setCancelConfirm({
+                                open: true,
+                                appointmentId: appointment.id,
+                                providerId: appointment.provider_id,
+                                providerName: providerMap[appointment.provider_id] || `Doctor ${appointment.provider_id}`,
+                              })}
+                            >
+                              {isDoctor || isHospital ? 'Reschedule' : 'Cancel'}
+                            </Button>
+                          )}
+                        </Stack>
+                      </Paper>
+                    ))}
+                    {filteredAppointments.length === 0 && (
+                      <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ py: 3 }}>
+                        No appointments found.
+                      </Typography>
+                    )}
+                  </Stack>
+                ) : (
                 <TableContainer sx={{ overflowX: 'auto' }}>
                   <Table sx={{ '& th, & td': { whiteSpace: 'normal', wordBreak: 'break-word' } }}>
                     <TableHead>
@@ -1415,7 +1527,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                   </Table>
                 </TableContainer>
 
-                {appointments.length === 0 && (
+                )}
+                {!isMobile && appointments.length === 0 && (
                   <Paper sx={{ p: 3, textAlign: 'center', mt: 2 }}>
                     <Typography variant="body1" color="text.secondary">
                       No appointments found.
