@@ -698,11 +698,19 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           status: 'Transcription complete. Review before saving.',
         }));
       } catch (err) {
-        const detail =
+        // FastAPI validation errors return detail as an array; ensure we always
+        // store a plain string so React can render it without throwing.
+        const raw =
           err?.response?.data?.detail ||
           err?.response?.data?.error ||
           err?.message ||
           'Could not transcribe audio. Ensure the voice service is reachable.';
+        const detail =
+          typeof raw === 'string'
+            ? raw
+            : Array.isArray(raw)
+            ? raw.map((e) => e?.msg || JSON.stringify(e)).join('; ')
+            : JSON.stringify(raw);
         setVoiceNote((prev) => ({
           ...prev,
           transcribing: false,

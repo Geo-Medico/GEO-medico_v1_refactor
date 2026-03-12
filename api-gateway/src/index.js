@@ -165,6 +165,9 @@ app.use(
     target: services.appointment,
     pathRewrite: { '^/api/voice-symptoms': '/api/voice-symptoms' },
     ...proxyOptions,
+    // Whisper on CPU can take >60 s — give it up to 3 minutes before giving up.
+    proxyTimeout: 180_000,
+    timeout: 180_000,
   })
 );
 
