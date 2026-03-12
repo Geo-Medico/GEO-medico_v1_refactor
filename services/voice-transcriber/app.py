@@ -144,17 +144,31 @@ def infer_encoding(mime_type: Optional[str]) -> speech.RecognitionConfig.AudioEn
     return mapping.get(normalized, speech.RecognitionConfig.AudioEncoding.ENCODING_UNSPECIFIED)
 
 
+# Languages not supported by enhanced/latest_long models — must use "default"
+_DEFAULT_MODEL_ONLY_LANGS = {"or-IN", "or", "as-IN", "sd-IN", "mai-IN"}
+
+
+def _select_model(primary_language: str) -> str:
+    lang = primary_language.lower().split("-")[0]
+    full = primary_language.lower()
+    if full in _DEFAULT_MODEL_ONLY_LANGS or lang in {l.split("-")[0] for l in _DEFAULT_MODEL_ONLY_LANGS}:
+        return "default"
+    return SPEECH_MODEL
+
+
 def transcribe_with_google(content: bytes, language_hint: Optional[str], encoding: speech.RecognitionConfig.AudioEncoding):
     client = get_speech_client()
     primary = language_hint or PRIMARY_LANGUAGE
     alternatives = [code for code in final_language_codes(language_hint) if code != primary]
 
+    model = _select_model(primary)
+
     config = speech.RecognitionConfig(
         language_code=primary,
         alternative_language_codes=alternatives,
         enable_automatic_punctuation=SPEECH_ENABLE_PUNCTUATION,
-        use_enhanced=SPEECH_USE_ENHANCED,
-        model=SPEECH_MODEL,
+        use_enhanced=SPEECH_USE_ENHANCED if model != "default" else False,
+        model=model,
         encoding=encoding,
     )
 
