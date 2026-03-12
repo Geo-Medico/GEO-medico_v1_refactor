@@ -18,7 +18,7 @@ const stripBase64Prefix = (value = '') => {
 const sanitizeAudio = (audioContent = '') => stripBase64Prefix(audioContent.trim());
 
 router.post(
-  '/',
+  ['/', '/transcribe'],
   [
     body('audioContent').isString().notEmpty(),
     body('languageCode').optional().isString(),
