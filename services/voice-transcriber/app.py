@@ -1,4 +1,5 @@
 import base64
+import logging
 import os
 import tempfile
 import time
@@ -7,6 +8,8 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from faster_whisper import WhisperModel
+
+logger = logging.getLogger("uvicorn.error")
 
 MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
 MODEL_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
@@ -200,10 +203,10 @@ def normalize_language_code(language_code: Optional[str]) -> Optional[str]:
 
 def run_transcription(audio_path: str, *, language: Optional[str], task: str):
     model = get_model()
-    effective_language = language or normalize_language_code(DEFAULT_LANGUAGE)
+    # Pass language=None to let Whisper auto-detect; don't default to "en".
     segments, info = model.transcribe(
         audio_path,
-        language=effective_language,
+        language=language,
         task=task,
         beam_size=5,
         vad_filter=True,
@@ -226,9 +229,20 @@ def transcribe(request: TranscribeRequest):
     normalized_language = normalize_language_code(request.languageCode)
 
     try:
-        original_text, detected_language, _ = run_transcription(
-            audio_path, language=normalized_language, task="transcribe"
-        )
+        try:
+            original_text, detected_language, _ = run_transcription(
+                audio_path, language=normalized_language, task="transcribe"
+            )
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.error(
+                "Whisper transcription failed (lang=%s): %s",
+                normalized_language,
+                exc,
+                exc_info=True,
+            )
+            raise HTTPException(
+                status_code=422, detail=f"Transcription failed: {exc}"
+            ) from exc
 
         # When callers supply a language, treat it as authoritative for downstream
         # translation/skipping logic so the system doesn't bounce back to Whisper's
@@ -242,9 +256,17 @@ def transcribe(request: TranscribeRequest):
             if lang.startswith("en"):
                 translated_text = original_text
             else:
-                translated_text, _, _ = run_transcription(
-                    audio_path, language=preferred_language, task="translate"
-                )
+                try:
+                    translated_text, _, _ = run_transcription(
+                        audio_path, language=preferred_language, task="translate"
+                    )
+                except Exception as exc:  # pylint: disable=broad-except
+                    logger.warning(
+                        "Whisper translate failed (lang=%s), falling back to original: %s",
+                        preferred_language,
+                        exc,
+                    )
+                    translated_text = original_text
 
         elapsed = (time.perf_counter() - started) * 1000
         return TranscribeResponse(
