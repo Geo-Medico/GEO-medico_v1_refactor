@@ -5,8 +5,8 @@ const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 
-// Get all users (admin only)
-router.get('/', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+// Get all users (admin or doctor)
+router.get('/', authMiddleware, roleMiddleware('admin', 'doctor'), async (req, res, next) => {
   try {
     const { role, isActive, limit, offset } = req.query;
     const users = await UserModel.list({
