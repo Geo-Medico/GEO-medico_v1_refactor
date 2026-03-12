@@ -35,6 +35,14 @@ const MedicalRecords = () => {
   const [providersLookup, setProvidersLookup] = useState({});
   const [initialPatientFilterLoaded, setInitialPatientFilterLoaded] = useState(false);
   const [consentActive, setConsentActive] = useState(false);
+  const [expandedId, setExpandedId] = useState(null);
+
+  // Extract voice note from legacy description field (pre-dedicated-column records)
+  const extractVoiceFromDesc = (description) => {
+    if (!description) return '';
+    const match = description.match(/Voice note:\s*([^|\n]+)/i);
+    return match ? match[1].trim() : '';
+  };
 
   // Column definitions: [label, width, sticky?]
   const COL_WIDTHS = {
@@ -695,43 +703,111 @@ ${header}\n` +
                 const labs = formatLabs(record) || '—';
                 const patientId = record.patient_id || record.patientId;
                 const providerName = resolveProviderName(record);
+                const voiceText = record.voice_transcript || extractVoiceFromDesc(record.description) || '—';
+                const isExpanded = expandedId === record.id;
+                const colCount = 14 + (isDoctor ? 1 : 0);
                 return (
-                  <TableRow key={record.id}>
-                    <TableCell title={String(idx + 1)}>{idx + 1}</TableCell>
-                    <TableCell title={date ? format(new Date(date), 'PPP') : ''}>
-                      {date ? format(new Date(date), 'dd/MM/yy') : '—'}
-                    </TableCell>
-                    {isDoctor && <TableCell title={getPatientLabel(patientId)}>{getPatientLabel(patientId)}</TableCell>}
-                    <TableCell title={providerName}>{providerName}</TableCell>
-                    <TableCell title={record.title || 'Record'}>{record.title || 'Record'}</TableCell>
-                    <TableCell title={record.record_type || 'record'}>{record.record_type || 'record'}</TableCell>
-                    <TableCell title={record.diagnosis || ''}>{record.diagnosis || '—'}</TableCell>
-                    <TableCell title={record.description || ''}>{record.description || '—'}</TableCell>
-                    <TableCell title={record.voice_transcript || ''}>{record.voice_transcript || '—'}</TableCell>
-                    <TableCell title={vitals}>{vitals}</TableCell>
-                    <TableCell title={labs}>{labs}</TableCell>
-                    <TableCell title={rx}>{rx}</TableCell>
-                    <TableCell title={aiPlan}>{aiPlan}</TableCell>
-                    <TableCell title={meds || ''}>{meds || '—'}</TableCell>
-                    <TableCell>
-                      <button
-                        onClick={() => handlePrint(record)}
-                        title="Print / PDF"
-                        style={{
-                          cursor: 'pointer',
-                          background: 'none',
-                          border: '1px solid #217346',
-                          borderRadius: 3,
-                          color: '#217346',
-                          fontSize: 11,
-                          padding: '1px 4px',
-                          lineHeight: '16px',
-                        }}
-                      >
-                        Print
-                      </button>
-                    </TableCell>
-                  </TableRow>
+                  <React.Fragment key={record.id}>
+                    <TableRow
+                      onClick={() => setExpandedId(isExpanded ? null : record.id)}
+                      sx={{ cursor: 'pointer' }}
+                    >
+                      <TableCell title={isExpanded ? 'Collapse row' : 'Expand row'}>
+                        <span style={{ fontSize: 9, marginRight: 2, color: '#217346' }}>{isExpanded ? '▼' : '▶'}</span>
+                        {idx + 1}
+                      </TableCell>
+                      <TableCell title={date ? format(new Date(date), 'PPP') : ''}>
+                        {date ? format(new Date(date), 'dd/MM/yy') : '—'}
+                      </TableCell>
+                      {isDoctor && <TableCell title={getPatientLabel(patientId)}>{getPatientLabel(patientId)}</TableCell>}
+                      <TableCell title={providerName}>{providerName}</TableCell>
+                      <TableCell title={record.title || 'Record'}>{record.title || 'Record'}</TableCell>
+                      <TableCell title={record.record_type || 'record'}>{record.record_type || 'record'}</TableCell>
+                      <TableCell title={record.diagnosis || ''}>{record.diagnosis || '—'}</TableCell>
+                      <TableCell title={record.description || ''}>{record.description || '—'}</TableCell>
+                      <TableCell title={voiceText !== '—' ? voiceText : ''}>{voiceText}</TableCell>
+                      <TableCell title={vitals}>{vitals}</TableCell>
+                      <TableCell title={labs}>{labs}</TableCell>
+                      <TableCell title={rx}>{rx}</TableCell>
+                      <TableCell title={aiPlan}>{aiPlan}</TableCell>
+                      <TableCell title={meds || ''}>{meds || '—'}</TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <button
+                          onClick={() => handlePrint(record)}
+                          title="Print / PDF"
+                          style={{
+                            cursor: 'pointer',
+                            background: 'none',
+                            border: '1px solid #217346',
+                            borderRadius: 3,
+                            color: '#217346',
+                            fontSize: 11,
+                            padding: '1px 4px',
+                            lineHeight: '16px',
+                          }}
+                        >
+                          Print
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                    {isExpanded && (
+                      <TableRow>
+                        <TableCell
+                          colSpan={colCount}
+                          sx={{
+                            p: 0,
+                            border: '2px solid #217346 !important',
+                            backgroundColor: '#f0fff4 !important',
+                          }}
+                        >
+                          <Box
+                            sx={{
+                              p: 1.5,
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                              gap: '6px 16px',
+                              fontSize: 12,
+                              fontFamily: '"Calibri", "Segoe UI", Arial, sans-serif',
+                            }}
+                          >
+                            {[
+                              ['Date', date ? format(new Date(date), 'PPpp') : '—'],
+                              isDoctor ? ['Patient', getPatientLabel(patientId)] : null,
+                              ['Doctor', providerName],
+                              ['Title', record.title || '—'],
+                              ['Type', record.record_type || '—'],
+                              ['Diagnosis', record.diagnosis || '—'],
+                              ['Notes', record.description || '—'],
+                              ['Voice Note', voiceText],
+                              ['Vitals', vitals],
+                              ['Labs', labs],
+                              ['Prescription', rx],
+                              ['Medications', meds || '—'],
+                              ['AI Suggestion', aiPlan],
+                            ]
+                              .filter(Boolean)
+                              .map(([label, value]) => (
+                                <Box key={label}>
+                                  <Box component="span" sx={{ fontWeight: 700, color: '#1a5c38', fontSize: 11 }}>
+                                    {label}:{' '}
+                                  </Box>
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      color: '#222',
+                                      whiteSpace: 'pre-wrap',
+                                      wordBreak: 'break-word',
+                                    }}
+                                  >
+                                    {value}
+                                  </Box>
+                                </Box>
+                              ))}
+                          </Box>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </React.Fragment>
                 );
               })}
             </TableBody>
