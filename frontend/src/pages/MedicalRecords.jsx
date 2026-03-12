@@ -36,51 +36,69 @@ const MedicalRecords = () => {
   const [initialPatientFilterLoaded, setInitialPatientFilterLoaded] = useState(false);
   const [consentActive, setConsentActive] = useState(false);
 
+  // Column definitions: [label, width, sticky?]
+  const COL_WIDTHS = {
+    num:   32,
+    date:  84,
+    patient: 110,
+    doctor: 110,
+    title: 120,
+    type:  68,
+    diag:  140,
+    notes: 140,
+    vitals: 108,
+    labs:  108,
+    rx:    130,
+    ai:    130,
+    meds:  130,
+    act:   58,
+  };
+
   const tableSx = {
     borderCollapse: 'collapse',
+    tableLayout: 'fixed',
     '& th, & td': {
       border: '1px solid #9dc3af',
-      padding: '2px 8px',
-      fontSize: 11.5,
+      padding: '2px 6px',
+      fontSize: 11,
       fontFamily: '"Calibri", "Segoe UI", Arial, sans-serif',
-      whiteSpace: 'normal',
-      wordBreak: 'break-word',
-      maxWidth: 200,
-      lineHeight: 1.2,
+      whiteSpace: 'nowrap',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      lineHeight: '20px',
+      height: 24,
+      boxSizing: 'border-box',
     },
     '& thead th': {
       backgroundColor: '#217346',
       color: '#ffffff',
       fontWeight: 700,
-      fontSize: 12,
-      letterSpacing: 0.2,
+      fontSize: 11,
       border: '1px solid #1a5c38',
       userSelect: 'none',
+      position: 'sticky',
+      top: 0,
+      zIndex: 2,
     },
-    '& tbody tr:nth-of-type(odd) td': {
-      backgroundColor: '#ffffff',
-    },
-    '& tbody tr:nth-of-type(even) td': {
-      backgroundColor: '#f0f7f3',
-    },
-    '& tbody tr:hover td': {
-      backgroundColor: '#d0ead9 !important',
-      cursor: 'default',
-    },
-    // Row-number column — narrow + centered
+    '& tbody tr:nth-of-type(odd) td': { backgroundColor: '#ffffff' },
+    '& tbody tr:nth-of-type(even) td': { backgroundColor: '#f0f7f3' },
+    '& tbody tr:hover td': { backgroundColor: '#d0ead9 !important' },
+    // Sticky row-number column
     '& td:first-of-type, & th:first-of-type': {
+      position: 'sticky',
+      left: 0,
+      zIndex: 1,
       textAlign: 'center',
-      width: 36,
-      minWidth: 36,
-      maxWidth: 36,
-      color: '#555',
-      fontWeight: 400,
+      width: COL_WIDTHS.num,
+      minWidth: COL_WIDTHS.num,
       backgroundColor: '#e8f5ed',
       borderRight: '2px solid #9dc3af',
+      color: '#555',
     },
     '& thead th:first-of-type': {
       backgroundColor: '#1a5c38',
       color: '#cde8d8',
+      zIndex: 3,
     },
   };
 
@@ -624,34 +642,39 @@ ${header}\n` +
           })}
         </Stack>
       ) : (
-        /* ── Desktop: Excel-style table ── */
+        /* ── Desktop: Excel-style spreadsheet ── */
         <TableContainer
           component={Paper}
           sx={{
             overflowX: 'auto',
-            maxHeight: 640,
+            overflowY: 'auto',
+            maxHeight: 'calc(100vh - 220px)',
             border: '2px solid #217346',
             borderRadius: 1,
             boxShadow: '0 2px 8px rgba(33,115,70,0.12)',
+            '&::-webkit-scrollbar': { height: 8, width: 8 },
+            '&::-webkit-scrollbar-track': { background: '#f0f7f3' },
+            '&::-webkit-scrollbar-thumb': { background: '#217346', borderRadius: 4 },
+            '&::-webkit-scrollbar-thumb:hover': { background: '#1a5c38' },
           }}
         >
-          <Table size="small" stickyHeader sx={tableSx}>
+          <Table stickyHeader sx={tableSx}>
             <TableHead>
               <TableRow>
-                <TableCell>#</TableCell>
-                <TableCell>Date</TableCell>
-                {isDoctor && <TableCell>Patient</TableCell>}
-                <TableCell>Doctor</TableCell>
-                <TableCell>Title</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell>Diagnosis</TableCell>
-                <TableCell>Notes</TableCell>
-                <TableCell>Vitals</TableCell>
-                <TableCell>Labs</TableCell>
-                <TableCell>Prescription</TableCell>
-                <TableCell>AI Suggestion</TableCell>
-                <TableCell>Medications</TableCell>
-                <TableCell>Actions</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.num, minWidth: COL_WIDTHS.num }}>#</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.date, minWidth: COL_WIDTHS.date }}>Date</TableCell>
+                {isDoctor && <TableCell sx={{ width: COL_WIDTHS.patient, minWidth: COL_WIDTHS.patient }}>Patient</TableCell>}
+                <TableCell sx={{ width: COL_WIDTHS.doctor, minWidth: COL_WIDTHS.doctor }}>Doctor</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.title, minWidth: COL_WIDTHS.title }}>Title</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.type, minWidth: COL_WIDTHS.type }}>Type</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.diag, minWidth: COL_WIDTHS.diag }}>Diagnosis</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.notes, minWidth: COL_WIDTHS.notes }}>Notes</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.vitals, minWidth: COL_WIDTHS.vitals }}>Vitals</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.labs, minWidth: COL_WIDTHS.labs }}>Labs</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.rx, minWidth: COL_WIDTHS.rx }}>Prescription</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.ai, minWidth: COL_WIDTHS.ai }}>AI Suggestion</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.meds, minWidth: COL_WIDTHS.meds }}>Medications</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.act, minWidth: COL_WIDTHS.act }}>🖨</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -663,43 +686,41 @@ ${header}\n` +
                 const vitals = formatVitals(record) || '—';
                 const labs = formatLabs(record) || '—';
                 const patientId = record.patient_id || record.patientId;
-                const providerId = record.provider_id || record.providerId || record.doctor_id;
                 const providerName = resolveProviderName(record);
                 return (
                   <TableRow key={record.id}>
-                    <TableCell>{idx + 1}</TableCell>
-                    <TableCell>{date ? format(new Date(date), 'PP') : '—'}</TableCell>
-                    {isDoctor && <TableCell>{getPatientLabel(patientId)}</TableCell>}
-                    <TableCell>{providerName}</TableCell>
-                    <TableCell>
-                      <Stack spacing={0.5}>
-                        <Typography variant="body1">{record.title || 'Record'}</Typography>
-                        {record.description && (
-                          <Typography variant="body2" color="text.secondary" noWrap>
-                            {record.description}
-                          </Typography>
-                        )}
-                      </Stack>
+                    <TableCell title={String(idx + 1)}>{idx + 1}</TableCell>
+                    <TableCell title={date ? format(new Date(date), 'PPP') : ''}>
+                      {date ? format(new Date(date), 'dd/MM/yy') : '—'}
                     </TableCell>
+                    {isDoctor && <TableCell title={getPatientLabel(patientId)}>{getPatientLabel(patientId)}</TableCell>}
+                    <TableCell title={providerName}>{providerName}</TableCell>
+                    <TableCell title={record.title || 'Record'}>{record.title || 'Record'}</TableCell>
+                    <TableCell title={record.record_type || 'record'}>{record.record_type || 'record'}</TableCell>
+                    <TableCell title={record.diagnosis || ''}>{record.diagnosis || '—'}</TableCell>
+                    <TableCell title={record.description || ''}>{record.description || '—'}</TableCell>
+                    <TableCell title={vitals}>{vitals}</TableCell>
+                    <TableCell title={labs}>{labs}</TableCell>
+                    <TableCell title={rx}>{rx}</TableCell>
+                    <TableCell title={aiPlan}>{aiPlan}</TableCell>
+                    <TableCell title={meds || ''}>{meds || '—'}</TableCell>
                     <TableCell>
-                      <Chip label={record.record_type || 'record'} size="small" color="primary" />
-                    </TableCell>
-                    <TableCell>{record.diagnosis || '—'}</TableCell>
-                    <TableCell>{record.description || '—'}</TableCell>
-                    <TableCell>{vitals}</TableCell>
-                    <TableCell>{labs}</TableCell>
-                    <TableCell>{rx}</TableCell>
-                    <TableCell>{aiPlan}</TableCell>
-                    <TableCell>{meds || '—'}</TableCell>
-                    <TableCell>
-                      <Button
-                        variant="outlined"
-                        size="small"
+                      <button
                         onClick={() => handlePrint(record)}
-                        sx={{ borderColor: '#217346', color: '#217346', '&:hover': { backgroundColor: '#e8f5ed', borderColor: '#1a5c38' } }}
+                        title="Print / PDF"
+                        style={{
+                          cursor: 'pointer',
+                          background: 'none',
+                          border: '1px solid #217346',
+                          borderRadius: 3,
+                          color: '#217346',
+                          fontSize: 11,
+                          padding: '1px 4px',
+                          lineHeight: '16px',
+                        }}
                       >
                         Print
-                      </Button>
+                      </button>
                     </TableCell>
                   </TableRow>
                 );
