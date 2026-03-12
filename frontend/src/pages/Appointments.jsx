@@ -698,10 +698,15 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           status: 'Transcription complete. Review before saving.',
         }));
       } catch (err) {
+        const detail =
+          err?.response?.data?.detail ||
+          err?.response?.data?.error ||
+          err?.message ||
+          'Could not transcribe audio. Ensure the voice service is reachable.';
         setVoiceNote((prev) => ({
           ...prev,
           transcribing: false,
-          error: 'Could not transcribe audio. Ensure the voice service is reachable.',
+          error: detail,
         }));
       }
     };
