@@ -14,7 +14,10 @@ import {
   Button,
   Stack,
   TextField,
+  Divider,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { format } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +25,8 @@ import { useAuth } from '../context/AuthContext';
 const MedicalRecords = () => {
   const [records, setRecords] = useState([]);
   const { user } = useAuth();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const isDoctor = user?.role === 'doctor';
   const [patientFilter, setPatientFilter] = useState('');
   const [patientNameFilter, setPatientNameFilter] = useState('');
@@ -463,8 +468,8 @@ ${header}\n` +
 
   return (
     <Container maxWidth="lg">
-      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        <Box>
+      <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: 2 }}>
           <Typography variant="h4" gutterBottom>
             Medical Records
           </Typography>
@@ -472,7 +477,7 @@ ${header}\n` +
             View and print prescriptions, medications, and visit details.
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} flexWrap="wrap" useFlexGap>
           {isDoctor && (
             <>
               <TextField
@@ -481,6 +486,7 @@ ${header}\n` +
                 value={patientFilter}
                 onChange={(e) => setPatientFilter(e.target.value)}
                 placeholder="Enter patient ID"
+                sx={{ flex: { sm: '1 1 160px' } }}
               />
               <TextField
                 size="small"
@@ -488,18 +494,21 @@ ${header}\n` +
                 value={patientNameFilter}
                 onChange={(e) => setPatientNameFilter(e.target.value)}
                 placeholder="Type a name"
+                sx={{ flex: { sm: '1 1 160px' } }}
               />
             </>
           )}
-          <Button variant="contained" size="small" onClick={fetchRecords}>
-            Load records
-          </Button>
-          <Button variant="outlined" size="small" onClick={exportCsv} disabled={!records.length}>
-            Download CSV
-          </Button>
-          <Button variant="outlined" size="small" onClick={printAll} disabled={!records.length}>
-            Print / PDF
-          </Button>
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Button variant="contained" size="small" onClick={fetchRecords}>
+              Load records
+            </Button>
+            <Button variant="outlined" size="small" onClick={exportCsv} disabled={!records.length}>
+              {isMobile ? 'CSV' : 'Download CSV'}
+            </Button>
+            <Button variant="outlined" size="small" onClick={printAll} disabled={!records.length}>
+              {isMobile ? 'Print' : 'Print / PDF'}
+            </Button>
+          </Stack>
         </Stack>
       </Box>
 
@@ -509,6 +518,79 @@ ${header}\n` +
             No medical records found.
           </Typography>
         </Paper>
+      ) : isMobile ? (
+        <Stack spacing={2}>
+          {records.map((record) => {
+            const meds = parseField(record.medications).join(', ');
+            const date = record.visit_date || record.record_date || record.created_at;
+            const rx = record.prescription_text || meds || null;
+            const aiPlan = record.ai_suggested || record.aiSuggested || null;
+            const vitals = formatVitals(record) || null;
+            const labs = formatLabs(record) || null;
+            const patientId = record.patient_id || record.patientId;
+            const providerName = resolveProviderName(record);
+            return (
+              <Paper key={record.id} variant="outlined" sx={{ p: 2 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 0.5 }}>
+                  <Typography variant="body2" fontWeight={700}>
+                    {date ? format(new Date(date), 'PP') : '—'}
+                  </Typography>
+                  <Chip label={record.record_type || 'record'} size="small" color="primary" />
+                </Stack>
+                <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{record.title || 'Record'}</Typography>
+                <Divider sx={{ my: 0.75 }} />
+                {isDoctor && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Patient:</strong> {getPatientLabel(patientId)}
+                  </Typography>
+                )}
+                <Typography variant="body2" sx={{ mb: 0.25 }}>
+                  <strong>Doctor:</strong> {providerName}
+                </Typography>
+                {record.diagnosis && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Diagnosis:</strong> {record.diagnosis}
+                  </Typography>
+                )}
+                {record.description && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Notes:</strong> {record.description}
+                  </Typography>
+                )}
+                {vitals && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Vitals:</strong> {vitals}
+                  </Typography>
+                )}
+                {labs && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Labs:</strong> {labs}
+                  </Typography>
+                )}
+                {rx && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Prescription:</strong> {rx}
+                  </Typography>
+                )}
+                {meds && (
+                  <Typography variant="body2" sx={{ mb: 0.25 }}>
+                    <strong>Medications:</strong> {meds}
+                  </Typography>
+                )}
+                {aiPlan && aiPlan !== '—' && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 0.25 }}>
+                    <strong>AI:</strong> {aiPlan}
+                  </Typography>
+                )}
+                <Box sx={{ mt: 1.25 }}>
+                  <Button variant="outlined" size="small" fullWidth onClick={() => handlePrint(record)}>
+                    Print / PDF
+                  </Button>
+                </Box>
+              </Paper>
+            );
+          })}
+        </Stack>
       ) : (
         <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
           <Table size="small" stickyHeader sx={tableSx}>
