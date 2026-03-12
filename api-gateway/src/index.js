@@ -165,7 +165,8 @@ app.use(
     target: services.appointment,
     pathRewrite: { '^/api/voice-symptoms': '/api/voice-symptoms' },
     ...proxyOptions,
-    // Whisper on CPU can take >60 s — give it up to 3 minutes before giving up.
+    // Cloud Speech requests for long clips can take close to 60 s — give them
+    // plenty of time before terminating the upstream connection.
     proxyTimeout: 180_000,
     timeout: 180_000,
   })
@@ -326,6 +327,75 @@ app.post('/api/llm/recommendation', async (req, res) => {
     res.json({ recommendation, model: OLLAMA_MODEL, source: 'ollama' });
   } catch (err) {
     console.error('Ollama recommendation error:', err.message);
+    res.status(503).json({ error: 'LLM unavailable' });
+  }
+});
+
+// Agentic multi-turn medical receptionist chatbot
+const RECEPTIONIST_SYSTEM_PROMPT = `You are Abhi, a warm and professional medical receptionist at GeoMedico Healthcare.
+Your job is to guide patients step-by-step through booking an appointment.
+You must:
+1. Greet the patient and ask their name (if you don't know it).
+2. Ask what symptoms or medical concern they have.
+3. Ask what date they would prefer for the appointment.
+4. Based on the symptom context provided, suggest a doctor from the available list (given in context).
+5. Once the patient picks a doctor and time slot, confirm the booking details before finalising.
+6. Keep every response SHORT (1-3 sentences). Be warm, clear, and professional.
+7. Never ask more than one question at a time.
+8. When the patient confirms, say "Great! I'm booking your appointment now." exactly.
+9. Do NOT output markdown, bullet points, or JSON — only plain conversational sentences.`;
+
+app.post('/api/llm/chat', async (req, res) => {
+  if (!fetchFn) return res.status(503).json({ error: 'LLM unavailable' });
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+    return res.status(400).json({ error: 'messages array is required' });
+  }
+
+  // Sanitise: only allow role=user|assistant, content must be non-empty string
+  const messages = rawMessages
+    .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 2000) }));
+
+  if (messages.length === 0) {
+    return res.status(400).json({ error: 'No valid messages provided' });
+  }
+
+  const contextNote = (typeof req.body?.context === 'string' ? req.body.context : '').slice(0, 1000);
+  const systemContent = contextNote
+    ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
+    : RECEPTIONIST_SYSTEM_PROMPT;
+
+  const payload = {
+    model: OLLAMA_MODEL,
+    messages: [{ role: 'system', content: systemContent }, ...messages],
+    stream: false,
+    options: { temperature: 0.4, num_predict: 120 },
+  };
+
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error('Ollama chat failed:', response.status, text);
+      return res.status(503).json({ error: 'LLM unavailable' });
+    }
+
+    const data = await response.json();
+    const reply = (data?.message?.content || '').trim();
+    if (!reply) return res.status(503).json({ error: 'Empty LLM response' });
+
+    res.json({ reply, model: OLLAMA_MODEL, source: 'ollama' });
+  } catch (err) {
+    console.error('Ollama chat error:', err.message);
     res.status(503).json({ error: 'LLM unavailable' });
   }
 });
