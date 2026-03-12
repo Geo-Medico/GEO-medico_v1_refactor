@@ -1350,7 +1350,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                 size="small"
                                 color={consent && !expired ? 'success' : 'primary'}
                                 onClick={() => requestConsent(appointment)}
-                                disabled={!doctorProviderId}
+                                disabled={!doctorProviderId || appointment.status === 'served'}
                                 sx={{ fontSize: '0.7rem', py: 0.25 }}
                               >
                                 {expired ? 'Re-consent' : consent && !expired ? 'Consent ✓' : 'Consent'}
@@ -1472,7 +1472,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                       size="small"
                                       color={consent && !expired ? 'success' : 'primary'}
                                       onClick={() => requestConsent(appointment)}
-                                      disabled={!doctorProviderId}
+                                      disabled={!doctorProviderId || appointment.status === 'served'}
                                     >
                                       {expired ? 'Consent expired — request again' : 'Request consent'}
                                     </Button>
