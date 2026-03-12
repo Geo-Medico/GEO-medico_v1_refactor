@@ -40,13 +40,13 @@ const MedicalRecords = () => {
     borderCollapse: 'collapse',
     '& th, & td': {
       border: '1px solid #9dc3af',
-      padding: '5px 10px',
-      fontSize: 12,
+      padding: '2px 8px',
+      fontSize: 11.5,
       fontFamily: '"Calibri", "Segoe UI", Arial, sans-serif',
       whiteSpace: 'normal',
       wordBreak: 'break-word',
       maxWidth: 200,
-      lineHeight: 1.45,
+      lineHeight: 1.2,
     },
     '& thead th': {
       backgroundColor: '#217346',
