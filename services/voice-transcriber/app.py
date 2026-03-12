@@ -105,7 +105,6 @@ SUPPORTED_LANGUAGE_CODES = frozenset(
         "nn",
         "no",
         "oc",
-        "or",
         "pa",
         "pl",
         "ps",
