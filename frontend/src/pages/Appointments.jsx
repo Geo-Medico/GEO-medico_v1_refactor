@@ -1676,18 +1676,18 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                       sx={{ maxWidth: 220 }}
                     >
                       <MenuItem value="">Auto-detect</MenuItem>
-                      <MenuItem value="or">Odia (ଓଡ଼ିଆ)</MenuItem>
-                      <MenuItem value="hi">Hindi (हिंदी)</MenuItem>
-                      <MenuItem value="bn">Bengali (বাংলা)</MenuItem>
-                      <MenuItem value="te">Telugu (తెలుగు)</MenuItem>
-                      <MenuItem value="ta">Tamil (தமிழ்)</MenuItem>
-                      <MenuItem value="mr">Marathi (मराठी)</MenuItem>
-                      <MenuItem value="gu">Gujarati (ગુજરાતી)</MenuItem>
-                      <MenuItem value="kn">Kannada (ಕನ್ನಡ)</MenuItem>
-                      <MenuItem value="ml">Malayalam (മലയാളം)</MenuItem>
-                      <MenuItem value="pa">Punjabi (ਪੰਜਾਬੀ)</MenuItem>
-                      <MenuItem value="ur">Urdu (اردو)</MenuItem>
-                      <MenuItem value="en">English</MenuItem>
+                      <MenuItem value="or-IN">Odia (ଓଡ଼ିଆ)</MenuItem>
+                      <MenuItem value="hi-IN">Hindi (हिंदी)</MenuItem>
+                      <MenuItem value="bn-IN">Bengali (বাংলা)</MenuItem>
+                      <MenuItem value="te-IN">Telugu (తెలుగు)</MenuItem>
+                      <MenuItem value="ta-IN">Tamil (தமிழ்)</MenuItem>
+                      <MenuItem value="mr-IN">Marathi (मराठी)</MenuItem>
+                      <MenuItem value="gu-IN">Gujarati (ગુજરાતી)</MenuItem>
+                      <MenuItem value="kn-IN">Kannada (ಕನ್ನಡ)</MenuItem>
+                      <MenuItem value="ml-IN">Malayalam (മലയാളം)</MenuItem>
+                      <MenuItem value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</MenuItem>
+                      <MenuItem value="ur-PK">Urdu (اردو)</MenuItem>
+                      <MenuItem value="en-IN">English</MenuItem>
                     </TextField>
                     <Stack direction="row" spacing={1} flexWrap="wrap">
                       <Button
