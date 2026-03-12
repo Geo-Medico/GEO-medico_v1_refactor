@@ -100,6 +100,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       status: '',
       error: '',
     });
+    const [voiceLang, setVoiceLang] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [cancelConfirm, setCancelConfirm] = useState({ open: false, appointmentId: null, providerId: null, providerName: '' });
     const [reschedule, setReschedule] = useState({ calDate: '', slots: [], slotsLoading: false, selectedSlot: null, saving: false, error: '' });
@@ -686,6 +687,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           audioContent: voiceNote.audioBase64,
           mimeType: voiceNote.mimeType || 'audio/webm',
           translateToEnglish: true,
+          ...(voiceLang ? { languageCode: voiceLang } : {}),
         });
         const data = response.data;
         const text = data?.translatedText || data?.originalText || '';
@@ -1650,6 +1652,30 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
 
                   <Typography variant="subtitle1">Voice note</Typography>
                   <Stack spacing={1.5}>
+                    {/* Language selector */}
+                    <TextField
+                      select
+                      size="small"
+                      label="Spoken language"
+                      value={voiceLang}
+                      onChange={(e) => setVoiceLang(e.target.value)}
+                      disabled={!canEditVisit}
+                      sx={{ maxWidth: 220 }}
+                    >
+                      <MenuItem value="">Auto-detect</MenuItem>
+                      <MenuItem value="or">Odia (ଓଡ଼ିଆ)</MenuItem>
+                      <MenuItem value="hi">Hindi (हिंदी)</MenuItem>
+                      <MenuItem value="bn">Bengali (বাংলা)</MenuItem>
+                      <MenuItem value="te">Telugu (తెలుగు)</MenuItem>
+                      <MenuItem value="ta">Tamil (தமிழ்)</MenuItem>
+                      <MenuItem value="mr">Marathi (मराठी)</MenuItem>
+                      <MenuItem value="gu">Gujarati (ગુજરાતી)</MenuItem>
+                      <MenuItem value="kn">Kannada (ಕನ್ನಡ)</MenuItem>
+                      <MenuItem value="ml">Malayalam (മലയാളം)</MenuItem>
+                      <MenuItem value="pa">Punjabi (ਪੰਜਾਬੀ)</MenuItem>
+                      <MenuItem value="ur">Urdu (اردو)</MenuItem>
+                      <MenuItem value="en">English</MenuItem>
+                    </TextField>
                     <Stack direction="row" spacing={1} flexWrap="wrap">
                       <Button
                         variant="contained"
