@@ -37,19 +37,50 @@ const MedicalRecords = () => {
   const [consentActive, setConsentActive] = useState(false);
 
   const tableSx = {
+    borderCollapse: 'collapse',
     '& th, & td': {
-      border: '1px solid #e0e0e0',
-      padding: '6px 8px',
-      fontSize: 13,
+      border: '1px solid #9dc3af',
+      padding: '5px 10px',
+      fontSize: 12,
+      fontFamily: '"Calibri", "Segoe UI", Arial, sans-serif',
       whiteSpace: 'normal',
       wordBreak: 'break-word',
+      maxWidth: 200,
+      lineHeight: 1.45,
     },
     '& thead th': {
-      backgroundColor: '#f7f9fb',
-      fontWeight: 600,
+      backgroundColor: '#217346',
+      color: '#ffffff',
+      fontWeight: 700,
+      fontSize: 12,
+      letterSpacing: 0.2,
+      border: '1px solid #1a5c38',
+      userSelect: 'none',
     },
-    '& tbody tr:nth-of-type(odd)': {
-      backgroundColor: '#fafafa',
+    '& tbody tr:nth-of-type(odd) td': {
+      backgroundColor: '#ffffff',
+    },
+    '& tbody tr:nth-of-type(even) td': {
+      backgroundColor: '#f0f7f3',
+    },
+    '& tbody tr:hover td': {
+      backgroundColor: '#d0ead9 !important',
+      cursor: 'default',
+    },
+    // Row-number column — narrow + centered
+    '& td:first-of-type, & th:first-of-type': {
+      textAlign: 'center',
+      width: 36,
+      minWidth: 36,
+      maxWidth: 36,
+      color: '#555',
+      fontWeight: 400,
+      backgroundColor: '#e8f5ed',
+      borderRight: '2px solid #9dc3af',
+    },
+    '& thead th:first-of-type': {
+      backgroundColor: '#1a5c38',
+      color: '#cde8d8',
     },
   };
 
@@ -594,10 +625,20 @@ ${header}\n` +
         </Stack>
       ) : (
         /* ── Desktop: Excel-style table ── */
-        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+        <TableContainer
+          component={Paper}
+          sx={{
+            overflowX: 'auto',
+            maxHeight: 640,
+            border: '2px solid #217346',
+            borderRadius: 1,
+            boxShadow: '0 2px 8px rgba(33,115,70,0.12)',
+          }}
+        >
           <Table size="small" stickyHeader sx={tableSx}>
             <TableHead>
               <TableRow>
+                <TableCell>#</TableCell>
                 <TableCell>Date</TableCell>
                 {isDoctor && <TableCell>Patient</TableCell>}
                 <TableCell>Doctor</TableCell>
@@ -610,11 +651,11 @@ ${header}\n` +
                 <TableCell>Prescription</TableCell>
                 <TableCell>AI Suggestion</TableCell>
                 <TableCell>Medications</TableCell>
-                <TableCell align="right">Actions</TableCell>
+                <TableCell>Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {records.map((record) => {
+              {records.map((record, idx) => {
                 const meds = parseField(record.medications).join(', ');
                 const date = record.visit_date || record.record_date || record.created_at;
                 const rx = record.prescription_text || meds || '—';
@@ -625,7 +666,8 @@ ${header}\n` +
                 const providerId = record.provider_id || record.providerId || record.doctor_id;
                 const providerName = resolveProviderName(record);
                 return (
-                  <TableRow key={record.id} hover>
+                  <TableRow key={record.id}>
+                    <TableCell>{idx + 1}</TableCell>
                     <TableCell>{date ? format(new Date(date), 'PP') : '—'}</TableCell>
                     {isDoctor && <TableCell>{getPatientLabel(patientId)}</TableCell>}
                     <TableCell>{providerName}</TableCell>
@@ -649,8 +691,13 @@ ${header}\n` +
                     <TableCell>{rx}</TableCell>
                     <TableCell>{aiPlan}</TableCell>
                     <TableCell>{meds || '—'}</TableCell>
-                    <TableCell align="right">
-                      <Button variant="outlined" size="small" onClick={() => handlePrint(record)}>
+                    <TableCell>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => handlePrint(record)}
+                        sx={{ borderColor: '#217346', color: '#217346', '&:hover': { backgroundColor: '#e8f5ed', borderColor: '#1a5c38' } }}
+                      >
                         Print
                       </Button>
                     </TableCell>
