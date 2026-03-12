@@ -40,13 +40,14 @@ class MedicalRecordModel {
       visitDate,
       isSensitive,
       aiSuggested,
+      voiceTranscript,
     } = recordData;
 
     const result = await pool.query(
       `INSERT INTO medical_records 
        (patient_id, provider_id, appointment_id, record_type, title, description, diagnosis, medications, 
-        lab_results, file_url, file_type, visit_date, is_sensitive, ai_suggested)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+        lab_results, file_url, file_type, visit_date, is_sensitive, ai_suggested, voice_transcript)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
       [
         patientId,
         providerId,
@@ -62,6 +63,7 @@ class MedicalRecordModel {
         visitDate,
         isSensitive,
         aiSuggested,
+        voiceTranscript || null,
       ]
     );
     const record = result.rows[0];
@@ -199,6 +201,7 @@ class MedicalRecordModel {
       isSensitive: 'is_sensitive',
       aiSuggested: 'ai_suggested',
       appointmentId: 'appointment_id',
+      voiceTranscript: 'voice_transcript',
     };
 
     const fields = [];

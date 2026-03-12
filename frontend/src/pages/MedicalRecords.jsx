@@ -46,6 +46,7 @@ const MedicalRecords = () => {
     type:  68,
     diag:  140,
     notes: 140,
+    voice: 130,
     vitals: 108,
     labs:  108,
     rx:    130,
@@ -395,6 +396,7 @@ ${header}\n` +
       `${providerName ? `Doctor: ${providerName}\n` : ''}` +
       `Visit Date: ${visitDateText}\n` +
       `${record.description ? `Description: ${record.description}\n` : ''}` +
+      `${record.voice_transcript ? `Voice Note: ${record.voice_transcript}\n` : ''}` +
       `${record.diagnosis ? `Diagnosis: ${record.diagnosis}\n` : ''}` +
       `${rx ? `Prescription: ${rx}\n` : ''}` +
       `${vitals ? `Vitals: ${vitals}\n` : ''}` +
@@ -607,6 +609,11 @@ ${header}\n` +
                     <strong>Notes:</strong> {record.description}
                   </Typography>
                 )}
+                {record.voice_transcript && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Voice Note:</strong> {record.voice_transcript}
+                  </Typography>
+                )}
                 {vitals && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
                     <strong>Vitals:</strong> {vitals}
@@ -669,6 +676,7 @@ ${header}\n` +
                 <TableCell sx={{ width: COL_WIDTHS.type, minWidth: COL_WIDTHS.type }}>Type</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.diag, minWidth: COL_WIDTHS.diag }}>Diagnosis</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.notes, minWidth: COL_WIDTHS.notes }}>Notes</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.voice, minWidth: COL_WIDTHS.voice }}>Voice Note</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.vitals, minWidth: COL_WIDTHS.vitals }}>Vitals</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.labs, minWidth: COL_WIDTHS.labs }}>Labs</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.rx, minWidth: COL_WIDTHS.rx }}>Prescription</TableCell>
@@ -699,6 +707,7 @@ ${header}\n` +
                     <TableCell title={record.record_type || 'record'}>{record.record_type || 'record'}</TableCell>
                     <TableCell title={record.diagnosis || ''}>{record.diagnosis || '—'}</TableCell>
                     <TableCell title={record.description || ''}>{record.description || '—'}</TableCell>
+                    <TableCell title={record.voice_transcript || ''}>{record.voice_transcript || '—'}</TableCell>
                     <TableCell title={vitals}>{vitals}</TableCell>
                     <TableCell title={labs}>{labs}</TableCell>
                     <TableCell title={rx}>{rx}</TableCell>

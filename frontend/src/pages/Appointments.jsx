@@ -1051,6 +1051,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         aiMeds: drOmFields.medications || undefined,
         visitDate: visitDateStr,
         isSensitive: false,
+        voiceTranscript: voiceNote.transcript || undefined,
       };
 
       try {
