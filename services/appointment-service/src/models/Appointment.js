@@ -1,16 +1,52 @@
 const { pool } = require('../config/database');
 
 class AppointmentModel {
+  static schemaReady = false;
+
+  static generateAppointmentId() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const rand = Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
+    return `APT-${y}${m}${d}-${rand}`;
+  }
+
+  static async ensureSchema() {
+    if (AppointmentModel.schemaReady) return;
+    await pool.query(`
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS type VARCHAR(100);
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS appointment_id VARCHAR(24);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_appointments_appointment_id ON appointments(appointment_id) WHERE appointment_id IS NOT NULL;
+    `);
+    AppointmentModel.schemaReady = true;
+  }
+
   static async create(appointmentData) {
+    await AppointmentModel.ensureSchema();
+
     const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource } = appointmentData;
 
-    const result = await pool.query(
-      `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-      [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct']
-    );
+    let tries = 0;
+    while (tries < 5) {
+      const appointmentPublicId = AppointmentModel.generateAppointmentId();
+      try {
+        const result = await pool.query(
+          `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+          [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId]
+        );
+        return result.rows[0];
+      } catch (error) {
+        if (error.code === '23505' && String(error.constraint || '').includes('appointment_id')) {
+          tries += 1;
+          continue;
+        }
+        throw error;
+      }
+    }
 
-    return result.rows[0];
+    throw new Error('Failed to allocate unique appointment ID');
   }
 
   static async findById(id) {

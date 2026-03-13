@@ -34,6 +34,93 @@ const symptomToSpecialty = (text) => {
   return 'general';
 };
 
+const normalizeIntentText = (text) => {
+  const l = (text || '').toLowerCase();
+  return l
+    .replace(/appoitment|apointment|appointmet|appoinment/g, 'appointment')
+    .replace(/appoitments|apointments|appointmets|appoinments/g, 'appointments')
+    .replace(/sheduled|shdeuled|schedueld|schedulled|schedueled/g, 'scheduled')
+    .replace(/reseduled|reshedule|rescedule|resceduled|resceduled|resdule|reschdule/g, 'reschedule')
+    .replace(/cancek|canceel|cancelled|cancell/g, 'cancel')
+    .replace(/checl|chcek|chek/g, 'check')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+const isAppointmentCheckIntent = (text) => {
+  const l = normalizeIntentText(text);
+  const hasAppointmentWord = /\b(appointment|appointments|booking|bookings|booked|scheduled|upcoming)\b/.test(l);
+  const hasLookupWord = /\b(check|show|list|any|have|my|scheduled|booked|upcoming|do i have)\b/.test(l);
+  return hasAppointmentWord && hasLookupWord;
+};
+
+const isAppointmentRefineIntent = (text) => {
+  const l = normalizeIntentText(text);
+  return /\b(served|scheduled|upcoming|future|only|exclude|without|not)\b/.test(l);
+};
+
+const isDoctorFollowupIntent = (text) => {
+  const l = normalizeIntentText(text);
+  return /\b(doctor|dr\.?|provider)\b/.test(l)
+    && /\b(who|which|with|name)\b/.test(l);
+};
+
+const isRescheduleIntent = (text) => {
+  const l = normalizeIntentText(text);
+  return /\breschedule\b/.test(l)
+    || (/\b(change|move|shift)\b/.test(l) && /\bappointment\b/.test(l));
+};
+
+const isCancelAllAndRebookIntent = (text) => {
+  const l = normalizeIntentText(text);
+  const wantsCancel = /\bcancel\b/.test(l);
+  const targetMany = /\b(all|both|existing|old|scheduled)\b/.test(l);
+  const wantsNew = /\b(new|fresh|create|book)\b/.test(l) && /\bappointment\b/.test(l);
+  return wantsCancel && targetMany && wantsNew;
+};
+
+const isCancelAllOnlyIntent = (text) => {
+  const l = normalizeIntentText(text);
+  return /\bcancel\b/.test(l) && /\b(all|both)\b/.test(l);
+};
+
+const isCancelReferenceIntent = (text) => {
+  const l = normalizeIntentText(text);
+  return /\bcancel\b/.test(l) && /\b(those|them|these|that|all|both)\b/.test(l);
+};
+
+const isYesIntent = (text) => /\b(yes|confirm|book|proceed|ok|okay|done|nothing|fine|correct|yep|yeah)\b/i.test(text || '');
+
+const findProviderFromText = (text, providerList) => {
+  const l = normalizeIntentText(text);
+  const all = Array.isArray(providerList) ? providerList : [];
+  const byName = all.find((p) => {
+    const name = normalizeIntentText(p?.name || p?.full_name || '');
+    return name && l.includes(name);
+  });
+  if (byName) return byName;
+  const hasDr = /\bdr\.?\b/.test(l);
+  if (hasDr) {
+    return all.find((p) => {
+      const name = normalizeIntentText(p?.name || p?.full_name || '');
+      return name && name.split(' ').some((part) => part.length > 2 && l.includes(part));
+    }) || null;
+  }
+  return null;
+};
+
+const findSlotFromText = (text, slots) => {
+  const m = String(text || '').match(/\b(\d{1,2}):(\d{2})\b/);
+  if (!m || !Array.isArray(slots) || slots.length === 0) return null;
+  const hh = String(parseInt(m[1], 10)).padStart(2, '0');
+  const mm = m[2];
+  const wanted = `${hh}:${mm}`;
+  return slots.find((s) => {
+    const label = s.time || new Date(s.isoTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return label.includes(wanted);
+  }) || null;
+};
+
 // â”€â”€â”€ chat phases â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // init â†’ askName â†’ askSymptom â†’ askDate â†’ pickDoctor â†’ pickSlot â†’ confirm â†’ done
 const PHASES = ['init', 'askName', 'askSymptom', 'askDate', 'pickDoctor', 'pickSlot', 'confirm', 'done'];
@@ -70,6 +157,10 @@ const SymptomBookingBot = () => {
   const [llmLoading, setLlmLoading] = useState(false);
   const [creating, setCreating]     = useState(false);
   const [bookingMsg, setBookingMsg] = useState('');
+  const [lookupMode, setLookupMode] = useState(false);
+  const [lastLookupItems, setLastLookupItems] = useState([]);
+  const [pendingReschedule, setPendingReschedule] = useState(null);
+  const [pendingBulkCancel, setPendingBulkCancel] = useState([]);
 
   // voice
   const [recording, setRecording]     = useState(false);
@@ -101,8 +192,8 @@ const SymptomBookingBot = () => {
   useEffect(() => {
     if (!open || phase !== 'init') return;
     const greet = user?.name
-      ? `Hi ${user.name}! ðŸ‘‹ I'm Abhi, your medical receptionist. What symptoms or health concerns are you experiencing today?`
-      : `Hi there! ðŸ‘‹ I'm Abhi, your medical receptionist at GeoMedico. May I know your name?`;
+      ? `Hi ${user.name}! I'm Abhi, your medical receptionist. What symptoms or health concerns are you experiencing today?`
+      : `Hi there! I'm Abhi, your medical receptionist at GeoMedico. May I know your name?`;
     if (user?.name) {
       setPatientName(user.name);
       setPhase('askSymptom');
@@ -160,6 +251,88 @@ const SymptomBookingBot = () => {
     }
   }, []);
 
+  const fetchMyAppointments = useCallback(async (queryText = '') => {
+    if (!user?.id) {
+      return {
+        ok: false,
+        message: 'I can check appointments only for a signed-in patient account. Please log in first.',
+      };
+    }
+
+    try {
+      const q = normalizeIntentText(queryText || '');
+      const wantsServed = /\bserved\b/.test(q) && !/\b(no|not|dont|don't|exclude|without)\b.*\bserved\b/.test(q);
+      const scheduledOnly = /\b(upcoming|future|scheduled|only)\b/.test(q) || /\b(no|not|dont|don't|exclude|without)\b.*\bserved\b/.test(q);
+
+      const [apptRes, providerRes] = await Promise.all([
+        api.get(`/appointments?patientId=${user.id}`),
+        providers.length > 0
+          ? Promise.resolve({ data: { providers } })
+          : api.get('/providers').catch(() => ({ data: { providers: [] } })),
+      ]);
+
+      const providerListRaw = Array.isArray(providerRes.data?.providers)
+        ? providerRes.data.providers
+        : Array.isArray(providerRes.data)
+          ? providerRes.data
+          : [];
+      const providerById = new Map(providerListRaw.map((p) => [String(p.id), p]));
+
+      const res = apptRes;
+      const list = Array.isArray(res.data?.appointments) ? res.data.appointments : [];
+      const relevant = list
+        .filter((a) => {
+          const st = String(a.status || '').toLowerCase();
+          if (['cancelled'].includes(st)) return false;
+          if (wantsServed) return st === 'served';
+          if (scheduledOnly) return st === 'scheduled';
+          return !['served', 'completed'].includes(st);
+        })
+        .map((a) => {
+          const p = providerById.get(String(a.provider_id));
+          const doctorName = p?.name || p?.full_name || (a.provider_id ? `Doctor #${a.provider_id}` : 'Assigned doctor');
+          return { ...a, doctorName };
+        })
+        .sort((a, b) => new Date(a.appointment_date) - new Date(b.appointment_date));
+
+      if (relevant.length === 0) {
+        return { ok: true, message: 'I could not find any upcoming scheduled appointments for your account.' };
+      }
+
+      const top = relevant.slice(0, 3).map((a) => {
+        const when = new Date(a.appointment_date).toLocaleString([], {
+          year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit',
+        });
+        const ref = a.appointment_id || `#${a.id}`;
+        return `${ref} with ${a.doctorName} on ${when} (${a.status || 'scheduled'})`;
+      });
+
+      const head = relevant.length === 1
+        ? 'Yes, I found 1 scheduled appointment:'
+        : `Yes, I found ${relevant.length} scheduled appointments:`;
+      return { ok: true, message: `${head} ${top.join('; ')}`, items: relevant };
+    } catch {
+      return { ok: false, message: 'I could not fetch appointments right now. Please try again in a moment.' };
+    }
+  }, [user?.id, providers]);
+
+  const cancelAppointments = useCallback(async (targets, reason) => {
+    const uniq = [];
+    (targets || []).forEach((a) => {
+      if (!a?.id) return;
+      if (!uniq.find((x) => x.id === a.id)) uniq.push(a);
+    });
+    if (uniq.length === 0) return { cancelled: [], failed: [] };
+
+    const results = await Promise.allSettled(
+      uniq.map((a) => api.post(`/appointments/${a.id}/cancel`, { reason }))
+    );
+    return {
+      cancelled: uniq.filter((_, i) => results[i].status === 'fulfilled'),
+      failed: uniq.filter((_, i) => results[i].status === 'rejected'),
+    };
+  }, []);
+
   // â”€â”€ push a user message and advance the conversation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const sendMessage = useCallback(async (text) => {
     if (!text.trim() || llmLoading || creating) return;
@@ -174,14 +347,163 @@ const SymptomBookingBot = () => {
 
     let botReply = '';
     let nextPhase = phase;
+    const input = text.trim();
+
+    if (phase === 'done') {
+      botReply = 'Your request is completed. If you want, I can check your scheduled appointments or help book another one.';
+      const bMsg = botMsg(botReply);
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+      return;
+    }
+
+    if (isCancelReferenceIntent(input) || isCancelAllOnlyIntent(input)) {
+      const norm = normalizeIntentText(input);
+      let base = lastLookupItems;
+      if (!Array.isArray(base) || base.length === 0) {
+        const check = await fetchMyAppointments('upcoming scheduled appointments only');
+        base = Array.isArray(check.items) ? check.items : [];
+      }
+      const targets = base.filter((a) => String(a.status || '').toLowerCase() === 'scheduled');
+      if (targets.length === 0) {
+        botReply = 'There are no scheduled appointments in the current list to cancel.';
+      } else if (/\b(new|fresh|create|book)\b/.test(norm)) {
+        setPendingBulkCancel(targets);
+        setPendingReschedule(null);
+        setLookupMode(false);
+        setPhase('askSymptom');
+        const refs = targets.map((a) => a.appointment_id || `#${a.id}`).join(', ');
+        botReply = `Understood. I will cancel ${refs} after your new booking is confirmed. Please share your symptoms or preferred new date/time.`;
+      } else {
+        try {
+          const { cancelled, failed } = await cancelAppointments(targets, 'Cancelled via chatbot by patient request');
+          const cRefs = cancelled.map((a) => a.appointment_id || `#${a.id}`).join(', ');
+          const fRefs = failed.map((a) => a.appointment_id || `#${a.id}`).join(', ');
+          if (cancelled.length > 0 && failed.length === 0) {
+            botReply = `Done. Cancelled: ${cRefs}.`;
+          } else if (cancelled.length > 0 && failed.length > 0) {
+            botReply = `Partially done. Cancelled: ${cRefs}. Could not cancel: ${fRefs}.`;
+          } else {
+            botReply = 'I could not cancel those appointments right now. Please try again.';
+          }
+          setLastLookupItems((prev) => prev.map((a) => (cancelled.find((c) => c.id === a.id) ? { ...a, status: 'cancelled' } : a)));
+        } catch {
+          botReply = 'I could not cancel those appointments right now. Please try again.';
+        }
+      }
+      const bMsg = botMsg(botReply);
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+      return;
+    }
+
+    if (phase === 'pickDoctor') {
+      const picked = findProviderFromText(input, providerList.length > 0 ? providerList : providers);
+      if (picked) {
+        await handlePickDoctor(picked);
+        return;
+      }
+    }
+
+    if (phase === 'pickSlot') {
+      const pickedSlot = findSlotFromText(input, availableSlots);
+      if (pickedSlot) {
+        await handlePickSlot(pickedSlot);
+        return;
+      }
+    }
+
+    if ((phase === 'confirm' || (selectedProvider && selectedSlot)) && isYesIntent(input)) {
+      const bMsg = botMsg('Great! I am booking your appointment now.');
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: bMsg.text }]);
+      setPhase('done');
+      createAppointment();
+      return;
+    }
+
+    if (isCancelAllAndRebookIntent(input) || isCancelAllOnlyIntent(input)) {
+      const check = await fetchMyAppointments('upcoming scheduled appointments only');
+      const items = Array.isArray(check.items) ? check.items.filter((a) => String(a.status || '').toLowerCase() === 'scheduled') : [];
+      if (items.length === 0) {
+        botReply = 'I could not find any scheduled appointments to cancel. You can proceed to book a new appointment.';
+      } else {
+        setPendingBulkCancel(items);
+        setPendingReschedule(null);
+        setLookupMode(false);
+        setLastLookupItems(items);
+        setPhase('askSymptom');
+        const refs = items.map((a) => a.appointment_id || `#${a.id}`).join(', ');
+        if (isCancelAllOnlyIntent(input) && !/\b(new|fresh|create|book)\b/.test(normalizeIntentText(input))) {
+          botReply = `I will cancel these scheduled appointments after you confirm a replacement booking: ${refs}. Please share your symptoms or preferred new date/time.`;
+        } else {
+          botReply = `Understood. I will cancel these scheduled appointments after the new booking is confirmed: ${refs}. Please share your symptoms or preferred new date/time.`;
+        }
+      }
+      const bMsg = botMsg(botReply);
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+      return;
+    }
+
+    if (lookupMode && isDoctorFollowupIntent(input)) {
+      if (lastLookupItems.length === 0) {
+        botReply = 'Please ask me to check your scheduled appointments first.';
+      } else if (lastLookupItems.length === 1) {
+        botReply = `Your scheduled appointment is with ${lastLookupItems[0].doctorName}.`;
+      } else {
+        const names = lastLookupItems.slice(0, 3).map((a) => a.doctorName).join(', ');
+        botReply = `You have appointments with: ${names}.`;
+      }
+      const bMsg = botMsg(botReply);
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+      return;
+    }
+
+    if (isRescheduleIntent(input)) {
+      const check = await fetchMyAppointments('upcoming scheduled appointments only');
+      const candidates = Array.isArray(check.items) ? check.items : [];
+      if (candidates.length === 0) {
+        botReply = 'I could not find any scheduled appointment to reschedule. Please book a new appointment.';
+      } else {
+        const target = candidates[0];
+        const ref = target.appointment_id || `#${target.id}`;
+        const when = new Date(target.appointment_date).toLocaleString([], {
+          year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit',
+        });
+        setPendingReschedule(target);
+        setLookupMode(false);
+        setLastLookupItems(candidates);
+        setPhase('askSymptom');
+        botReply = `Sure, I can reschedule ${ref} with ${target.doctorName} on ${when}. Please share your preferred new date or symptoms. I will cancel the old appointment after the new one is confirmed.`;
+      }
+      const bMsg = botMsg(botReply);
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+      return;
+    }
+
+    if (isAppointmentCheckIntent(input) || (lookupMode && isAppointmentRefineIntent(input))) {
+      const check = await fetchMyAppointments(input);
+      botReply = check.message;
+      setLookupMode(true);
+      setLastLookupItems(Array.isArray(check.items) ? check.items : []);
+      const bMsg = botMsg(botReply);
+      setChatLog([...updatedLog, bMsg]);
+      setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+      return;
+    }
 
     if (phase === 'askName') {
-      setPatientName(text.trim());
+      const cleanedName = input.replace(/^my name is\s+/i, '').replace(/\b(here)\b$/i, '').trim();
+      setPatientName(cleanedName);
       nextPhase = 'askSymptom';
-      const ctx = `Patient name: ${text.trim()}`;
-      botReply = await askLLM([...updatedHistory], ctx);
+      botReply = `Thank you, ${cleanedName}. How may I help you today? You can describe symptoms for booking, or ask me to check your scheduled appointments.`;
     } else if (phase === 'askSymptom') {
       setSymptom(text.trim());
+      setLookupMode(false);
+      setLastLookupItems([]);
       nextPhase = 'askDate';
       const ctx = `Patient: ${patientName || text.trim()}, Symptom: ${text.trim()}.`;
       botReply = await askLLM([...updatedHistory], ctx);
@@ -198,13 +520,13 @@ const SymptomBookingBot = () => {
         nextPhase = 'done';
         // trigger booking after state update
       } else {
-        botReply = "No problem! Which part would you like to change â€” the doctor, the date, or the time slot?";
+        botReply = "No problem. Which part would you like to change - the doctor, the date, or the time slot?";
         nextPhase = 'pickDoctor';
         setSelectedProvider(null);
         setSelectedSlot('');
       }
     } else {
-      // fallback for pickDoctor/pickSlot â€” user typed instead of tapping
+      // fallback for pickDoctor/pickSlot - user typed instead of tapping
       const ctx = `Patient: ${patientName}, Symptom: ${symptom}, Date: ${preferredDate}, Provider: ${selectedProvider?.name || 'not selected'}, Slot: ${selectedSlot || 'not selected'}.`;
       botReply = await askLLM([...updatedHistory], ctx);
     }
@@ -217,7 +539,7 @@ const SymptomBookingBot = () => {
     if (nextPhase === 'done') {
       createAppointment();
     }
-  }, [phase, chatLog, historyForLLM, patientName, symptom, preferredDate, selectedProvider, selectedSlot, llmLoading, creating, askLLM]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, chatLog, historyForLLM, patientName, symptom, preferredDate, selectedProvider, selectedSlot, llmLoading, creating, askLLM, lookupMode, fetchMyAppointments, lastLookupItems, providerList, providers, availableSlots]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // â”€â”€ doctor selected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handlePickDoctor = useCallback(async (provider) => {
@@ -247,7 +569,7 @@ const SymptomBookingBot = () => {
     setChatLog(updatedLog);
     const updatedHistory = [...historyForLLM, { role: 'user', content: uText }];
     const providerName = selectedProvider?.name || selectedProvider?.full_name || 'the doctor';
-    const ctx = `Booking summary â€” Patient: ${patientName}, Symptom: ${symptom}, Doctor: ${providerName}, Date/time: ${timeLabel} on ${preferredDate}. Ask the patient to confirm.`;
+    const ctx = `Booking summary - Patient: ${patientName}, Symptom: ${symptom}, Doctor: ${providerName}, Date/time: ${timeLabel} on ${preferredDate}. Ask the patient to confirm.`;
     const reply = await askLLM(updatedHistory, ctx);
     const bMsg3 = botMsg(reply);
     setChatLog([...updatedLog, bMsg3]);
@@ -257,6 +579,13 @@ const SymptomBookingBot = () => {
   // â”€â”€ create appointment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const createAppointment = useCallback(async () => {
     if (!selectedProvider || !selectedSlot) return;
+    if (!user?.id) {
+      const msg = 'Booking needs a signed-in patient account. Please log in and try again.';
+      setBookingMsg(msg);
+      setChatLog((prev) => [...prev, botMsg(msg)]);
+      return;
+    }
+
     setCreating(true);
     try {
       const payload = {
@@ -267,19 +596,58 @@ const SymptomBookingBot = () => {
         type: symptomToType(symptom),
         reason: symptom,
         notes: `Auto-booked via agentic bot. Patient: ${patientName}.`,
+        appointmentSource: pendingReschedule ? 'reschedule' : 'bot',
       };
       const res = await api.post('/appointments', payload);
       if (res.data?.appointment) {
-        setBookingMsg('âœ… Your appointment has been booked! Check your schedule.');
+        const appointmentId = res.data?.appointment?.appointment_id || res.data?.appointmentId || res.data?.appointment?.id;
+        let ok = `Appointment confirmed. Your appointment ID is ${appointmentId}.`;
+
+        const cancelTargets = [];
+        if (pendingReschedule?.id) cancelTargets.push(pendingReschedule);
+        if (Array.isArray(pendingBulkCancel) && pendingBulkCancel.length > 0) {
+          pendingBulkCancel.forEach((a) => {
+            if (!cancelTargets.find((x) => x.id === a.id)) cancelTargets.push(a);
+          });
+        }
+
+        if (cancelTargets.length > 0) {
+          try {
+            const { cancelled, failed } = await cancelAppointments(
+              cancelTargets,
+              `Rebooked via chatbot to ${appointmentId}`
+            );
+
+            if (cancelled.length > 0) {
+              const refs = cancelled.map((a) => a.appointment_id || `#${a.id}`).join(', ');
+              ok = `${ok} Cancelled previous appointment(s): ${refs}.`;
+            }
+            if (failed.length > 0) {
+              const refs = failed.map((a) => a.appointment_id || `#${a.id}`).join(', ');
+              ok = `${ok} Could not cancel: ${refs}. Please cancel these manually from your appointment list.`;
+            }
+          } catch {
+            ok = `${ok} I could not cancel previous appointment(s) automatically. Please cancel them from your appointment list.`;
+          }
+        }
+
+        setBookingMsg(ok);
+        setChatLog((prev) => [...prev, botMsg(ok)]);
+        setPendingReschedule(null);
+        setPendingBulkCancel([]);
       } else {
-        setBookingMsg('âŒ Booking failed. Please try another slot.');
+        const msg = 'Booking failed. Please try another slot.';
+        setBookingMsg(msg);
+        setChatLog((prev) => [...prev, botMsg(msg)]);
       }
-    } catch {
-      setBookingMsg('âŒ Booking failed. Please try again.');
+    } catch (e) {
+      const msg = e?.response?.data?.error || 'Booking failed. Please try again.';
+      setBookingMsg(msg);
+      setChatLog((prev) => [...prev, botMsg(msg)]);
     } finally {
       setCreating(false);
     }
-  }, [user, selectedProvider, selectedSlot, symptom, patientName]);
+  }, [user, selectedProvider, selectedSlot, symptom, patientName, pendingReschedule, pendingBulkCancel, cancelAppointments, lastLookupItems]);
 
   // â”€â”€ voice recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const stopActiveStream = () => {
@@ -350,6 +718,10 @@ const SymptomBookingBot = () => {
     setPreferredDate('');
     setSelectedProvider(null);
     setSelectedSlot('');
+    setLookupMode(false);
+    setLastLookupItems([]);
+    setPendingReschedule(null);
+    setPendingBulkCancel([]);
     setInputText('');
     setBookingMsg('');
     setVoiceError('');
@@ -389,8 +761,8 @@ const SymptomBookingBot = () => {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5, bgcolor: 'primary.main', color: 'white', flexShrink: 0 }}>
         <SmartToyIcon />
         <Box sx={{ flex: 1 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>Abhi â€” Medical Receptionist</Typography>
-          <Typography variant="caption" sx={{ opacity: 0.85 }}>GeoMedico Â· Powered by Ollama</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>Abhi - Medical Receptionist</Typography>
+          <Typography variant="caption" sx={{ opacity: 0.85 }}>GeoMedico - Powered by Ollama</Typography>
         </Box>
         <IconButton size="small" onClick={() => setOpen(false)} sx={{ color: 'white' }} aria-label="Close">
           <CloseIcon fontSize="small" />
@@ -479,7 +851,7 @@ const SymptomBookingBot = () => {
 
         {/* â”€â”€ booking result â”€â”€ */}
         {bookingMsg && (
-          <Typography variant="body2" color={bookingMsg.startsWith('âœ…') ? 'success.main' : 'error.main'} sx={{ px: 0.5 }}>
+          <Typography variant="body2" color={bookingMsg.startsWith('Appointment confirmed') ? 'success.main' : 'error.main'} sx={{ px: 0.5 }}>
             {bookingMsg}
           </Typography>
         )}

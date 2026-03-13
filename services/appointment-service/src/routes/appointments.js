@@ -152,6 +152,7 @@ router.post(
 
       res.status(201).json({
         message: 'Appointment created successfully',
+        appointmentId: appointment.appointment_id,
         appointment,
       });
     } catch (error) {
