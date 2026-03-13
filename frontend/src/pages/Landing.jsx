@@ -13,6 +13,12 @@ import {
 import GroupIcon from '@mui/icons-material/Group';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import InventoryIcon from '@mui/icons-material/Inventory';
+import ScienceIcon from '@mui/icons-material/Science';
+import HomeIcon from '@mui/icons-material/Home';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import SecurityIcon from '@mui/icons-material/Security';
+import LocalShippingIcon from '@mui/icons-material/LocalShipping';
+import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import PersonaRouterBot from '../components/PersonaRouterBot';
 import { useAuth } from '../context/AuthContext';
@@ -54,6 +60,13 @@ const Landing = () => {
   const userChips = t('landing.sections.user.chips', { returnObjects: true }) || [];
   const hospitalChips = t('landing.sections.hospital.chips', { returnObjects: true }) || [];
   const pharmacyChips = t('landing.sections.pharmacy.chips', { returnObjects: true }) || [];
+  const labChips = t('landing.sections.lab.chips', { returnObjects: true }) || [];
+  const homeCareChips = t('landing.sections.homeCare.chips', { returnObjects: true }) || [];
+  const virtualCareChips = t('landing.sections.virtualCare.chips', { returnObjects: true }) || [];
+  const insuranceChips = t('landing.sections.insurance.chips', { returnObjects: true }) || [];
+  const ambulanceChips = t('landing.sections.ambulance.chips', { returnObjects: true }) || [];
+  const urgentCareChips = t('landing.sections.urgentCare.chips', { returnObjects: true }) || [];
+  const rehabChips = t('landing.sections.rehab.chips', { returnObjects: true }) || [];
 
   const sections = [
     {
@@ -95,6 +108,104 @@ const Landing = () => {
         { id: 'shipment', label: pharmacyChips[2] || 'Shipments' },
       ],
       image: pharmacyImage,
+    },
+    {
+      key: 'lab',
+      title: t('landing.sections.lab.title'),
+      subtitle: t('landing.sections.lab.subtitle'),
+      description: t('landing.sections.lab.desc'),
+      icon: <ScienceIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'tests', label: labChips[0] || 'Tests' },
+        { id: 'samples', label: labChips[1] || 'Samples' },
+        { id: 'reports', label: labChips[2] || 'Reports' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
+    },
+    {
+      key: 'homeCare',
+      title: t('landing.sections.homeCare.title'),
+      subtitle: t('landing.sections.homeCare.subtitle'),
+      description: t('landing.sections.homeCare.desc'),
+      icon: <HomeIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'visits', label: homeCareChips[0] || 'Home Visits' },
+        { id: 'careplans', label: homeCareChips[1] || 'Care Plans' },
+        { id: 'monitoring', label: homeCareChips[2] || 'Monitoring' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=1200&q=80',
+    },
+    {
+      key: 'virtualCare',
+      title: t('landing.sections.virtualCare.title'),
+      subtitle: t('landing.sections.virtualCare.subtitle'),
+      description: t('landing.sections.virtualCare.desc'),
+      icon: <VideocamIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'video', label: virtualCareChips[0] || 'Video Consults' },
+        { id: 'triage', label: virtualCareChips[1] || 'Remote Triage' },
+        { id: 'followup', label: virtualCareChips[2] || 'Follow-ups' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1584982751601-97dcc096659c?auto=format&fit=crop&w=1200&q=80',
+    },
+    {
+      key: 'insurance',
+      title: t('landing.sections.insurance.title'),
+      subtitle: t('landing.sections.insurance.subtitle'),
+      description: t('landing.sections.insurance.desc'),
+      icon: <SecurityIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'claims', label: insuranceChips[0] || 'Claims' },
+        { id: 'preauth', label: insuranceChips[1] || 'Pre-Auth' },
+        { id: 'settlement', label: insuranceChips[2] || 'Settlement' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=1200&q=80',
+    },
+    {
+      key: 'ambulance',
+      title: t('landing.sections.ambulance.title'),
+      subtitle: t('landing.sections.ambulance.subtitle'),
+      description: t('landing.sections.ambulance.desc'),
+      icon: <LocalShippingIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'dispatch', label: ambulanceChips[0] || 'Dispatch' },
+        { id: 'tracking', label: ambulanceChips[1] || 'Live Tracking' },
+        { id: 'handoff', label: ambulanceChips[2] || 'ER Handoff' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=1200&q=80',
+    },
+    {
+      key: 'urgentCare',
+      title: t('landing.sections.urgentCare.title'),
+      subtitle: t('landing.sections.urgentCare.subtitle'),
+      description: t('landing.sections.urgentCare.desc'),
+      icon: <LocalHospitalIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'triageDesk', label: urgentCareChips[0] || 'Fast Triage' },
+        { id: 'queue', label: urgentCareChips[1] || 'Queue Board' },
+        { id: 'stabilization', label: urgentCareChips[2] || 'Stabilization' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
+    },
+    {
+      key: 'rehab',
+      title: t('landing.sections.rehab.title'),
+      subtitle: t('landing.sections.rehab.subtitle'),
+      description: t('landing.sections.rehab.desc'),
+      icon: <AccessibilityNewIcon sx={{ fontSize: 36 }} />,
+      chips: [
+        { id: 'transport', label: rehabChips[0] || 'Transport' },
+        { id: 'therapy', label: rehabChips[1] || 'Therapy Plans' },
+        { id: 'recovery', label: rehabChips[2] || 'Recovery Tracking' },
+      ],
+      image:
+        'https://images.unsplash.com/photo-1549570652-97324981a6fd?auto=format&fit=crop&w=1200&q=80',
     },
   ];
 
@@ -149,7 +260,7 @@ const Landing = () => {
 
         <Grid container spacing={3}>
           {sections.map((section) => (
-            <Grid item xs={12} md={4} key={section.key}>
+            <Grid item xs={12} md={6} lg={3} key={section.key}>
               <Paper elevation={1} sx={{ height: '100%', borderRadius: 2, overflow: 'hidden' }}>
                 {section.image && (
                   <Box
