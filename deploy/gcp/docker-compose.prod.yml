@@ -90,6 +90,7 @@ services:
       - NODE_ENV=production
       - OLLAMA_URL=${OLLAMA_URL:-http://172.18.0.1:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma:2b}
+      - OLLAMA_TIMEOUT_MS=60000
     # Port binding inherited from base compose (127.0.0.1:8080:8080).
     # No override needed — avoids duplicate port bindings from Compose merge.
 
