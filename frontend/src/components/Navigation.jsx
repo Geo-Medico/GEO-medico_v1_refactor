@@ -16,6 +16,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import PaymentIcon from '@mui/icons-material/Payment';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import { useTranslation } from 'react-i18next';
 
 const Navigation = () => {
@@ -69,7 +70,12 @@ const Navigation = () => {
         { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
         { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
         { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
-        ...(user?.role === 'patient' ? [{ to: '/consents', label: t('nav.consents'), icon: <VerifiedUserIcon /> }] : []),
+        ...(user?.role === 'patient'
+          ? [
+              { to: '/profile', label: t('nav.profile'), icon: <AccountCircleIcon /> },
+              { to: '/consents', label: t('nav.consents'), icon: <VerifiedUserIcon /> },
+            ]
+          : []),
         { to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> },
         ...(user?.role === 'admin' ? [{ to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> }] : []),
         ...(user?.role === 'hospital' ? [{ to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> }] : []),

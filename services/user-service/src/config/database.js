@@ -31,6 +31,8 @@ const initDatabase = async () => {
   const client = await connectWithRetry();
   try {
     await client.query(`
+      CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
         email VARCHAR(255) UNIQUE NOT NULL,
@@ -43,6 +45,7 @@ const initDatabase = async () => {
         address TEXT,
         is_active BOOLEAN DEFAULT true,
         email_verified BOOLEAN DEFAULT false,
+        user_id UUID DEFAULT uuid_generate_v4(),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
@@ -50,6 +53,62 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
       CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
     `);
+
+    await client.query(`
+      UPDATE users SET user_id = uuid_generate_v4() WHERE user_id IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_user_id ON users(user_id);
+
+      CREATE TABLE IF NOT EXISTS patients (
+        patient_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        user_id UUID REFERENCES users(user_id),
+        abha_number VARCHAR(14),
+        first_name VARCHAR(100),
+        last_name VARCHAR(100),
+        date_of_birth DATE,
+        gender VARCHAR(10),
+        blood_group VARCHAR(5),
+        phone_number VARCHAR(15),
+        email VARCHAR(255),
+        baseline_height_cm DECIMAL(5,2),
+        baseline_weight_kg DECIMAL(5,2),
+        chronic_conditions JSONB,
+        permanent_medications JSONB,
+        known_allergies JSONB,
+        emergency_contact JSONB,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_user_id ON patients(user_id);
+      INSERT INTO patients (
+        patient_id,
+        user_id,
+        first_name,
+        last_name,
+        date_of_birth,
+        phone_number,
+        email,
+        created_at,
+        updated_at
+      )
+      SELECT
+        uuid_generate_v4(),
+        u.user_id,
+        u.first_name,
+        u.last_name,
+        u.date_of_birth,
+        u.phone,
+        u.email,
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+      FROM users u
+      WHERE u.role = 'patient'
+        AND u.user_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM patients p WHERE p.user_id = u.user_id
+        );
+    `);
+
     console.log('User Service database initialized');
   } finally {
     client.release();

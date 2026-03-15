@@ -2,6 +2,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const UserModel = require('../models/User');
+const PatientModel = require('../models/Patient');
 const { publishEvent } = require('../config/pubsub');
 
 const router = express.Router();
@@ -21,6 +22,10 @@ router.post(
       .trim()
       .notEmpty(),
     body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital']),
+    body('dateOfBirth').optional().isISO8601(),
+    body('gender').optional().isLength({ max: 10 }).trim(),
+    body('bloodGroup').optional().isLength({ max: 5 }).trim(),
+    body('abhaNumber').optional().isLength({ max: 14 }).trim(),
   ],
   async (req, res, next) => {
     try {
@@ -29,7 +34,19 @@ router.post(
         return res.status(400).json({ errors: errors.array() });
       }
 
-      const { email, password, firstName, lastName, role, phone, dateOfBirth, address } = req.body;
+      const {
+        email,
+        password,
+        firstName,
+        lastName,
+        role,
+        phone,
+        dateOfBirth,
+        address,
+        gender,
+        bloodGroup,
+        abhaNumber,
+      } = req.body;
 
       const existingUser = await UserModel.findByEmail(email);
       if (existingUser) {
@@ -46,6 +63,24 @@ router.post(
         dateOfBirth,
         address,
       });
+
+      const normalizedRole = role || 'patient';
+      if (normalizedRole === 'patient') {
+        try {
+          await PatientModel.upsertProfile(user.id, {
+            firstName,
+            lastName,
+            dateOfBirth,
+            gender,
+            bloodGroup,
+            abhaNumber,
+            phoneNumber: phone,
+            email,
+          });
+        } catch (patientErr) {
+          console.warn('Patient profile bootstrap failed:', patientErr.message);
+        }
+      }
 
       // Publish event (non-blocking)
       publishEvent('auth-events', {

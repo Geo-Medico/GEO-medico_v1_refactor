@@ -27,6 +27,10 @@ const Register = () => {
     registrationNumber: '',
     yearsOfService: '',
     services: [],
+    dateOfBirth: '',
+    gender: '',
+    bloodGroup: '',
+    abhaNumber: '',
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -43,6 +47,8 @@ const Register = () => {
     setFormData((prev) => ({ ...prev, services: typeof value === 'string' ? value.split(',') : value }));
   };
 
+  const genderOptions = ['female', 'male', 'nonBinary', 'preferNot'];
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -55,6 +61,12 @@ const Register = () => {
       if (formData.role === 'hospital') {
         payload.firstName = formData.name || 'Hospital';
         payload.lastName = '';
+      }
+      if (formData.role !== 'patient') {
+        delete payload.dateOfBirth;
+        delete payload.gender;
+        delete payload.bloodGroup;
+        delete payload.abhaNumber;
       }
       const result = await register(payload);
       console.log('Registration result:', result);
@@ -169,6 +181,51 @@ const Register = () => {
               <MenuItem value="staff">{t('roles.staff')}</MenuItem>
               <MenuItem value="admin">{t('roles.admin')}</MenuItem>
             </TextField>
+            {formData.role === 'patient' && (
+              <>
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  type="date"
+                  label={t('auth.register.dateOfBirth')}
+                  name="dateOfBirth"
+                  value={formData.dateOfBirth}
+                  onChange={handleChange}
+                  InputLabelProps={{ shrink: true }}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  select
+                  label={t('auth.register.gender')}
+                  name="gender"
+                  value={formData.gender}
+                  onChange={handleChange}
+                >
+                  {genderOptions.map((option) => (
+                    <MenuItem key={option} value={option}>
+                      {t(`auth.register.genderOptions.${option}`)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label={t('auth.register.bloodGroup')}
+                  name="bloodGroup"
+                  value={formData.bloodGroup}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label={t('auth.register.abhaNumber')}
+                  name="abhaNumber"
+                  value={formData.abhaNumber}
+                  onChange={handleChange}
+                />
+              </>
+            )}
             {formData.role === 'hospital' && (
               <>
                 <TextField

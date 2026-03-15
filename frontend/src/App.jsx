@@ -10,6 +10,7 @@ import Appointments from './pages/Appointments';
 import MedicalRecords from './pages/MedicalRecords';
 import Billing from './pages/Billing';
 import Consents from './pages/Consents';
+import PatientProfile from './pages/PatientProfile';
 import AdminUsers from './pages/AdminUsers';
 import HospitalAdmin from './pages/HospitalAdmin';
 import HospitalDepartment from './pages/HospitalDepartment';
@@ -42,6 +43,12 @@ function App() {
           <Route path="/providers" element={user ? <Providers /> : <Navigate to="/login" />} />
           <Route path="/appointments" element={user ? <Appointments /> : <Navigate to="/login" />} />
           <Route path="/records" element={user ? <MedicalRecords /> : <Navigate to="/login" />} />
+          <Route
+            path="/profile"
+            element={
+              user ? (user.role === 'patient' ? <PatientProfile /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />
+            }
+          />
           <Route path="/billing" element={user ? <Billing /> : <Navigate to="/login" />} />
           <Route path="/consents" element={user ? <Consents /> : <Navigate to="/login" />} />
           <Route

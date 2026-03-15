@@ -1,0 +1,200 @@
+const express = require('express');
+const { body, validationResult } = require('express-validator');
+const { authMiddleware, roleMiddleware } = require('../middleware/auth');
+const PatientModel = require('../models/Patient');
+const UserModel = require('../models/User');
+const {
+  hydrateProfile,
+  syncPatientVitals,
+  syncClinicalSummary,
+} = require('../services/medicalRecordsService');
+
+const router = express.Router();
+
+const sanitizeArray = (value) => {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    return value.map((entry) => (typeof entry === 'string' ? entry.trim() : entry)).filter(Boolean);
+  }
+  return [];
+};
+
+const normalizeEmergencyContact = (contact) => {
+  if (!contact || typeof contact !== 'object') return undefined;
+  const normalized = {
+    name: typeof contact.name === 'string' ? contact.name.trim() : undefined,
+    relationship: typeof contact.relationship === 'string' ? contact.relationship.trim() : undefined,
+    phone: typeof contact.phone === 'string' ? contact.phone.trim() : undefined,
+  };
+  return Object.values(normalized).some(Boolean) ? normalized : undefined;
+};
+
+router.get('/me', authMiddleware, roleMiddleware('patient'), async (req, res, next) => {
+  try {
+    const profile = await PatientModel.getProfileByUserId(req.user.userId);
+    if (!profile) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+    const authHeader = req.headers.authorization;
+    if (authHeader) {
+      try {
+        const enriched = await hydrateProfile(profile, {
+          patientId: req.user.userId,
+          authToken: authHeader,
+        });
+        return res.json({ profile: enriched || profile });
+      } catch (err) {
+        console.warn('[patient-health] Failed to hydrate profile:', err.message);
+      }
+    }
+    res.json({ profile });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put(
+  '/me',
+  authMiddleware,
+  roleMiddleware('patient'),
+  [
+    body('firstName').optional().isLength({ max: 100 }).trim(),
+    body('lastName').optional().isLength({ max: 100 }).trim(),
+    body('dateOfBirth')
+      .optional()
+      .isISO8601()
+      .customSanitizer((value) => (typeof value === 'string' ? value.slice(0, 10) : value)),
+    body('gender').optional().isLength({ max: 10 }).trim(),
+    body('bloodGroup').optional().isLength({ max: 5 }).trim(),
+    body('abhaNumber').optional().isLength({ max: 14 }).trim(),
+    body('phoneNumber').optional().isLength({ max: 15 }).trim(),
+    body('address').optional().isLength({ max: 500 }).trim(),
+    body('baselineHeightCm').optional().isFloat({ min: 0 }).toFloat(),
+    body('baselineWeightKg').optional().isFloat({ min: 0 }).toFloat(),
+    body('chronicConditions').optional().isArray(),
+    body('permanentMedications').optional().isArray(),
+    body('knownAllergies').optional().isArray(),
+    body('chronicConditions.*').optional().isString().trim().isLength({ max: 120 }),
+    body('permanentMedications.*').optional().isString().trim().isLength({ max: 120 }),
+    body('knownAllergies.*').optional().isString().trim().isLength({ max: 120 }),
+    body('emergencyContact').optional().isObject(),
+    body('emergencyContact.name').optional().isLength({ max: 100 }).trim(),
+    body('emergencyContact.relationship').optional().isLength({ max: 60 }).trim(),
+    body('emergencyContact.phone').optional().isLength({ max: 20 }).trim(),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      const {
+        firstName,
+        lastName,
+        dateOfBirth,
+        gender,
+        bloodGroup,
+        abhaNumber,
+        phoneNumber,
+        address,
+        baselineHeightCm,
+        baselineWeightKg,
+        chronicConditions,
+        permanentMedications,
+        knownAllergies,
+        emergencyContact,
+      } = req.body;
+
+      await UserModel.update(req.user.userId, {
+        first_name: firstName,
+        last_name: lastName,
+        phone: phoneNumber,
+        address,
+        date_of_birth: dateOfBirth,
+      });
+
+      const normalizedContact = normalizeEmergencyContact(emergencyContact);
+      const authHeader = req.headers.authorization;
+      const normalizedConditions = sanitizeArray(chronicConditions);
+      const normalizedMedications = sanitizeArray(permanentMedications);
+      const normalizedAllergies = sanitizeArray(knownAllergies);
+      const normalizedHeight = Number.isFinite(baselineHeightCm) ? baselineHeightCm : undefined;
+      const normalizedWeight = Number.isFinite(baselineWeightKg) ? baselineWeightKg : undefined;
+
+      const profile = await PatientModel.upsertProfile(req.user.userId, {
+        firstName,
+        lastName,
+        dateOfBirth,
+        gender,
+        bloodGroup,
+        abhaNumber,
+        phoneNumber,
+        email: req.user.email,
+        emergencyContact: normalizedContact,
+      });
+
+      if (authHeader) {
+        const downstream = [];
+        if (normalizedHeight !== undefined || normalizedWeight !== undefined) {
+          downstream.push(
+            syncPatientVitals({
+              patientId: req.user.userId,
+              heightCm: normalizedHeight,
+              weightKg: normalizedWeight,
+              authToken: authHeader,
+            })
+          );
+        }
+
+        downstream.push(
+          syncClinicalSummary({
+            patientId: req.user.userId,
+            chronicConditions: normalizedConditions,
+            medications: normalizedMedications,
+            allergies: normalizedAllergies,
+            authToken: authHeader,
+          })
+        );
+
+        try {
+          await Promise.all(downstream);
+        } catch (err) {
+          err.status = err.status || 502;
+          err.message = err.message || 'Failed to update linked medical records.';
+          throw err;
+        }
+      }
+
+      const updatedUser = await UserModel.findById(req.user.userId);
+      let responseProfile = profile;
+      if (authHeader) {
+        try {
+          responseProfile =
+            (await hydrateProfile(profile, { patientId: req.user.userId, authToken: authHeader })) || profile;
+        } catch (err) {
+          console.warn('[patient-health] Failed to refresh hydrated profile:', err.message);
+        }
+      }
+
+      res.json({
+        message: 'Profile updated successfully',
+        profile: responseProfile,
+        user: updatedUser
+          ? {
+              id: updatedUser.id,
+              email: updatedUser.email,
+              firstName: updatedUser.first_name,
+              lastName: updatedUser.last_name,
+              role: updatedUser.role,
+              phone: updatedUser.phone,
+            }
+          : null,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+module.exports = router;
