@@ -42,6 +42,16 @@ async function pushToFhir(record) {
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
+
+// Multer wipes req.body for non-multipart requests; only run it when a file upload
+// is actually happening so JSON submissions (the common path) keep their payload.
+const maybeUploadSingle = (req, res, next) => {
+  const type = req.headers['content-type'] || '';
+  if (type.includes('multipart/form-data')) {
+    return upload.single('file')(req, res, next);
+  }
+  return next();
+};
 const CONSENT_SERVICE_URL = process.env.CONSENT_SERVICE_URL || 'http://localhost:3005/api/consents';
 
 const getActiveConsent = async (patientId, providerId) => {
@@ -135,7 +145,7 @@ router.get('/:id', async (req, res, next) => {
 // Create record
 router.post(
   '/',
-  upload.single('file'),
+  maybeUploadSingle,
   [
     body('patientId').isInt(),
     body('providerId').isInt(),

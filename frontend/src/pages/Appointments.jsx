@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Container,
@@ -113,6 +113,55 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const mediaRecorderRef = useRef(null);
     const voiceChunksRef = useRef([]);
     const voiceStreamRef = useRef(null);
+
+    const resolveDoctorProviderId = useCallback((appointment) => {
+      if (!appointment) return null;
+      return appointment.served_by_provider_id || appointment.provider_id || null;
+    }, []);
+
+    const getProviderDisplayName = useCallback(
+      (appointment) => {
+        if (!appointment) return 'Provider';
+        const doctorId = resolveDoctorProviderId(appointment);
+        const doctorDetails = doctorId ? providerDetails[doctorId] : null;
+        if (doctorDetails) {
+          const needsSpecialty = doctorDetails.type === 'doctor' && doctorDetails.specialization;
+          return needsSpecialty ? `${doctorDetails.displayName} — ${doctorDetails.specialization}` : doctorDetails.displayName;
+        }
+        if (doctorId && providerMap[doctorId]) return providerMap[doctorId];
+        if (appointment.provider_id && providerMap[appointment.provider_id]) return providerMap[appointment.provider_id];
+        const hospitalFallback = appointment.hospital_id
+          ? hospitalMap[appointment.hospital_id] || providerDetails[appointment.hospital_id]?.displayName || `Hospital ${appointment.hospital_id}`
+          : '';
+        if (hospitalFallback) return hospitalFallback;
+        return doctorId ? `Provider ${doctorId}` : 'Provider';
+      },
+      [hospitalMap, providerDetails, providerMap, resolveDoctorProviderId]
+    );
+
+    const getProviderAffiliation = useCallback(
+      (appointment) => {
+        if (!appointment) return '';
+        const doctorId = resolveDoctorProviderId(appointment);
+        const doctorDetails = doctorId ? providerDetails[doctorId] : null;
+        const hospitalId = appointment.hospital_id || doctorDetails?.hospitalId || null;
+        const hospitalName = hospitalId
+          ? hospitalMap[hospitalId] || providerDetails[hospitalId]?.displayName || `Hospital ${hospitalId}`
+          : doctorDetails?.hospitalName;
+        const deptName = appointment.department_id
+          ? deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`
+          : null;
+        if (!doctorDetails && !appointment.department_id && hospitalName) {
+          // Main label already falls back to the hospital; avoid repeating it.
+          return '';
+        }
+        if (hospitalName && deptName) return `${hospitalName} — ${deptName}`;
+        if (hospitalName) return hospitalName;
+        if (deptName) return deptName;
+        return '';
+      },
+      [deptNamesMap, hospitalMap, providerDetails, resolveDoctorProviderId]
+    );
 
     const canCreate = ['patient', 'admin', 'staff'].includes(user?.role);
     const isDoctor = user?.role === 'doctor';
@@ -340,10 +389,11 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       try {
         const response = await api.get('/providers');
         const all = response.data.providers || [];
-        let list = all.filter((p) => p.type === 'doctor' || p.type === 'hospital');
-        if (isHospital && user?.email) {
-          list = list.filter((p) => p.type === 'hospital' && p.email && p.email.toLowerCase() === user.email.toLowerCase());
-        }
+
+        const doctorsAndHospitals = all.filter((p) => p.type === 'doctor' || p.type === 'hospital');
+        const bookingList = isHospital && user?.email
+          ? doctorsAndHospitals.filter((p) => p.type === 'hospital' && p.email && p.email.toLowerCase() === user.email.toLowerCase())
+          : doctorsAndHospitals;
 
         const hospitalsById = all
           .filter((p) => p.type === 'hospital')
@@ -352,20 +402,28 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             return acc;
           }, {});
 
-        const detailMap = list.reduce((acc, p) => {
+        const detailMap = all.reduce((acc, p) => {
           const displayName = p.name || p.full_name || p.email || `Provider ${p.id}`;
           const hospitalId = p.hospital_id || p.hospitalId || null;
           const hospitalName = p.type === 'hospital' ? displayName : hospitalsById[hospitalId];
-          acc[p.id] = { displayName, type: p.type, hospitalId, hospitalName };
+          acc[p.id] = {
+            displayName,
+            type: p.type,
+            hospitalId,
+            hospitalName,
+            specialization: p.specialization || p.speciality || '',
+          };
           return acc;
         }, {});
 
         setHospitalMap(hospitalsById);
         setProviderDetails(detailMap);
-        setProviders(list);
+        setProviders(bookingList);
         const map = Object.entries(detailMap).reduce((acc, [id, val]) => {
-          acc[id] = val.displayName;
-          return acc;        }, {});
+          const needsSpecialty = val.type === 'doctor' && val.specialization;
+          acc[id] = needsSpecialty ? `${val.displayName} — ${val.specialization}` : val.displayName;
+          return acc;
+        }, {});
         setProviderMap(map);
 
         // Build dept name map by fetching departments for each hospital
@@ -379,7 +437,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           const deptMap = {};
           deptResults.forEach((result) => {
             if (result.status === 'fulfilled') {
-              (result.value || []).forEach((d) => { deptMap[d.id] = d.name; });
+              (result.value || []).forEach((d) => {
+                deptMap[d.id] = d.name;
+              });
             }
           });
           setDeptNamesMap(deptMap);
@@ -1310,19 +1370,17 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           ) : (
                             <Stack spacing={0}>
                               <Typography variant="body2">
-                                <strong>Provider:</strong> {providerMap[appointment.provider_id] || appointment.provider_id}
+                                <strong>Provider:</strong> {getProviderDisplayName(appointment)}
                               </Typography>
-                              {appointment.department_id ? (
-                                <Typography variant="caption" color="primary.main" fontWeight={600}>
-                                  {providerDetails[appointment.provider_id]?.hospitalName
-                                    ? `${providerDetails[appointment.provider_id].hospitalName} — ${deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}`
-                                    : deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}
-                                </Typography>
-                              ) : providerDetails[appointment.provider_id]?.hospitalName ? (
-                                <Typography variant="caption" color="text.secondary">
-                                  {providerDetails[appointment.provider_id].hospitalName}
-                                </Typography>
-                              ) : null}
+                              {(() => {
+                                const affiliation = getProviderAffiliation(appointment);
+                                if (!affiliation) return null;
+                                return (
+                                  <Typography variant="caption" color="text.secondary">
+                                    {affiliation}
+                                  </Typography>
+                                );
+                              })()}
                             </Stack>
                           )}
                         </Box>
@@ -1381,7 +1439,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                 open: true,
                                 appointmentId: appointment.id,
                                 providerId: appointment.provider_id,
-                                providerName: providerMap[appointment.provider_id] || `Doctor ${appointment.provider_id}`,
+                                providerName: getProviderDisplayName(appointment),
                               })}
                             >
                               {isDoctor || isHospital ? 'Reschedule' : 'Cancel'}
@@ -1424,18 +1482,16 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           ) : (
                             <TableCell>
                               <Stack spacing={0.25}>
-                                <Typography variant="body2">{providerMap[appointment.provider_id] || appointment.provider_id}</Typography>
-                                {appointment.department_id ? (
-                                  <Typography variant="caption" color="primary.main" fontWeight={600}>
-                                    {providerDetails[appointment.provider_id]?.hospitalName
-                                      ? `${providerDetails[appointment.provider_id].hospitalName} — ${deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}`
-                                      : deptNamesMap[appointment.department_id] || `Dept ${appointment.department_id}`}
-                                  </Typography>
-                                ) : providerDetails[appointment.provider_id]?.hospitalName ? (
-                                  <Typography variant="caption" color="text.secondary">
-                                    {providerDetails[appointment.provider_id].hospitalName}
-                                  </Typography>
-                                ) : null}
+                                <Typography variant="body2">{getProviderDisplayName(appointment)}</Typography>
+                                {(() => {
+                                  const affiliation = getProviderAffiliation(appointment);
+                                  if (!affiliation) return null;
+                                  return (
+                                    <Typography variant="caption" color="text.secondary">
+                                      {affiliation}
+                                    </Typography>
+                                  );
+                                })()}
                               </Stack>
                             </TableCell>
                           )}
@@ -1522,7 +1578,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                     open: true,
                                     appointmentId: appointment.id,
                                     providerId: appointment.provider_id,
-                                    providerName: providerMap[appointment.provider_id] || `Doctor ${appointment.provider_id}`,
+                                    providerName: getProviderDisplayName(appointment),
                                   })}
                                 >
                                   {isDoctor || isHospital ? 'Reschedule / Cancel' : 'Cancel'}

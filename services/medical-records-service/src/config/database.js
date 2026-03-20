@@ -34,7 +34,7 @@ const initDatabase = async () => {
       CREATE TABLE IF NOT EXISTS medical_records (
         id SERIAL PRIMARY KEY,
         patient_id INTEGER NOT NULL,
-        provider_id INTEGER NOT NULL,
+        doctor_id INTEGER NOT NULL,
         appointment_id INTEGER,
         record_type VARCHAR(100) NOT NULL,
         title VARCHAR(255) NOT NULL,
@@ -61,7 +61,7 @@ const initDatabase = async () => {
         ADD COLUMN IF NOT EXISTS voice_transcript TEXT;
 
       CREATE INDEX IF NOT EXISTS idx_records_patient ON medical_records(patient_id);
-      CREATE INDEX IF NOT EXISTS idx_records_provider ON medical_records(provider_id);
+      CREATE INDEX IF NOT EXISTS idx_records_provider ON medical_records(doctor_id);
       CREATE INDEX IF NOT EXISTS idx_records_type ON medical_records(record_type);
       CREATE INDEX IF NOT EXISTS idx_records_visit_date ON medical_records(visit_date);
       CREATE INDEX IF NOT EXISTS idx_records_appointment_id ON medical_records(appointment_id);
@@ -70,7 +70,7 @@ const initDatabase = async () => {
         id SERIAL PRIMARY KEY,
         medical_record_id INTEGER REFERENCES medical_records(id) ON DELETE CASCADE,
         patient_id INTEGER NOT NULL,
-        provider_id INTEGER NOT NULL,
+        doctor_id INTEGER NOT NULL,
         appointment_id INTEGER,
         visit_date DATE,
         prescription_text TEXT,
@@ -90,14 +90,14 @@ const initDatabase = async () => {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_prescriptions_appointment
         ON prescriptions(appointment_id);
       CREATE INDEX IF NOT EXISTS idx_prescriptions_patient_provider_visit_appt
-        ON prescriptions(patient_id, provider_id, visit_date, appointment_id);
+        ON prescriptions(patient_id, doctor_id, visit_date, appointment_id);
       CREATE INDEX IF NOT EXISTS idx_prescriptions_medical_record_id ON prescriptions(medical_record_id);
 
       CREATE TABLE IF NOT EXISTS labs (
         id SERIAL PRIMARY KEY,
         medical_record_id INTEGER REFERENCES medical_records(id) ON DELETE CASCADE,
         patient_id INTEGER NOT NULL,
-        provider_id INTEGER NOT NULL,
+        doctor_id INTEGER NOT NULL,
         appointment_id INTEGER,
         visit_date DATE,
         name VARCHAR(255) NOT NULL,
@@ -116,13 +116,13 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_labs_medical_record_id ON labs(medical_record_id);
       CREATE INDEX IF NOT EXISTS idx_labs_appointment_id ON labs(appointment_id);
       CREATE INDEX IF NOT EXISTS idx_labs_patient_id ON labs(patient_id);
-      CREATE INDEX IF NOT EXISTS idx_labs_provider_id ON labs(provider_id);
+      CREATE INDEX IF NOT EXISTS idx_labs_provider_id ON labs(doctor_id);
 
       CREATE TABLE IF NOT EXISTS vitals (
         id SERIAL PRIMARY KEY,
         medical_record_id INTEGER REFERENCES medical_records(id) ON DELETE CASCADE,
         patient_id INTEGER NOT NULL,
-        provider_id INTEGER NOT NULL,
+        doctor_id INTEGER NOT NULL,
         appointment_id INTEGER,
         visit_date DATE,
         bp VARCHAR(50),
@@ -142,7 +142,7 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_vitals_medical_record_id ON vitals(medical_record_id);
       CREATE INDEX IF NOT EXISTS idx_vitals_appointment_id ON vitals(appointment_id);
       CREATE INDEX IF NOT EXISTS idx_vitals_patient_id ON vitals(patient_id);
-      CREATE INDEX IF NOT EXISTS idx_vitals_provider_id ON vitals(provider_id);
+      CREATE INDEX IF NOT EXISTS idx_vitals_provider_id ON vitals(doctor_id);
     `);
     console.log('Medical Records Service database initialized');
   } finally {

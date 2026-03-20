@@ -1,0 +1,16 @@
+# Prevent host build artifacts from bloating Docker context
+node_modules
+bower_components
+jspm_packages
+dist
+build
+.vite
+.svelte-kit
+coverage
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.env*
+!.env.example
+.DS_Store

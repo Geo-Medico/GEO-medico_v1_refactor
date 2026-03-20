@@ -1,4 +1,7 @@
 const { pool } = require('../config/database');
+const { aliasProviderId } = require('../utils/providerAlias');
+
+const normalizeLabRow = (row) => aliasProviderId(row);
 
 class LabModel {
   static async list(filters = {}) {
@@ -25,7 +28,7 @@ class LabModel {
     }
 
     if (filters.providerId) {
-      query += ` AND provider_id = $${idx}`;
+      query += ` AND doctor_id = $${idx}`;
       values.push(filters.providerId);
       idx++;
     }
@@ -38,7 +41,7 @@ class LabModel {
 
     query += ' ORDER BY visit_date DESC NULLS LAST, created_at DESC';
     const res = await pool.query(query, values);
-    return res.rows;
+    return res.rows.map((row) => normalizeLabRow(row));
   }
 
   static async syncForRecord({ medicalRecordId, patientId, providerId, appointmentId, visitDate, labs }) {
@@ -46,18 +49,17 @@ class LabModel {
     try {
       await client.query('BEGIN');
 
-      // Remove existing labs scoped to this record (or by patient/provider/date as fallback)
       if (medicalRecordId) {
         await client.query('DELETE FROM labs WHERE medical_record_id = $1', [medicalRecordId]);
       } else if (patientId && providerId && visitDate) {
         if (appointmentId) {
           await client.query(
-            'DELETE FROM labs WHERE medical_record_id IS NULL AND patient_id = $1 AND provider_id = $2 AND visit_date = $3 AND appointment_id = $4',
+            'DELETE FROM labs WHERE medical_record_id IS NULL AND patient_id = $1 AND doctor_id = $2 AND visit_date = $3 AND appointment_id = $4',
             [patientId, providerId, visitDate, appointmentId]
           );
         } else {
           await client.query(
-            'DELETE FROM labs WHERE medical_record_id IS NULL AND patient_id = $1 AND provider_id = $2 AND visit_date = $3',
+            'DELETE FROM labs WHERE medical_record_id IS NULL AND patient_id = $1 AND doctor_id = $2 AND visit_date = $3',
             [patientId, providerId, visitDate]
           );
         }
@@ -85,13 +87,13 @@ class LabModel {
 
         const insertQuery = `
           INSERT INTO labs (
-            medical_record_id, patient_id, provider_id, appointment_id, visit_date, name, result, units, normal_range, status, notes, created_at, updated_at
+            medical_record_id, patient_id, doctor_id, appointment_id, visit_date, name, result, units, normal_range, status, notes, created_at, updated_at
           ) VALUES ${placeholders.join(', ')}
           RETURNING *`;
 
         const res = await client.query(insertQuery, insertValues);
         await client.query('COMMIT');
-        return res.rows;
+        return res.rows.map((row) => normalizeLabRow(row));
       }
 
       await client.query('COMMIT');
@@ -111,7 +113,7 @@ class LabModel {
     const map = {
       medicalRecordId: 'medical_record_id',
       patientId: 'patient_id',
-      providerId: 'provider_id',
+      providerId: 'doctor_id',
       appointmentId: 'appointment_id',
       visitDate: 'visit_date',
       name: 'name',
@@ -136,7 +138,7 @@ class LabModel {
       `UPDATE labs SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
       values
     );
-    return res.rows[0] || null;
+    return normalizeLabRow(res.rows[0]) || null;
   }
 }
 

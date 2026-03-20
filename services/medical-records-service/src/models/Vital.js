@@ -1,4 +1,7 @@
 const { pool } = require('../config/database');
+const { aliasProviderId } = require('../utils/providerAlias');
+
+const normalizeVitalRow = (row) => aliasProviderId(row);
 
 class VitalModel {
   static async list(filters = {}) {
@@ -25,7 +28,7 @@ class VitalModel {
     }
 
     if (filters.providerId) {
-      query += ` AND provider_id = $${idx}`;
+      query += ` AND doctor_id = $${idx}`;
       values.push(filters.providerId);
       idx++;
     }
@@ -38,7 +41,7 @@ class VitalModel {
 
     query += ' ORDER BY visit_date DESC NULLS LAST, created_at DESC';
     const res = await pool.query(query, values);
-    return res.rows;
+    return res.rows.map((row) => normalizeVitalRow(row));
   }
 
   static async syncForRecord({ medicalRecordId, patientId, providerId, appointmentId, visitDate, vitals }) {
@@ -51,12 +54,12 @@ class VitalModel {
       } else if (patientId && providerId && visitDate) {
         if (appointmentId) {
           await client.query(
-            'DELETE FROM vitals WHERE medical_record_id IS NULL AND patient_id = $1 AND provider_id = $2 AND visit_date = $3 AND appointment_id = $4',
+            'DELETE FROM vitals WHERE medical_record_id IS NULL AND patient_id = $1 AND doctor_id = $2 AND visit_date = $3 AND appointment_id = $4',
             [patientId, providerId, visitDate, appointmentId]
           );
         } else {
           await client.query(
-            'DELETE FROM vitals WHERE medical_record_id IS NULL AND patient_id = $1 AND provider_id = $2 AND visit_date = $3',
+            'DELETE FROM vitals WHERE medical_record_id IS NULL AND patient_id = $1 AND doctor_id = $2 AND visit_date = $3',
             [patientId, providerId, visitDate]
           );
         }
@@ -65,7 +68,7 @@ class VitalModel {
       if (vitals && Object.values(vitals).some((v) => v)) {
         const res = await client.query(
           `INSERT INTO vitals (
-             medical_record_id, patient_id, provider_id, appointment_id, visit_date,
+             medical_record_id, patient_id, doctor_id, appointment_id, visit_date,
              bp, hr, spo2, temp, weight, height, notes
            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            RETURNING *`,
@@ -85,7 +88,7 @@ class VitalModel {
           ]
         );
         await client.query('COMMIT');
-        return res.rows[0] || null;
+        return normalizeVitalRow(res.rows[0]) || null;
       }
 
       await client.query('COMMIT');
@@ -105,7 +108,7 @@ class VitalModel {
     const map = {
       medicalRecordId: 'medical_record_id',
       patientId: 'patient_id',
-      providerId: 'provider_id',
+      providerId: 'doctor_id',
       appointmentId: 'appointment_id',
       visitDate: 'visit_date',
       bp: 'bp',
@@ -131,7 +134,7 @@ class VitalModel {
       `UPDATE vitals SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
       values
     );
-    return res.rows[0] || null;
+    return normalizeVitalRow(res.rows[0]) || null;
   }
 }
 

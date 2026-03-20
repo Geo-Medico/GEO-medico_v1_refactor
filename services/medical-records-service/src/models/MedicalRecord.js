@@ -1,7 +1,20 @@
 const { pool } = require('../config/database');
 const { getCollection } = require('../config/mongo');
+const { aliasProviderId, aliasProviderIdArray } = require('../utils/providerAlias');
 
 const collectionName = 'medical_records';
+
+const normalizeRecordRow = (row) => {
+  if (!row) return row;
+  aliasProviderId(row);
+  if (row.labs) {
+    row.labs = aliasProviderIdArray(row.labs);
+  }
+  if (row.vitals) {
+    row.vitals = aliasProviderIdArray(row.vitals);
+  }
+  return row;
+};
 
 async function syncToMongo(record) {
   try {
@@ -45,9 +58,9 @@ class MedicalRecordModel {
 
     const result = await pool.query(
       `INSERT INTO medical_records 
-       (patient_id, provider_id, appointment_id, record_type, title, description, diagnosis, medications, 
+       (patient_id, doctor_id, appointment_id, record_type, title, description, diagnosis, medications, 
         lab_results, file_url, file_type, visit_date, is_sensitive, ai_suggested, voice_transcript)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *, doctor_id AS provider_id`,
       [
         patientId,
         providerId,
@@ -66,25 +79,25 @@ class MedicalRecordModel {
         voiceTranscript || null,
       ]
     );
-    const record = result.rows[0];
+    const record = normalizeRecordRow(result.rows[0]);
     await syncToMongo(record);
     return record;
   }
 
   static async findById(id) {
     const result = await pool.query(
-      `SELECT mr.*, 
+          `SELECT mr.*, mr.doctor_id AS provider_id,
               p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
               labs.labs AS labs, vitals.vitals AS vitals,
               prov.name AS provider_name
        FROM medical_records mr
-       LEFT JOIN providers prov ON prov.id = mr.provider_id
+      LEFT JOIN providers prov ON prov.id = mr.doctor_id
        LEFT JOIN LATERAL (
          SELECT *
          FROM prescriptions p
         WHERE (mr.appointment_id IS NOT NULL AND p.appointment_id = mr.appointment_id)
           OR (p.medical_record_id = mr.id)
-          OR (p.patient_id = mr.patient_id AND p.provider_id = mr.provider_id AND (p.visit_date = mr.visit_date OR p.visit_date IS NULL OR mr.visit_date IS NULL))
+          OR (p.patient_id = mr.patient_id AND p.doctor_id = mr.doctor_id AND (p.visit_date = mr.visit_date OR p.visit_date IS NULL OR mr.visit_date IS NULL))
         ORDER BY CASE WHEN mr.appointment_id IS NOT NULL AND p.appointment_id = mr.appointment_id THEN 0
                   WHEN p.medical_record_id = mr.id THEN 1 ELSE 2 END, p.updated_at DESC
          LIMIT 1
@@ -94,34 +107,34 @@ class MedicalRecordModel {
          FROM labs l
         WHERE (mr.appointment_id IS NOT NULL AND l.appointment_id = mr.appointment_id)
            OR (l.medical_record_id = mr.id)
-           OR (l.patient_id = mr.patient_id AND l.provider_id = mr.provider_id AND (l.visit_date = mr.visit_date OR l.visit_date IS NULL OR mr.visit_date IS NULL))
+           OR (l.patient_id = mr.patient_id AND l.doctor_id = mr.doctor_id AND (l.visit_date = mr.visit_date OR l.visit_date IS NULL OR mr.visit_date IS NULL))
        ) labs ON TRUE
        LEFT JOIN LATERAL (
          SELECT COALESCE(json_agg(v ORDER BY v.created_at DESC), '[]'::json) AS vitals
          FROM vitals v
         WHERE (mr.appointment_id IS NOT NULL AND v.appointment_id = mr.appointment_id)
            OR (v.medical_record_id = mr.id)
-           OR (v.patient_id = mr.patient_id AND v.provider_id = mr.provider_id AND (v.visit_date = mr.visit_date OR v.visit_date IS NULL OR mr.visit_date IS NULL))
+           OR (v.patient_id = mr.patient_id AND v.doctor_id = mr.doctor_id AND (v.visit_date = mr.visit_date OR v.visit_date IS NULL OR mr.visit_date IS NULL))
        ) vitals ON TRUE
        WHERE mr.id = $1`,
       [id]
     );
-    return result.rows[0];
+    return normalizeRecordRow(result.rows[0]);
   }
 
   static async list(filters = {}) {
-     let query = `SELECT mr.*, 
-                        p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
+    let query = `SELECT mr.*, mr.doctor_id AS provider_id,
+            p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
                         labs.labs AS labs, vitals.vitals AS vitals,
                         prov.name AS provider_name
                  FROM medical_records mr
-                 LEFT JOIN providers prov ON prov.id = mr.provider_id
+                 LEFT JOIN providers prov ON prov.id = mr.doctor_id
                  LEFT JOIN LATERAL (
                    SELECT *
                    FROM prescriptions p
                WHERE (mr.appointment_id IS NOT NULL AND p.appointment_id = mr.appointment_id)
                  OR (p.medical_record_id = mr.id)
-                 OR (p.patient_id = mr.patient_id AND p.provider_id = mr.provider_id AND (p.visit_date = mr.visit_date OR p.visit_date IS NULL OR mr.visit_date IS NULL))
+                 OR (p.patient_id = mr.patient_id AND p.doctor_id = mr.doctor_id AND (p.visit_date = mr.visit_date OR p.visit_date IS NULL OR mr.visit_date IS NULL))
                ORDER BY CASE WHEN mr.appointment_id IS NOT NULL AND p.appointment_id = mr.appointment_id THEN 0
                         WHEN p.medical_record_id = mr.id THEN 1 ELSE 2 END, p.updated_at DESC
                    LIMIT 1
@@ -131,14 +144,14 @@ class MedicalRecordModel {
                    FROM labs l
                   WHERE (mr.appointment_id IS NOT NULL AND l.appointment_id = mr.appointment_id)
                      OR (l.medical_record_id = mr.id)
-                     OR (l.patient_id = mr.patient_id AND l.provider_id = mr.provider_id AND (l.visit_date = mr.visit_date OR l.visit_date IS NULL OR mr.visit_date IS NULL))
+                     OR (l.patient_id = mr.patient_id AND l.doctor_id = mr.doctor_id AND (l.visit_date = mr.visit_date OR l.visit_date IS NULL OR mr.visit_date IS NULL))
                  ) labs ON TRUE
                  LEFT JOIN LATERAL (
                    SELECT COALESCE(json_agg(v ORDER BY v.created_at DESC), '[]'::json) AS vitals
                    FROM vitals v
                   WHERE (mr.appointment_id IS NOT NULL AND v.appointment_id = mr.appointment_id)
                      OR (v.medical_record_id = mr.id)
-                     OR (v.patient_id = mr.patient_id AND v.provider_id = mr.provider_id AND (v.visit_date = mr.visit_date OR v.visit_date IS NULL OR mr.visit_date IS NULL))
+                     OR (v.patient_id = mr.patient_id AND v.doctor_id = mr.doctor_id AND (v.visit_date = mr.visit_date OR v.visit_date IS NULL OR mr.visit_date IS NULL))
                  ) vitals ON TRUE
                  WHERE 1=1`;
     const values = [];
@@ -157,7 +170,7 @@ class MedicalRecordModel {
     }
 
     if (filters.providerId) {
-      query += ` AND mr.provider_id = $${paramIndex}`;
+      query += ` AND mr.doctor_id = $${paramIndex}`;
       values.push(filters.providerId);
       paramIndex++;
     }
@@ -183,13 +196,13 @@ class MedicalRecordModel {
     query += ` ORDER BY mr.visit_date DESC, mr.created_at DESC`;
 
     const result = await pool.query(query, values);
-    return result.rows;
+    return result.rows.map((row) => normalizeRecordRow(row));
   }
 
   static async update(id, recordData) {
     const fieldMap = {
       patientId: 'patient_id',
-      providerId: 'provider_id',
+      providerId: 'doctor_id',
       recordType: 'record_type',
       title: 'title',
       description: 'description',
@@ -236,7 +249,7 @@ class MedicalRecordModel {
 
     const query = `UPDATE medical_records SET ${fields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
     const result = await pool.query(query, values);
-    const record = result.rows[0];
+    const record = normalizeRecordRow(result.rows[0]);
     if (record) {
       await syncToMongo(record);
     }
