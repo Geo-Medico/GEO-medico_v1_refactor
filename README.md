@@ -1,6 +1,6 @@
-# Healthcare Platform - Microservices Architecture
+# GeoMedico — Healthcare Platform (Microservices)
 
-A comprehensive healthcare platform built with microservices architecture, designed for GCP but runs anywhere.
+A full-featured, production-grade healthcare platform built with a microservices architecture. Designed for Google Cloud Platform (GCP) but runs anywhere — local, Docker, or Kubernetes.
 
 ## 🚀 Quick Start (3 Steps)
 
@@ -25,15 +25,15 @@ A comprehensive healthcare platform built with microservices architecture, desig
 
 ## Architecture Overview
 
-- **User Service**: Authentication and user management
-- **Provider Service**: Hospitals, doctors, labs, and pharmacies management
-- **Appointment Service**: Scheduling and appointment management  
-- **Medical Records Service**: Patient medical records and documents
-- **Consent Service**: Patient consent management for data sharing
+- **User Service**: Authentication, user management, nurse & geo-admin management
+- **Provider Service**: Hospitals, doctors, departments, beds, and patient admissions
+- **Appointment Service**: Scheduling, admission guard, status lifecycle management
+- **Medical Records Service**: Patient records, diagnoses, consultations, discharge summaries
+- **Consent Service**: Patient consent management for data sharing (HIPAA)
 - **Billing & Subscription Service**: Billing, payments, and subscriptions
 - **Analytics & Usage Service**: Usage tracking and analytics
 - **API Gateway**: Request routing and load balancing
-- **Frontend**: React-based web application
+- **Frontend**: React 18 + MUI — role-based portals for patients, doctors, nurses, hospital admins, and geo-admins
 - **HL7 Ingester**: Bridges HL7 v2 feeds into the managed FHIR store
 - **FHIR Sync Worker**: Mirrors FHIR resources to Postgres via Pub/Sub
 
@@ -53,23 +53,37 @@ A comprehensive healthcare platform built with microservices architecture, desig
 
 ```
 .
-├── services/               # 7 Microservices
-│   ├── user-service/       # Port 3001
-│   ├── provider-service/   # Port 3002
-│   ├── appointment-service/# Port 3003
-│   ├── medical-records-service/ # Port 3004
-│   ├── consent-service/    # Port 3005
-│   ├── billing-service/    # Port 3006
-│   ├── analytics-service/  # Port 3007
-│   └── voice-transcriber/  # Whisper/faster-whisper microservice (Python)
-├── api-gateway/            # Port 8080
-├── frontend/               # Port 3000
-├── k8s/                    # Kubernetes manifests
-├── scripts/                # Build & deployment scripts
-├── start-dev.ps1          # Start all services
-├── stop-dev.ps1           # Stop all services
-├── init-db.sql            # Database schema
-└── docker-compose.yml     # Docker setup (optional)
+├── services/
+│   ├── user-service/           # Port 3001 — auth, users, nurses, geo-admin
+│   ├── provider-service/       # Port 3002 — hospitals, doctors, beds, admissions
+│   ├── appointment-service/    # Port 3003 — scheduling, status guard
+│   ├── medical-records-service/# Port 3004 — records, diagnoses, consultations
+│   ├── consent-service/        # Port 3005 — patient consent (HIPAA)
+│   ├── billing-service/        # Port 3006 — billing & subscriptions
+│   ├── analytics-service/      # Port 3007 — usage & event tracking
+│   └── voice-transcriber/      # Whisper/faster-whisper microservice (Python)
+├── api-gateway/                # Port 8080 — request routing
+├── frontend/
+│   └── src/
+│       ├── pages/
+│       │   ├── Appointments.jsx        # Doctor 4-view schedule + patient booking
+│       │   ├── DepartmentAppointments.jsx # Dept patient panel (Diagnose/History)
+│       │   ├── NurseDashboard.jsx      # Nurse patient queue
+│       │   ├── GeoAdmin.jsx            # Platform super-admin
+│       │   ├── HospitalAdmin.jsx       # Hospital admin dashboard
+│       │   └── ...
+│       └── components/
+│           ├── DeptRoleMatrix.jsx      # Department role permission matrix
+│           ├── PatientLookupField.jsx  # Reusable patient search
+│           └── ...
+├── deploy/gcp/                 # GCP deploy scripts & SQL migrations
+├── k8s/                        # Kubernetes manifests
+├── helm/                       # Helm chart
+├── scripts/                    # Build & deployment scripts
+├── start-dev.ps1               # Start all services (no Docker)
+├── stop-dev.ps1                # Stop all services
+├── init-db.sql                 # Database schema
+└── docker-compose.yml          # Docker setup
 ```
 
 ## Getting Started
@@ -281,17 +295,56 @@ taskkill /PID <PID> /F
 
 ## 🌟 Features
 
-✅ User registration & authentication
-✅ Provider search with geolocation
-✅ Appointment scheduling
-✅ Medical records management
-✅ Consent tracking (HIPAA compliant)
-✅ Subscription & billing
-✅ Analytics & event tracking
-✅ Real-time event streaming
-✅ File upload support
-✅ Role-based access control
-✅ Odia voice symptom intake (Whisper + faster-whisper)
+### Patient Portal
+✅ Self-registration & JWT authentication  
+✅ Cascading hospital → department → doctor appointment booking  
+✅ Appointment lifecycle: scheduled → admitted → discharged / served  
+✅ Medical records timeline with consent-gated access  
+✅ Odia / multilingual voice symptom intake (Whisper + faster-whisper)  
+✅ Symptom booking bot with AI-assisted suggestions  
+✅ Re-schedule & cancel with slot availability picker  
+
+### Doctor Portal
+✅ **4-view engagement schedule** on the Appointments page:
+  - **Month view** — click any day to see its appointments at a glance
+  - **Day view** — hourly timeline (7 am – 9 pm), blocks sized by duration, live current-time bar
+  - **Appointments view** — filterable list (status / hospital / type / date range)
+  - **Duty view** — per-hospital/clinic summary: scheduled/admitted/served counts, department chips, type breakdown, next appointment
+✅ Patient panel with tabbed Diagnose & Consult / History layout  
+  - Vitals grid (BP, HR, SpO₂, temp, weight, height)
+  - Chief complaint, diagnosis / assessment, treatment plan, consultation notes
+  - Full color-coded records timeline (diagnosis, consultation, admission note, discharge summary, visit)
+✅ Voice-note recording with Whisper transcription + persist to appointment & medical record  
+✅ Dr. Om AI assistant (GPT-powered clinical suggestions)  
+✅ Lab order templates (General Medicine, Cardiology, Orthopaedics, OB/GYN, Paediatrics, Emergency, Imaging)  
+✅ Consent request to patient for records access  
+
+### Hospital / Department Admin Portal
+✅ Hospital admin dashboard with live department & appointment stats  
+✅ Department-level appointment management with patient panel  
+✅ Bed management — admit / discharge patients, auto-link to appointment  
+✅ Department role matrix — granular permission configuration per role  
+✅ Nurse management — assign nurses to departments across hospitals  
+✅ Department user provisioning with employee codes  
+
+### Nurse Module
+✅ Nurse dashboard with assigned-patient queue  
+✅ Nurse notes, tasks, and patient communication per appointment  
+✅ Shift management and department-nurse assignments  
+
+### Geo-Admin Portal
+✅ Platform-wide super-admin for managing all providers, hospitals, and users  
+✅ System analytics and cross-hospital visibility  
+
+### Platform / Infrastructure
+✅ Role-based access control (patient, doctor, hospital, department_admin, nurse, geo_admin)  
+✅ Admission guard — prevents marking a patient "served" while admitted  
+✅ Auto-link of appointment on admission, with backfill of `appointment_id`  
+✅ FHIR R4 integration via Google Cloud Healthcare API  
+✅ Real-time event streaming via Google Pub/Sub  
+✅ GCP Deployment scripts & SQL migration library in `deploy/gcp/`  
+
+---
 
 ## 🤝 Contributing
 
