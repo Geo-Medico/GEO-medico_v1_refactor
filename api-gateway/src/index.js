@@ -4,6 +4,8 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const rateLimit = require('express-rate-limit');
+const swaggerUi = require('swagger-ui-express');
+const swaggerJsdoc = require('swagger-jsdoc');
 require('dotenv').config();
 let fetchFn = global.fetch;
 if (!fetchFn) {
@@ -19,6 +21,115 @@ const PORT = process.env.API_GATEWAY_PORT || 8088;
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'gemma:2b';
 const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS || 60000);
+
+// ── Swagger / OpenAPI ──────────────────────────────────────────────────────
+const swaggerSpec = swaggerJsdoc({
+  definition: {
+    openapi: '3.0.0',
+    info: {
+      title: 'GeoMedico API',
+      version: '1.0.0',
+      description:
+        'GeoMedico Healthcare Platform — API Gateway. All routes require `Authorization: Bearer <JWT>` unless marked public.',
+      contact: { name: 'GeoMedico Engineering', url: 'https://geomedico.com' },
+    },
+    servers: [
+      { url: 'https://geomedico.com', description: 'Production' },
+      { url: 'http://localhost:8088', description: 'Local dev' },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      },
+    },
+    security: [{ bearerAuth: [] }],
+    tags: [
+      { name: 'Auth', description: 'Registration & login (public)' },
+      { name: 'Users', description: 'User management' },
+      { name: 'Providers', description: 'Hospitals & doctors' },
+      { name: 'Departments', description: 'Hospital departments' },
+      { name: 'Appointments', description: 'Appointment scheduling' },
+      { name: 'Medical Records', description: 'Patient records & diagnoses' },
+      { name: 'Beds', description: 'Bed & admission management' },
+      { name: 'Nurses', description: 'Nurse management' },
+      { name: 'Consents', description: 'Patient consent management' },
+      { name: 'Billing', description: 'Billing & subscriptions' },
+      { name: 'Analytics', description: 'Usage analytics' },
+      { name: 'LLM', description: 'AI / Ollama endpoints' },
+    ],
+    paths: {
+      '/api/auth/register': {
+        post: {
+          tags: ['Auth'], summary: 'Register a new user', security: [],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password', 'firstName', 'lastName', 'role'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 6 }, firstName: { type: 'string' }, lastName: { type: 'string' }, role: { type: 'string', enum: ['patient', 'doctor', 'hospital', 'geo_admin'] } } } } } },
+          responses: { 201: { description: 'User created' }, 409: { description: 'Email already exists' } },
+        },
+      },
+      '/api/auth/login': {
+        post: {
+          tags: ['Auth'], summary: 'Login and receive JWT', security: [],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string' } } } } } },
+          responses: { 200: { description: 'JWT token returned' }, 401: { description: 'Invalid credentials' } },
+        },
+      },
+      '/api/users': {
+        get: { tags: ['Users'], summary: 'List users (admin)', responses: { 200: { description: 'User list' } } },
+      },
+      '/api/providers': {
+        get: { tags: ['Providers'], summary: 'List providers (hospitals / doctors)', security: [], parameters: [{ in: 'query', name: 'type', schema: { type: 'string', enum: ['hospital', 'doctor'] } }, { in: 'query', name: 'departmentId', schema: { type: 'integer' } }], responses: { 200: { description: 'Provider list' } } },
+      },
+      '/api/departments': {
+        get: { tags: ['Departments'], summary: 'List departments', security: [], responses: { 200: { description: 'Department list' } } },
+      },
+      '/api/providers/{hospitalId}/departments': {
+        get: { tags: ['Departments'], summary: 'List departments for a hospital', security: [], parameters: [{ in: 'path', name: 'hospitalId', required: true, schema: { type: 'integer' } }], responses: { 200: { description: 'Department list' } } },
+      },
+      '/api/appointments': {
+        get: { tags: ['Appointments'], summary: 'List appointments', parameters: [{ in: 'query', name: 'providerId', schema: { type: 'integer' } }, { in: 'query', name: 'patientId', schema: { type: 'integer' } }], responses: { 200: { description: 'Appointment list' } } },
+        post: { tags: ['Appointments'], summary: 'Book an appointment', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['providerId', 'appointmentDate', 'type'], properties: { providerId: { type: 'integer' }, appointmentDate: { type: 'string', format: 'date-time' }, type: { type: 'string' }, reason: { type: 'string' } } } } } }, responses: { 201: { description: 'Appointment created' } } },
+      },
+      '/api/appointments/{id}': {
+        put: { tags: ['Appointments'], summary: 'Update appointment status', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'integer' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { status: { type: 'string', enum: ['scheduled', 'served', 'admitted', 'discharged', 'cancelled'] } } } } } }, responses: { 200: { description: 'Updated' }, 409: { description: 'Cannot mark served while patient is admitted' } } },
+      },
+      '/api/medical-records': {
+        get: { tags: ['Medical Records'], summary: 'Get medical records for a patient', parameters: [{ in: 'query', name: 'patientId', schema: { type: 'integer' } }], responses: { 200: { description: 'Records list' } } },
+        post: { tags: ['Medical Records'], summary: 'Create a medical record', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['patientId', 'record_type', 'content'], properties: { patientId: { type: 'integer' }, record_type: { type: 'string', enum: ['diagnosis', 'consultation', 'admission_note', 'DISCHARGE_SUMMARY', 'visit', 'prescription', 'lab_result'] }, content: { type: 'string' } } } } } }, responses: { 201: { description: 'Record created' } } },
+      },
+      '/api/beds/admissions': {
+        get: { tags: ['Beds'], summary: 'List admissions', parameters: [{ in: 'query', name: 'status', schema: { type: 'string', enum: ['ADMITTED', 'DISCHARGED'] } }], responses: { 200: { description: 'Admission list' } } },
+        post: { tags: ['Beds'], summary: 'Admit a patient', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['patientId', 'departmentId', 'hospitalProviderId'], properties: { patientId: { type: 'string', format: 'uuid' }, departmentId: { type: 'integer' }, hospitalProviderId: { type: 'integer' }, bedNumber: { type: 'string' }, admissionNotes: { type: 'string' } } } } } }, responses: { 201: { description: 'Patient admitted' } } },
+      },
+      '/api/beds/admissions/{id}/discharge': {
+        put: { tags: ['Beds'], summary: 'Discharge a patient', parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'integer' } }], responses: { 200: { description: 'Discharged' } } },
+      },
+      '/api/nurses': {
+        get: { tags: ['Nurses'], summary: 'List nurses', responses: { 200: { description: 'Nurse list' } } },
+        post: { tags: ['Nurses'], summary: 'Create a nurse account', responses: { 201: { description: 'Nurse created' } } },
+      },
+      '/api/consents': {
+        get: { tags: ['Consents'], summary: 'List consents', responses: { 200: { description: 'Consent list' } } },
+        post: { tags: ['Consents'], summary: 'Request consent', responses: { 201: { description: 'Consent requested' } } },
+      },
+      '/api/billing': {
+        get: { tags: ['Billing'], summary: 'Billing info', responses: { 200: { description: 'Billing data' } } },
+      },
+      '/api/analytics': {
+        get: { tags: ['Analytics'], summary: 'Usage analytics', responses: { 200: { description: 'Analytics data' } } },
+      },
+      '/api/llm/greeting': {
+        post: { tags: ['LLM'], summary: 'AI receptionist greeting', security: [], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { name: { type: 'string', example: 'Abhi' } } } } } }, responses: { 200: { description: 'Greeting text' } } },
+      },
+      '/api/llm/recommendation': {
+        post: { tags: ['LLM'], summary: 'Triage dept recommendation', security: [], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['symptom'], properties: { symptom: { type: 'string' } } } } } }, responses: { 200: { description: 'Recommended department' } } },
+      },
+      '/api/llm/chat': {
+        post: { tags: ['LLM'], summary: 'Receptionist multi-turn chat', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['messages'], properties: { messages: { type: 'array', items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, content: { type: 'string' } } } }, context: { type: 'string' } } } } } }, responses: { 200: { description: 'Chat reply' } } },
+      },
+    },
+  },
+  apis: [],
+});
+
 
 // Middleware
 app.use(helmet());
@@ -436,33 +547,9 @@ app.post('/api/llm/chat', async (req, res) => {
   }
 });
 
-// Lightweight API library endpoint
-app.get('/api/docs', (req, res) => {
-  res.json({
-    name: 'Healthcare Platform API Gateway',
-    baseUrl: '/api',
-    auth: {
-      login: { method: 'POST', path: '/api/auth/login' },
-      register: { method: 'POST', path: '/api/auth/register' },
-    },
-    services: {
-      users: { base: '/api/users' },
-      providers: { base: '/api/providers' },
-      appointments: { base: '/api/appointments' },
-      medicalRecords: {
-        base: '/api/medical-records',
-        createRecord: { method: 'POST', path: '/api/medical-records/records' },
-      },
-      consents: { base: '/api/consents' },
-      billing: { base: '/api/billing' },
-      analytics: { base: '/api/analytics' },
-    },
-    notes: [
-      'All endpoints expect Authorization: Bearer <JWT> when protected.',
-      'Base URL defaults to http://localhost:8088 unless overridden by API_GATEWAY_PORT.',
-    ],
-  });
-});
+// Swagger UI — must be registered before the 404 handler
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));
+app.get('/api/docs.json', (req, res) => res.json(swaggerSpec));
 
 // 404 handler
 app.use((req, res) => {
