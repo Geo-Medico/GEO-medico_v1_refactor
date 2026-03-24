@@ -148,7 +148,8 @@ router.post(
   maybeUploadSingle,
   [
     body('patientId').isInt(),
-    body('providerId').isInt(),
+    body('doctorId').isInt(),
+    body('providerId').optional({ nullable: true }).isInt(),
     body('recordType').notEmpty(),
     body('title').trim().notEmpty(),
   ],

@@ -106,6 +106,33 @@ app.use(
 );
 
 app.use(
+  '/api/geo-admin',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/geo-admin': '/api/geo-admin' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/nurses',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/nurses': '/api/nurses' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/patients',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/patients': '/api/patients' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
   '/api/providers',
   createProxyMiddleware({
     target: services.provider,
@@ -146,6 +173,15 @@ app.use(
   createProxyMiddleware({
     target: services.provider,
     pathRewrite: { '^/api/department-dashboard': '/api/department-dashboard' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/beds',
+  createProxyMiddleware({
+    target: services.provider,
+    pathRewrite: { '^/api/beds': '/api/beds' },
     ...proxyOptions,
   })
 );

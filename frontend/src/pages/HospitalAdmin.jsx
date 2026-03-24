@@ -1,8 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Checkbox,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  IconButton,
   Paper,
+  Tooltip,
   Typography,
   Stack,
   Button,
@@ -15,10 +26,32 @@ import {
   TableCell,
   TableBody,
   Box,
+  Chip,
 } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import api from '../utils/api';
 import deptApi from '../utils/deptApi';
 import { useAuth } from '../context/AuthContext';
+import DeptRoleMatrix from '../components/DeptRoleMatrix';
+
+const SHIFT_PRESETS = {
+  MORNING:   { startTime: '06:00', endTime: '14:00' },
+  AFTERNOON: { startTime: '14:00', endTime: '22:00' },
+  EVENING:   { startTime: '16:00', endTime: '00:00' },
+  NIGHT:     { startTime: '22:00', endTime: '06:00' },
+  CUSTOM:    { startTime: '', endTime: '' },
+};
+const SHIFT_LABELS = { MORNING: 'Morning', AFTERNOON: 'Afternoon', EVENING: 'Evening', NIGHT: 'Night', CUSTOM: 'Custom' };
+const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const calcHours = (start, end) => {
+  if (!start || !end) return null;
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  let mins = (eh * 60 + em) - (sh * 60 + sm);
+  if (mins <= 0) mins += 1440;
+  return Math.round(mins / 60 * 10) / 10;
+};
 
 const HospitalAdmin = () => {
   const { user } = useAuth();
@@ -32,6 +65,16 @@ const HospitalAdmin = () => {
   const [deptUserStatus, setDeptUserStatus] = useState({ type: '', message: '' });
   const [deptUserForm, setDeptUserForm] = useState({ departmentId: '', email: '', password: '', name: '' });
   const [staffStatus, setStaffStatus] = useState({ type: '', message: '' });
+  const [nurses, setNurses] = useState([]);
+  const [scheduleDialog, setScheduleDialog] = useState({
+    open: false, personId: null, personType: 'doctor',
+    shift: 'MORNING', startTime: '08:00', endTime: '16:00', days: ['MON', 'TUE', 'WED', 'THU', 'FRI'],
+  });
+  const [bedConfigDialog, setBedConfigDialog] = useState({
+    open: false, departmentId: null, departmentName: '', count: 10, prefix: 'BED', bedType: 'GENERAL', existingBeds: [],
+  });
+  const [bedConfigStatus, setBedConfigStatus] = useState({ type: '', message: '' });
+  const BED_TYPES = ['GENERAL', 'ICU', 'HDU', 'ISOLATION', 'PAEDIATRIC'];
 
   const hospitalEmail = useMemo(() => (user?.email || '').toLowerCase(), [user?.email]);
 
@@ -45,6 +88,7 @@ const HospitalAdmin = () => {
     if (hospitalProviderId) {
       loadLinked();
       loadStaff();
+      loadNurses();
     }
   }, [hospitalProviderId]);
 
@@ -108,8 +152,98 @@ const HospitalAdmin = () => {
       setStaff(res.data?.providers || res.data || []);
     } catch (err) {
       console.error('Failed to load staff providers', err);
-      setStaffStatus({ type: 'error', message: 'Unable to load doctors/nurses for this hospital.' });
+      setStaffStatus({ type: 'error', message: 'Unable to load doctors for this hospital.' });
     }
+  };
+
+  const loadNurses = async () => {
+    try {
+      const res = await api.get('/nurses', { params: { hospitalProviderId } });
+      setNurses(res.data?.nurses || []);
+    } catch (err) {
+      console.error('Failed to load nurses', err);
+    }
+  };
+
+  const openScheduleDialog = (personId, personType, existingSchedule) => {
+    const s = existingSchedule || {};
+    setScheduleDialog({
+      open: true, personId, personType,
+      shift: s.shift || 'MORNING',
+      startTime: s.startTime || '08:00',
+      endTime: s.endTime || '16:00',
+      days: s.days || ['MON', 'TUE', 'WED', 'THU', 'FRI'],
+    });
+  };
+
+  const closeScheduleDialog = () => setScheduleDialog((d) => ({ ...d, open: false }));
+
+  const openBedConfig = async (dept) => {
+    try {
+      const res = await api.get('/beds', { params: { departmentId: dept.id, hospitalProviderId } });
+      setBedConfigDialog({ open: true, departmentId: dept.id, departmentName: dept.name, count: res.data.total || 10, prefix: 'BED', bedType: 'GENERAL', existingBeds: res.data.beds || [] });
+    } catch {
+      setBedConfigDialog({ open: true, departmentId: dept.id, departmentName: dept.name, count: 10, prefix: 'BED', bedType: 'GENERAL', existingBeds: [] });
+    }
+  };
+
+  const saveBedConfig = async () => {
+    const { departmentId, count, prefix, bedType } = bedConfigDialog;
+    const beds = Array.from({ length: count }, (_, i) => ({
+      bedNumber: `${prefix}-${String(i + 1).padStart(2, '0')}`,
+      bedType,
+    }));
+    try {
+      await api.post('/beds/configure', { departmentId, hospitalProviderId, beds });
+      setBedConfigDialog((d) => ({ ...d, open: false }));
+      setBedConfigStatus({ type: 'success', message: `${count} beds configured for ${bedConfigDialog.departmentName}.` });
+    } catch (err) {
+      setBedConfigStatus({ type: 'error', message: err.response?.data?.error || 'Failed to configure beds.' });
+    }
+  };
+
+  const saveSchedule = async () => {
+    const { personId, personType, shift, startTime, endTime, days } = scheduleDialog;
+    const hoursPerDay = calcHours(startTime, endTime);
+    const schedule = { shift, startTime, endTime, hoursPerDay, days };
+    try {
+      if (personType === 'doctor') {
+        await api.put(`/providers/${personId}`, { workSchedule: schedule });
+        setStaff((prev) => prev.map((p) => p.id === personId ? { ...p, work_schedule: schedule } : p));
+      } else {
+        await api.put(`/nurses/${personId}`, { workSchedule: schedule, hospitalProviderId });
+        setNurses((prev) => prev.map((n) => n.nurse_id === personId ? { ...n, work_schedule: schedule } : n));
+      }
+      setStaffStatus({ type: 'success', message: 'Schedule saved.' });
+      closeScheduleDialog();
+    } catch (err) {
+      setStaffStatus({ type: 'error', message: err.response?.data?.error || 'Failed to save schedule.' });
+    }
+  };
+
+  const renderScheduleCell = (ws, personId, personType) => {
+    if (!ws) {
+      return (
+        <Tooltip title="Set work schedule">
+          <IconButton size="small" onClick={() => openScheduleDialog(personId, personType, null)}>
+            <AccessTimeIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      );
+    }
+    const h = ws.hoursPerDay ?? calcHours(ws.startTime, ws.endTime);
+    return (
+      <Tooltip title={`${ws.days?.join(', ') || '—'} · ${ws.startTime || ''}–${ws.endTime || ''}`}>
+        <Chip
+          size="small"
+          label={`${SHIFT_LABELS[ws.shift] || ws.shift}${h ? ` · ${h}h/day` : ''}`}
+          variant="outlined"
+          onClick={() => openScheduleDialog(personId, personType, ws)}
+          icon={<AccessTimeIcon />}
+          clickable
+        />
+      </Tooltip>
+    );
   };
 
   const linkExisting = async () => {
@@ -204,6 +338,24 @@ const HospitalAdmin = () => {
     }
   };
 
+  const handleNurseDepartmentChange = async (nurseId, departmentId) => {
+    setStaffStatus({ type: '', message: '' });
+    const nextDept = departmentId ? Number(departmentId) : null;
+    try {
+      await api.put(`/nurses/${nurseId}`, {
+        departmentId: nextDept,
+        hospitalProviderId,
+      });
+      setNurses((prev) =>
+        prev.map((n) => (n.nurse_id === nurseId ? { ...n, department_id: nextDept } : n))
+      );
+      setStaffStatus({ type: 'success', message: 'Nurse department assignment updated.' });
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Failed to update nurse department assignment.';
+      setStaffStatus({ type: 'error', message: msg });
+    }
+  };
+
   return (
     <Container maxWidth="lg">
       <Stack spacing={3}>
@@ -230,60 +382,60 @@ const HospitalAdmin = () => {
           <Typography variant="h6" gutterBottom>
             Linked Departments
           </Typography>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Phone</TableCell>
-                <TableCell align="right">Action</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
+          {(linked || []).length === 0 ? (
+            <Typography variant="body2" color="text.secondary">No departments linked yet.</Typography>
+          ) : (
+            <Stack spacing={1}>
               {(linked || []).map((d) => (
-                <TableRow key={d.id} hover>
-                  <TableCell>
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Button component={RouterLink} to={`/hospital/departments/${d.id}`} size="small">
-                        {d.name}
-                      </Button>
-                      <Button
-                        component={RouterLink}
-                        to={`/department/${d.id}/login`}
-                        size="small"
-                        variant="outlined"
-                        onClick={() => {
-                          if (typeof window !== 'undefined') {
-                            localStorage.setItem('deptDepartmentId', String(d.id));
-                            localStorage.setItem('deptDepartmentName', d.name || 'Department');
-                            localStorage.setItem('deptHospitalName', (user?.firstName || user?.first_name || user?.name || user?.email || 'Hospital'));
-                          }
-                        }}
-                      >
-                        Dept Portal
-                      </Button>
+                <Accordion key={d.id} disableGutters variant="outlined">
+                  <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} flexWrap="wrap" sx={{ width: '100%', mr: 1 }}>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: 1 }}>
+                        <Typography variant="subtitle2" fontWeight={700}>{d.name}</Typography>
+                        {d.phone && <Chip label={d.phone} size="small" variant="outlined" />}
+                        {d.description && <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: 1 }}>{d.description}</Typography>}
+                      </Stack>
+                      <Stack direction="row" spacing={1} onClick={(e) => e.stopPropagation()}>
+                        <Button component={RouterLink} to={`/hospital/departments/${d.id}`} size="small" variant="outlined">
+                          View
+                        </Button>
+                        <Button
+                          component={RouterLink}
+                          to={`/department/${d.id}/login`}
+                          size="small"
+                          variant="outlined"
+                          color="secondary"
+                          onClick={() => {
+                            if (typeof window !== 'undefined') {
+                              localStorage.setItem('deptDepartmentId', String(d.id));
+                              localStorage.setItem('deptDepartmentName', d.name || 'Department');
+                              localStorage.setItem('deptHospitalName', (user?.firstName || user?.first_name || user?.name || user?.email || 'Hospital'));
+                            }
+                          }}
+                        >
+                          Dept Portal
+                        </Button>
+                        <Button size="small" variant="outlined" color="info" onClick={() => openBedConfig(d)}>
+                          🛏 Beds
+                        </Button>
+                        <Button size="small" color="error" onClick={() => unlink(d.id)}>
+                          Remove
+                        </Button>
+                      </Stack>
                     </Stack>
-                  </TableCell>
-                  <TableCell>{d.description || '—'}</TableCell>
-                  <TableCell>{d.phone || '—'}</TableCell>
-                  <TableCell align="right">
-                    <Button size="small" color="error" onClick={() => unlink(d.id)}>
-                      Remove
-                    </Button>
-                  </TableCell>
-                </TableRow>
+                  </AccordionSummary>
+                  <AccordionDetails sx={{ pt: 0 }}>
+                    <DeptRoleMatrix
+                      departmentName={d.name}
+                      departmentId={d.id}
+                      hospitalProviderId={hospitalProviderId}
+                      editable
+                    />
+                  </AccordionDetails>
+                </Accordion>
               ))}
-              {(!linked || linked.length === 0) && (
-                <TableRow>
-                  <TableCell colSpan={4} align="center">
-                    <Typography variant="body2" color="text.secondary">
-                      No departments linked yet.
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+            </Stack>
+          )}
         </Paper>
 
         <Paper sx={{ p: 3 }}>
@@ -306,15 +458,18 @@ const HospitalAdmin = () => {
                 <TableCell>Email</TableCell>
                 <TableCell>Phone</TableCell>
                 <TableCell>Department</TableCell>
+                <TableCell>Schedule</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {staff
-                .filter((p) => p.type === 'doctor' || p.type === 'nurse')
+                .filter((p) => p.type === 'doctor')
                 .map((p) => (
-                  <TableRow key={p.id} hover>
+                  <TableRow key={`dr-${p.id}`} hover>
                     <TableCell>{p.name || '—'}</TableCell>
-                    <TableCell sx={{ textTransform: 'capitalize' }}>{p.type}</TableCell>
+                    <TableCell>
+                      <Chip label="Doctor" size="small" color="primary" variant="outlined" />
+                    </TableCell>
                     <TableCell>{p.email || '—'}</TableCell>
                     <TableCell>{p.phone || '—'}</TableCell>
                     <TableCell>
@@ -328,17 +483,42 @@ const HospitalAdmin = () => {
                       >
                         <MenuItem value="">Unassigned</MenuItem>
                         {departmentOptions.map((d) => (
-                          <MenuItem key={d.id} value={d.id}>
-                            {d.name}
-                          </MenuItem>
+                          <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
                         ))}
                       </TextField>
                     </TableCell>
+                    <TableCell>{renderScheduleCell(p.work_schedule, p.id, 'doctor')}</TableCell>
                   </TableRow>
                 ))}
-              {staff.filter((p) => p.type === 'doctor' || p.type === 'nurse').length === 0 && (
+              {nurses.map((n) => (
+                <TableRow key={`nr-${n.nurse_id}`} hover>
+                  <TableCell>{`${n.first_name || ''} ${n.last_name || ''}`.trim() || '—'}</TableCell>
+                  <TableCell>
+                    <Chip label="Nurse" size="small" color="secondary" variant="outlined" />
+                  </TableCell>
+                  <TableCell>{n.email || '—'}</TableCell>
+                  <TableCell>{n.user_phone || '—'}</TableCell>
+                  <TableCell>
+                    <TextField
+                      select
+                      size="small"
+                      value={n.department_id || ''}
+                      onChange={(e) => handleNurseDepartmentChange(n.nurse_id, e.target.value)}
+                      SelectProps={{ displayEmpty: true }}
+                      sx={{ minWidth: 160 }}
+                    >
+                      <MenuItem value="">Unassigned</MenuItem>
+                      {departmentOptions.map((d) => (
+                        <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                      ))}
+                    </TextField>
+                  </TableCell>
+                  <TableCell>{renderScheduleCell(n.work_schedule, n.nurse_id, 'nurse')}</TableCell>
+                </TableRow>
+              ))}
+              {staff.filter((p) => p.type === 'doctor').length === 0 && nurses.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} align="center">
+                  <TableCell colSpan={6} align="center">
                     <Typography variant="body2" color="text.secondary">
                       No doctors or nurses found for this hospital.
                     </Typography>
@@ -459,6 +639,153 @@ const HospitalAdmin = () => {
           </Stack>
         </Paper>
       </Stack>
+
+      <Dialog open={scheduleDialog.open} onClose={closeScheduleDialog} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          Set Work Schedule
+          <Typography variant="body2" color="text.secondary" component="span" sx={{ ml: 1 }}>
+            ({scheduleDialog.personType === 'doctor' ? 'Doctor' : 'Nurse'})
+          </Typography>
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              select
+              label="Shift Type"
+              size="small"
+              value={scheduleDialog.shift}
+              onChange={(e) => {
+                const preset = SHIFT_PRESETS[e.target.value];
+                setScheduleDialog((d) => ({
+                  ...d,
+                  shift: e.target.value,
+                  ...(preset.startTime ? { startTime: preset.startTime, endTime: preset.endTime } : {}),
+                }));
+              }}
+            >
+              {Object.entries(SHIFT_LABELS).map(([k, v]) => (
+                <MenuItem key={k} value={k}>{v}</MenuItem>
+              ))}
+            </TextField>
+            <Stack direction="row" spacing={2}>
+              <TextField
+                label="Start Time"
+                type="time"
+                size="small"
+                value={scheduleDialog.startTime}
+                onChange={(e) => setScheduleDialog((d) => ({ ...d, startTime: e.target.value, shift: 'CUSTOM' }))}
+                InputLabelProps={{ shrink: true }}
+                fullWidth
+              />
+              <TextField
+                label="End Time"
+                type="time"
+                size="small"
+                value={scheduleDialog.endTime}
+                onChange={(e) => setScheduleDialog((d) => ({ ...d, endTime: e.target.value, shift: 'CUSTOM' }))}
+                InputLabelProps={{ shrink: true }}
+                fullWidth
+              />
+            </Stack>
+            {scheduleDialog.startTime && scheduleDialog.endTime && (
+              <Typography variant="body2" color="text.secondary">
+                Hours per day: <strong>{calcHours(scheduleDialog.startTime, scheduleDialog.endTime)}</strong>
+                {scheduleDialog.days.length > 0 && (
+                  <> &nbsp;·&nbsp; Hours per week: <strong>{Math.round((calcHours(scheduleDialog.startTime, scheduleDialog.endTime) || 0) * scheduleDialog.days.length * 10) / 10}</strong></>
+                )}
+              </Typography>
+            )}
+            <Box>
+              <Typography variant="body2" gutterBottom>Working Days</Typography>
+              <Stack direction="row" flexWrap="wrap" gap={0}>
+                {WEEK_DAYS.map((day) => (
+                  <FormControlLabel
+                    key={day}
+                    label={day}
+                    sx={{ mr: 0.5 }}
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked={scheduleDialog.days.includes(day)}
+                        onChange={(e) => {
+                          const days = e.target.checked
+                            ? [...scheduleDialog.days, day]
+                            : scheduleDialog.days.filter((d) => d !== day);
+                          setScheduleDialog((d) => ({ ...d, days }));
+                        }}
+                      />
+                    }
+                  />
+                ))}
+              </Stack>
+            </Box>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeScheduleDialog}>Cancel</Button>
+          <Button variant="contained" onClick={saveSchedule}>Save Schedule</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ── Bed Configuration Dialog ─────────────────────────────────────── */}
+      <Dialog open={bedConfigDialog.open} onClose={() => setBedConfigDialog((d) => ({ ...d, open: false }))} maxWidth="sm" fullWidth>
+        <DialogTitle>Configure Beds — {bedConfigDialog.departmentName}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            {bedConfigStatus.message && (
+              <Alert severity={bedConfigStatus.type === 'error' ? 'error' : 'success'}>{bedConfigStatus.message}</Alert>
+            )}
+            {bedConfigDialog.existingBeds.length > 0 && (
+              <Alert severity="info">
+                {bedConfigDialog.existingBeds.length} bed(s) already configured —
+                {bedConfigDialog.existingBeds.filter((b) => b.admission_id).length} occupied.
+                Adding beds below will merge with existing ones.
+              </Alert>
+            )}
+            <Stack direction="row" spacing={2}>
+              <TextField
+                label="Number of Beds"
+                type="number"
+                size="small"
+                value={bedConfigDialog.count}
+                onChange={(e) => setBedConfigDialog((d) => ({ ...d, count: Math.max(1, parseInt(e.target.value) || 1) }))}
+                inputProps={{ min: 1, max: 200 }}
+                fullWidth
+              />
+              <TextField
+                label="Bed Number Prefix"
+                size="small"
+                value={bedConfigDialog.prefix}
+                onChange={(e) => setBedConfigDialog((d) => ({ ...d, prefix: e.target.value.toUpperCase() }))}
+                helperText="e.g. BED, ICU, HDU"
+                fullWidth
+              />
+            </Stack>
+            <TextField
+              select
+              label="Bed Type (all)"
+              size="small"
+              value={bedConfigDialog.bedType}
+              onChange={(e) => setBedConfigDialog((d) => ({ ...d, bedType: e.target.value }))}
+            >
+              {BED_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+            </TextField>
+            <Box>
+              <Typography variant="body2" color="text.secondary" gutterBottom>Preview (first 5)</Typography>
+              <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                {Array.from({ length: Math.min(bedConfigDialog.count, 5) }, (_, i) => (
+                  <Chip key={i} size="small" label={`${bedConfigDialog.prefix}-${String(i + 1).padStart(2, '0')}`} variant="outlined" />
+                ))}
+                {bedConfigDialog.count > 5 && <Chip size="small" label={`+${bedConfigDialog.count - 5} more`} />}
+              </Stack>
+            </Box>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBedConfigDialog((d) => ({ ...d, open: false }))}>Cancel</Button>
+          <Button variant="contained" onClick={saveBedConfig}>Save Beds</Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };

@@ -24,9 +24,17 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
+      const msg = error.response?.data?.error || '';
+      // Only force-logout when the token itself is invalid/expired, not on
+      // permission errors (403 would be permission; some services return 401
+      // for missing role — guard against logging out on those too).
+      const isTokenError = /invalid|expired|authentication required/i.test(msg);
+      const isAuthPath = error.config?.url?.includes('/auth/');
+      if (isTokenError || isAuthPath) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }

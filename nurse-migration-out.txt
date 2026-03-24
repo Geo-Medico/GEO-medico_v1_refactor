@@ -1,0 +1,11 @@
+
+Recommendation: To check for possible causes of SSH connectivity issues and get
+recommendations, rerun the ssh command with the --troubleshoot option.
+
+gcloud compute ssh geomedico-vm --project=geomedico-dev --zone=us-east4-c --troubleshoot
+
+Or, to investigate an IAP tunneling issue:
+
+gcloud compute ssh geomedico-vm --project=geomedico-dev --zone=us-east4-c --troubleshoot --tunnel-through-iap
+
+ERROR: (gcloud.compute.ssh) [C:\Users\19089\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\sdk\putty.exe] exited with return code [1].

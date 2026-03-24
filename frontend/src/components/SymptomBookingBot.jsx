@@ -89,7 +89,7 @@ const isCancelReferenceIntent = (text) => {
   return /\bcancel\b/.test(l) && /\b(those|them|these|that|all|both)\b/.test(l);
 };
 
-const isYesIntent = (text) => /\b(yes|confirm|book|proceed|ok|okay|done|nothing|fine|correct|yep|yeah)\b/i.test(text || '');
+const isYesIntent = (text) => /\b(yes|confirm|book|proceed|ok|okay|okk|okey|okie|oky|done|nothing|fine|correct|yep|yeah|yup|sure|go ahead|sounds good)\b/i.test(text || '');
 
 const findProviderFromText = (text, providerList) => {
   const l = normalizeIntentText(text);
@@ -131,7 +131,7 @@ const botMsg  = (text) => ({ id: ++_msgId, role: 'assistant', text });
 const userMsg = (text) => ({ id: ++_msgId, role: 'user',      text });
 
 // â”€â”€â”€ component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const SymptomBookingBot = () => {
+const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
   const { user } = useAuth();
   const [open, setOpen]           = useState(true);
 
@@ -180,20 +180,22 @@ const SymptomBookingBot = () => {
   // â”€â”€ fetch all providers once on open â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!open) return;
-    api.get('/providers').then((r) => {
+    const params = departmentId ? { departmentId, type: 'doctor' } : {};
+    api.get('/providers', { params }).then((r) => {
       const list = Array.isArray(r.data?.providers) ? r.data.providers
                  : Array.isArray(r.data)            ? r.data
                  : [];
       setProviders(list);
     }).catch(() => {});
-  }, [open]);
+  }, [open, departmentId]);
 
   // â”€â”€ start conversation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!open || phase !== 'init') return;
+    const deptCtx = departmentName ? `${departmentName} dept ` : '';
     const greet = user?.name
-      ? `Hi ${user.name}! I'm Abhi, your medical receptionist. What symptoms or health concerns are you experiencing today?`
-      : `Hi there! I'm Abhi, your medical receptionist at GeoMedico. May I know your name?`;
+      ? `Hi ${user.name}! I'm Abhi, your ${deptCtx}medical receptionist. What symptoms or health concerns are you experiencing today?`
+      : `Hi there! I'm Abhi, your ${deptCtx}medical receptionist at GeoMedico. May I know your name?`;
     if (user?.name) {
       setPatientName(user.name);
       setPhase('askSymptom');
@@ -204,16 +206,23 @@ const SymptomBookingBot = () => {
     setHistoryForLLM([{ role: 'assistant', content: greet }]);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // â”€â”€ filter providers when symptom is set â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── filter providers by dept (priority) or by symptom specialty ──────────────────
   useEffect(() => {
-    if (!symptom || providers.length === 0) return;
+    if (providers.length === 0) return;
+    const doctors = providers.filter((p) => p.type === 'doctor');
+    // In department mode all loaded providers are already dept-filtered
+    if (departmentId) {
+      setProviderList(doctors.length > 0 ? doctors : []);
+      return;
+    }
+    if (!symptom) return;
     const specialty = symptomToSpecialty(symptom);
-    const filtered = providers.filter((p) =>
+    const filtered = doctors.filter((p) =>
       (p.specialization || '').toLowerCase().includes(specialty) ||
       (p.department || '').toLowerCase().includes(specialty)
     );
-    setProviderList(filtered.length > 0 ? filtered : providers.slice(0, 5));
-  }, [symptom, providers]);
+    setProviderList(filtered.length > 0 ? filtered : doctors.slice(0, 5));
+  }, [symptom, providers, departmentId]);
 
   // â”€â”€ fetch real slots when provider + date are set â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
@@ -350,7 +359,12 @@ const SymptomBookingBot = () => {
     const input = text.trim();
 
     if (phase === 'done') {
-      botReply = 'Your request is completed. If you want, I can check your scheduled appointments or help book another one.';
+      const ln = normalizeIntentText(input);
+      if (/\b(appointment|id|reference|number|booking|confirm|get|what|show)\b/.test(ln) && /\b(id|number|reference|booked|confirm)\b/.test(ln)) {
+        botReply = bookingMsg || 'Your appointment is confirmed. Please check your appointments list for the full details.';
+      } else {
+        botReply = 'Your appointment is confirmed. Is there anything else I can help you with? You can ask me to check your appointments or book a new one.';
+      }
       const bMsg = botMsg(botReply);
       setChatLog([...updatedLog, bMsg]);
       setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
@@ -514,13 +528,22 @@ const SymptomBookingBot = () => {
       const ctx = `Patient: ${patientName}, Symptom: ${symptom}, Preferred date: ${text.trim()}, Matching specialty: ${specialty}. Now present available doctors (listed separately in UI) and ask patient to tap one.`;
       botReply = await askLLM([...updatedHistory], ctx);
     } else if (phase === 'confirm') {
-      const yes = /\b(yes|confirm|ok|sure|book|proceed|correct|yeah|yep)\b/i.test(text.trim());
+      const ln = normalizeIntentText(input);
+      // If the user is asking about their appointment ID / reference, just answer — don't reset the flow
+      if (/\b(appointment|id|number|reference|booking)\b/.test(ln) && /\b(id|number|reference|what|get|show|my)\b/.test(ln)) {
+        botReply = 'I have not booked the appointment yet — please confirm first! Reply yes to confirm, or no to change something.';
+        const bMsg = botMsg(botReply);
+        setChatLog([...updatedLog, bMsg]);
+        setHistoryForLLM([...updatedHistory, { role: 'assistant', content: botReply }]);
+        return;
+      }
+      const yes = isYesIntent(text.trim());
       if (yes) {
         botReply = "Great! I'm booking your appointment now.";
         nextPhase = 'done';
         // trigger booking after state update
       } else {
-        botReply = "No problem. Which part would you like to change - the doctor, the date, or the time slot?";
+        botReply = "No problem. Which part would you like to change — the doctor, the date, or the time slot?";
         nextPhase = 'pickDoctor';
         setSelectedProvider(null);
         setSelectedSlot('');
@@ -542,7 +565,7 @@ const SymptomBookingBot = () => {
   }, [phase, chatLog, historyForLLM, patientName, symptom, preferredDate, selectedProvider, selectedSlot, llmLoading, creating, askLLM, lookupMode, fetchMyAppointments, lastLookupItems, providerList, providers, availableSlots]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // â”€â”€ doctor selected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const handlePickDoctor = useCallback(async (provider) => {
+  const handlePickDoctor = useCallback((provider) => {
     setSelectedProvider(provider);
     setPhase('pickSlot');
     const name = provider.name || provider.full_name || `Dr. ${provider.id}`;
@@ -550,13 +573,12 @@ const SymptomBookingBot = () => {
     const uMsg2 = userMsg(uText);
     const updatedLog = [...chatLog, uMsg2];
     setChatLog(updatedLog);
-    const updatedHistory = [...historyForLLM, { role: 'user', content: uText }];
-    const ctx = `Patient picked doctor: ${name}. Specialty: ${provider.specialization || 'General'}. Fetching available slots for ${preferredDate}. Ask the patient to pick a time slot (shown in UI).`;
-    const reply = await askLLM(updatedHistory, ctx);
+    // Hardcoded reply — the LLM tends to hallucinate "booking done" here.
+    const reply = `Great choice! Please pick a time slot for your appointment with ${name} on ${preferredDate}. The available slots are shown below.`;
     const bMsg2 = botMsg(reply);
     setChatLog([...updatedLog, bMsg2]);
-    setHistoryForLLM([...updatedHistory, { role: 'assistant', content: reply }]);
-  }, [chatLog, historyForLLM, preferredDate, askLLM]);
+    setHistoryForLLM([...historyForLLM, { role: 'user', content: uText }, { role: 'assistant', content: reply }]);
+  }, [chatLog, historyForLLM, preferredDate]);
 
   // â”€â”€ slot selected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handlePickSlot = useCallback(async (slot) => {
@@ -569,12 +591,12 @@ const SymptomBookingBot = () => {
     setChatLog(updatedLog);
     const updatedHistory = [...historyForLLM, { role: 'user', content: uText }];
     const providerName = selectedProvider?.name || selectedProvider?.full_name || 'the doctor';
-    const ctx = `Booking summary - Patient: ${patientName}, Symptom: ${symptom}, Doctor: ${providerName}, Date/time: ${timeLabel} on ${preferredDate}. Ask the patient to confirm.`;
-    const reply = await askLLM(updatedHistory, ctx);
+    // Use a hardcoded confirmation message so the LLM cannot hallucinate a "booking done" reply.
+    const reply = `Here is your booking summary:\n• Doctor: ${providerName}\n• Reason: ${symptom}\n• Date: ${preferredDate}\n• Time: ${timeLabel}\n\nShall I confirm this appointment? Please reply yes or no.`;
     const bMsg3 = botMsg(reply);
     setChatLog([...updatedLog, bMsg3]);
     setHistoryForLLM([...updatedHistory, { role: 'assistant', content: reply }]);
-  }, [chatLog, historyForLLM, selectedProvider, patientName, symptom, preferredDate, askLLM]);
+  }, [chatLog, historyForLLM, selectedProvider, patientName, symptom, preferredDate]);
 
   // â”€â”€ create appointment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const createAppointment = useCallback(async () => {
@@ -590,13 +612,14 @@ const SymptomBookingBot = () => {
     try {
       const payload = {
         patientId: user?.id,
-        providerId: selectedProvider.id,
+        doctorId: selectedProvider.id,
         appointmentDate: selectedSlot,
         durationMinutes: 30,
         type: symptomToType(symptom),
         reason: symptom,
         notes: `Auto-booked via agentic bot. Patient: ${patientName}.`,
         appointmentSource: pendingReschedule ? 'reschedule' : 'bot',
+        ...(departmentId ? { departmentId: Number(departmentId) } : {}),
       };
       const res = await api.post('/appointments', payload);
       if (res.data?.appointment) {
@@ -807,11 +830,18 @@ const SymptomBookingBot = () => {
             <Stack direction="row" flexWrap="wrap" gap={0.75} mt={0.5}>
               {providerList.map((p) => {
                 const name = p.name || p.full_name || `Dr. ${p.id}`;
-                const spec = p.specialization ? ` â€¢ ${p.specialization}` : '';
+                const spec = p.specialization ? ` • ${p.specialization}` : '';
+                const hospitalId = p.hospital_id || p.hospitalId;
+                const hospitalProvider = hospitalId
+                  ? providers.find((h) => String(h.id) === String(hospitalId) && h.type === 'hospital')
+                  : null;
+                const hospital = hospitalProvider
+                  ? ` (${hospitalProvider.name || hospitalProvider.full_name || hospitalProvider.email})`
+                  : '';
                 return (
                   <Chip
                     key={p.id}
-                    label={`${name}${spec}`}
+                    label={`${name}${spec}${hospital}`}
                     color={selectedProvider?.id === p.id ? 'primary' : 'default'}
                     variant={selectedProvider?.id === p.id ? 'filled' : 'outlined'}
                     size="small"

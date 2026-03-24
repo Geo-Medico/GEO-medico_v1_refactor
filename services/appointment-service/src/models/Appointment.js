@@ -4,12 +4,8 @@ class AppointmentModel {
   static schemaReady = false;
 
   static generateAppointmentId() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const rand = Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
-    return `APT-${y}${m}${d}-${rand}`;
+    const rand = Math.floor(Math.random() * 9000000000) + 1000000000; // 10-digit random
+    return `APMT${rand}`;
   }
 
   static async ensureSchema() {
@@ -25,16 +21,19 @@ class AppointmentModel {
   static async create(appointmentData) {
     await AppointmentModel.ensureSchema();
 
-    const { patientId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource } = appointmentData;
+    const { patientId, doctorId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource } = appointmentData;
+    // Backward compat: old clients sent providerId for the doctor; new clients send doctorId
+    const actualDoctorId = doctorId || providerId;
+    const actualProviderId = doctorId ? (providerId || null) : null;
 
     let tries = 0;
     while (tries < 5) {
       const appointmentPublicId = AppointmentModel.generateAppointmentId();
       try {
         const result = await pool.query(
-          `INSERT INTO appointments (patient_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-          [patientId, providerId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId]
+          `INSERT INTO appointments (patient_id, doctor_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+          [patientId, actualDoctorId, actualProviderId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId]
         );
         return result.rows[0];
       } catch (error) {
@@ -65,9 +64,9 @@ class AppointmentModel {
       paramIndex++;
     }
 
-    if (filters.providerId) {
-      query += ` AND provider_id = $${paramIndex}`;
-      values.push(filters.providerId);
+    if (filters.doctorId || filters.providerId) {
+      query += ` AND doctor_id = $${paramIndex}`;
+      values.push(filters.doctorId || filters.providerId);
       paramIndex++;
     }
 
@@ -131,6 +130,9 @@ class AppointmentModel {
         case 'patientId':
           column = 'patient_id';
           break;
+        case 'doctorId':
+          column = 'doctor_id';
+          break;
         case 'providerId':
           column = 'provider_id';
           break;
@@ -138,7 +140,7 @@ class AppointmentModel {
           column = 'served_at';
           break;
         case 'servedByProviderId':
-          column = 'served_by_provider_id';
+          column = 'served_by_doctor_id';
           break;
         case 'appointmentSource':
           column = 'appointment_source';
@@ -183,7 +185,7 @@ class AppointmentModel {
     
     const result = await pool.query(
       `SELECT COUNT(*) as count FROM appointments 
-       WHERE provider_id = $1 
+       WHERE doctor_id = $1 
          AND status NOT IN ('cancelled', 'completed')
          AND appointment_date < $2
          AND (appointment_date + (duration_minutes || ' minutes')::INTERVAL) > $3`,

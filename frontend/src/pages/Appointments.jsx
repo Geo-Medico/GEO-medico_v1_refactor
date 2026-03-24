@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Badge,
   Container,
+  Tab,
+  Tabs,
   Typography,
   Box,
   Paper,
@@ -37,7 +40,7 @@ import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import CancelIcon from '@mui/icons-material/Cancel';
-import { format } from 'date-fns';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, isSameDay, isSameMonth, addDays, parseISO } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import DoctorAIAgent from '../components/DoctorAIAgent';
@@ -104,6 +107,13 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const [statusFilter, setStatusFilter] = useState('all');
     const [cancelConfirm, setCancelConfirm] = useState({ open: false, appointmentId: null, providerId: null, providerName: '' });
     const [reschedule, setReschedule] = useState({ calDate: '', slots: [], slotsLoading: false, selectedSlot: null, saving: false, error: '' });
+    const [admissionsMap, setAdmissionsMap] = useState({}); // { [appointmentId]: { bed_number, admission_number, ... } }
+    // Doctor calendar state
+    const [calView, setCalView] = useState('month'); // 'month' | 'day' | 'appointments' | 'duty'
+    const [calMonth, setCalMonth] = useState(new Date());
+    const [calSelectedDay, setCalSelectedDay] = useState(null);
+    const [calDayDate, setCalDayDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+    const [apptFilter, setApptFilter] = useState({ status: 'all', hospital: '', type: '', dateFrom: '', dateTo: '' });
 
     const { user } = useAuth();
     const navigate = useNavigate();
@@ -129,6 +139,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           return needsSpecialty ? `${doctorDetails.displayName} — ${doctorDetails.specialization}` : doctorDetails.displayName;
         }
         if (doctorId && providerMap[doctorId]) return providerMap[doctorId];
+        if (appointment.doctor_id && providerMap[appointment.doctor_id]) return providerMap[appointment.doctor_id];
         if (appointment.provider_id && providerMap[appointment.provider_id]) return providerMap[appointment.provider_id];
         const hospitalFallback = appointment.hospital_id
           ? hospitalMap[appointment.hospital_id] || providerDetails[appointment.hospital_id]?.displayName || `Hospital ${appointment.hospital_id}`
@@ -256,8 +267,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     }, [labTemplates]);
 
     const filteredAppointments = useMemo(() => {
-      if (statusFilter === 'upcoming') return appointments.filter((a) => ['scheduled', 'pending', 'confirmed'].includes(a.status));
-      if (statusFilter === 'served') return appointments.filter((a) => a.status === 'served');
+      if (statusFilter === 'upcoming') return appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted'].includes(a.status));
+      if (statusFilter === 'served') return appointments.filter((a) => ['served', 'discharged'].includes(a.status));
       if (statusFilter === 'cancelled') return appointments.filter((a) => a.status === 'cancelled');
       return appointments; // 'all'
     }, [appointments, statusFilter]);
@@ -342,7 +353,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           const providerIdToUse = providerOverride || doctorProviderId;
           if (providerIdToUse) {
             params.providerId = providerIdToUse;
-            params.directOnly = 'true'; // exclude hospital-dept bookings managed via dept portal
+            // include dept-booked appointments so doctors see their full workload
           }
         } else if (isHospital) {
           const providerIdToUse = providerOverride || hospitalProviderId;
@@ -352,17 +363,34 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         }
 
         const response = await api.get('/appointments', { params });
-        setAppointments(response.data.appointments || []);
+        const apptList = response.data.appointments || [];
+        setAppointments(apptList);
         setAiSuggestedText('');
         setAiSaveStatus({ type: '', message: '' });
         setDrOmAppointment(null);
         setDrOmFields({ symptoms: '', history: '', medications: '' });
         setDrOmSessionPlans({});
         if (isDoctor) {
-          await loadPatientsForAppointments(response.data.appointments || []);
-          await loadConsentsForAppointments(response.data.appointments || []);
+          await loadPatientsForAppointments(apptList);
+          await loadConsentsForAppointments(apptList);
         }
-        await reconcilePastAppointments(response.data.appointments || []);
+        await reconcilePastAppointments(apptList);
+
+        // Load admission/bed data for any admitted appointments
+        const admittedList = apptList.filter((a) => a.status === 'admitted');
+        if (admittedList.length) {
+          const map = {};
+          await Promise.allSettled(
+            admittedList.map(async (a) => {
+              try {
+                const r = await api.get('/beds/admissions', { params: { appointmentId: a.id, status: 'ADMITTED' } });
+                const adm = (r.data?.admissions || [])[0];
+                if (adm) map[a.id] = adm;
+              } catch (_) {}
+            })
+          );
+          setAdmissionsMap(map);
+        }
       } catch (error) {
         console.error('Error fetching appointments:', error);
       }
@@ -814,6 +842,10 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           return 'success';
         case 'cancelled':
           return 'error';
+        case 'admitted':
+          return 'warning';
+        case 'discharged':
+          return 'default';
         default:
           return 'default';
       }
@@ -897,7 +929,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         const res = await api.get('/medical-records', {
           params: {
             patientId: appointment.patient_id,
-            providerId: appointment.provider_id,
+            providerId: appointment.doctor_id,
             recordType: 'visit',
             appointmentId: appointment.id,
           },
@@ -908,7 +940,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           const fallback = await api.get('/medical-records', {
             params: {
               patientId: appointment.patient_id,
-              providerId: appointment.provider_id,
+              providerId: appointment.doctor_id,
               recordType: 'visit',
               dateFrom: visitDateStr,
               dateTo: visitDateStr,
@@ -953,7 +985,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         const res = await api.get('/medical-records', {
           params: {
             patientId: appointment.patient_id,
-            providerId: appointment.provider_id,
+            providerId: appointment.doctor_id,
             recordType: 'ai_assist',
             appointmentId: appointment.id,
           },
@@ -964,7 +996,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           const fallback = await api.get('/medical-records', {
             params: {
               patientId: appointment.patient_id,
-              providerId: appointment.provider_id,
+              providerId: appointment.doctor_id,
               recordType: 'ai_assist',
               dateFrom: visitDateStr,
               dateTo: visitDateStr,
@@ -1112,7 +1144,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
 
       const payload = {
         patientId: selectedAppointment.patient_id,
-        providerId: selectedAppointment.provider_id,
+        doctorId: selectedAppointment.doctor_id || selectedAppointment.provider_id,
+        ...(selectedAppointment.provider_id ? { providerId: selectedAppointment.provider_id } : {}),
         appointmentId: selectedAppointment.id,
         recordType: 'visit',
         title: `Visit on ${format(new Date(selectedAppointment.appointment_date), 'PPpp')}`,
@@ -1133,7 +1166,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         let savedRecord = null;
         const existing = await findExistingRecord({
           patientId: selectedAppointment.patient_id,
-          providerId: selectedAppointment.provider_id,
+          providerId: selectedAppointment.doctor_id,
           recordType: 'visit',
           visitDate: visitDateStr,
           appointmentId: selectedAppointment.id,
@@ -1153,7 +1186,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           const rxPayload = {
             medicalRecordId: savedRecord?.id || existing?.id || null,
             patientId: selectedAppointment.patient_id,
-            providerId: selectedAppointment.provider_id,
+            providerId: selectedAppointment.doctor_id,
             appointmentId: selectedAppointment.id,
             visitDate: visitDateStr,
             prescriptionText,
@@ -1166,7 +1199,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             const existingRx = await findExistingPrescription({
               appointmentId: selectedAppointment.id,
               patientId: selectedAppointment.patient_id,
-              providerId: selectedAppointment.provider_id,
+              providerId: selectedAppointment.doctor_id,
               visitDate: visitDateStr,
             });
             if (existingRx?.id) {
@@ -1183,7 +1216,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           await api.post('/labs/sync', {
             medicalRecordId: savedRecord?.id || existing?.id || null,
             patientId: selectedAppointment.patient_id,
-            providerId: selectedAppointment.provider_id,
+            providerId: selectedAppointment.doctor_id,
             appointmentId: selectedAppointment.id,
             visitDate: visitDateStr,
             labs: selectedLabs.map((name) => ({ name })),
@@ -1196,7 +1229,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           await api.post('/vitals/sync', {
             medicalRecordId: savedRecord?.id || existing?.id || null,
             patientId: selectedAppointment.patient_id,
-            providerId: selectedAppointment.provider_id,
+            providerId: selectedAppointment.doctor_id,
             appointmentId: selectedAppointment.id,
             visitDate: visitDateStr,
             vitals,
@@ -1259,6 +1292,24 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const pageTitle = isDoctor ? 'My Schedule' : 'Appointments';
     const selectMenuProps = useMemo(() => ({ MenuProps: { keepMounted: false } }), []);
 
+    // Build calendar: map date-string -> appointments on that day
+    const calApptsByDay = useMemo(() => {
+      const map = {};
+      appointments.forEach((a) => {
+        const d = format(parseISO(a.appointment_date), 'yyyy-MM-dd');
+        if (!map[d]) map[d] = [];
+        map[d].push(a);
+      });
+      return map;
+    }, [appointments]);
+
+    const calDayAppts = useMemo(() => {
+      if (!calSelectedDay) return [];
+      return calApptsByDay[format(calSelectedDay, 'yyyy-MM-dd')] || [];
+    }, [calSelectedDay, calApptsByDay]);
+
+    const STATUS_COLOR_HEX = { scheduled: '#1976d2', served: '#2e7d32', admitted: '#ed6c02', discharged: '#757575', cancelled: '#d32f2f', pending: '#ed6c02' };
+
     // Dr Om modal handles AI suggestions; no inline fetch here
 
     return (
@@ -1309,6 +1360,381 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             </Paper>
           )}
 
+          {/* ── Doctor Schedule ─────────────────────────────────────────── */}
+          {isDoctor && (
+            <Paper sx={{ p: 2, mb: 3 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1} sx={{ mb: 1.5 }}>
+                <Typography variant="h6">My Schedule</Typography>
+                <Tabs value={calView} onChange={(_, v) => setCalView(v)} variant="scrollable" scrollButtons="auto" sx={{ minHeight: 36 }}>
+                  <Tab label="Month" value="month" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label="Day" value="day" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label="Appointments" value="appointments" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label="Duty" value="duty" sx={{ minHeight: 36, py: 0.5 }} />
+                </Tabs>
+              </Stack>
+
+              {calView === 'month' && (() => {
+                const monthStart = startOfMonth(calMonth);
+                const monthEnd = endOfMonth(calMonth);
+                const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
+                const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+                const rows = [];
+                let day = gridStart;
+                while (day <= gridEnd) {
+                  rows.push([...Array(7)].map((_, i) => addDays(day, i)));
+                  day = addDays(day, 7);
+                }
+                return (
+                  <Box>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                      <IconButton size="small" onClick={() => setCalMonth((m) => subMonths(m, 1))}>‹</IconButton>
+                      <Typography variant="subtitle1" fontWeight={600}>{format(calMonth, 'MMMM yyyy')}</Typography>
+                      <IconButton size="small" onClick={() => setCalMonth((m) => addMonths(m, 1))}>›</IconButton>
+                    </Stack>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px' }}>
+                      {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d) => (
+                        <Box key={d} sx={{ textAlign: 'center', py: 0.5 }}>
+                          <Typography variant="caption" color="text.secondary" fontWeight={600}>{d}</Typography>
+                        </Box>
+                      ))}
+                      {rows.flat().map((d, i) => {
+                        const key = format(d, 'yyyy-MM-dd');
+                        const dayAppts = calApptsByDay[key] || [];
+                        const isToday = isSameDay(d, new Date());
+                        const isSelected = calSelectedDay && isSameDay(d, calSelectedDay);
+                        const inMonth = isSameMonth(d, calMonth);
+                        return (
+                          <Box key={i} onClick={() => setCalSelectedDay(isSelected ? null : d)}
+                            sx={{ minHeight: 64, p: 0.5, border: '1px solid', borderColor: isSelected ? 'primary.main' : 'divider',
+                              borderRadius: 1, bgcolor: isSelected ? 'primary.50' : isToday ? 'action.hover' : 'background.paper',
+                              cursor: 'pointer', opacity: inMonth ? 1 : 0.35, '&:hover': { bgcolor: 'action.selected' } }}>
+                            <Typography variant="caption" fontWeight={isToday ? 700 : 400}
+                              color={isToday ? 'primary.main' : 'text.primary'}>{format(d, 'd')}</Typography>
+                            <Stack spacing={0.25} sx={{ mt: 0.25 }}>
+                              {dayAppts.slice(0, 3).map((a) => (
+                                <Box key={a.id} sx={{ borderRadius: 0.5, px: 0.5, py: 0.1,
+                                  bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2', overflow: 'hidden' }}>
+                                  <Typography variant="caption" sx={{ color: '#fff', fontSize: '0.6rem', display: 'block',
+                                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {format(parseISO(a.appointment_date), 'HH:mm')} {patientsMap[a.patient_id] || 'Patient'}
+                                  </Typography>
+                                </Box>
+                              ))}
+                              {dayAppts.length > 3 && (
+                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6rem' }}>+{dayAppts.length - 3} more</Typography>
+                              )}
+                            </Stack>
+                          </Box>
+                        );
+                      })}
+                    </Box>
+
+                    {/* Selected day detail */}
+                    {calSelectedDay && (
+                      <Box sx={{ mt: 2, p: 1.5, bgcolor: 'grey.50', borderRadius: 1 }}>
+                        <Typography variant="subtitle2" gutterBottom>
+                          {format(calSelectedDay, 'EEEE, dd MMMM yyyy')} — {calDayAppts.length} appointment{calDayAppts.length !== 1 ? 's' : ''}
+                        </Typography>
+                        {calDayAppts.length === 0 ? (
+                          <Typography variant="body2" color="text.secondary">No appointments on this day.</Typography>
+                        ) : (
+                          <Stack spacing={1}>
+                            {calDayAppts.map((a) => (
+                              <Stack key={a.id} direction="row" spacing={1} alignItems="center"
+                                sx={{ p: 1, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
+                                <Box sx={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0,
+                                  bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2' }} />
+                                <Typography variant="body2" sx={{ minWidth: 45 }}>{format(parseISO(a.appointment_date), 'HH:mm')}</Typography>
+                                <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>{patientsMap[a.patient_id] || `#${a.patient_id}`}</Typography>
+                                <Typography variant="caption" color="text.secondary">{a.type}</Typography>
+                                <Chip label={a.status} size="small" sx={{ height: 18, fontSize: '0.65rem',
+                                  bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2', color: '#fff' }} />
+                              </Stack>
+                            ))}
+                          </Stack>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                );
+              })()}
+
+              {/* ── Day View ─── */}
+              {calView === 'day' && (() => {
+                const dayAppts = (() => {
+                  const list = calApptsByDay[calDayDate] || [];
+                  return [...list].sort((a, b) => new Date(a.appointment_date) - new Date(b.appointment_date));
+                })();
+                // Build hour-slot labels 07:00 – 21:00
+                const HOURS = Array.from({ length: 15 }, (_, i) => i + 7); // 7..21
+                const SLOT_H = 56; // px per hour
+                const dayStart = new Date(`${calDayDate}T07:00:00`);
+                // Compute top + height for each appointment
+                const positioned = dayAppts.map((a) => {
+                  const start = new Date(a.appointment_date);
+  const mins = (start - dayStart) / 60000;
+  const dur = a.duration_minutes || a.duration || 30;
+  const top = Math.max(0, (mins / 60) * SLOT_H);
+  const height = Math.max(20, (dur / 60) * SLOT_H);
+  return { ...a, top, height };
+                });
+                return (
+                  <Box>
+                    <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+                      <TextField
+                        label="Date"
+                        type="date"
+                        size="small"
+                        value={calDayDate}
+                        onChange={(e) => setCalDayDate(e.target.value)}
+                        InputLabelProps={{ shrink: true }}
+                        sx={{ width: 170 }}
+                      />
+                      <Typography variant="body2" color="text.secondary">
+                        {dayAppts.length} appointment{dayAppts.length !== 1 ? 's' : ''}
+                      </Typography>
+                      <Button size="small" variant="outlined" onClick={() => setCalDayDate(format(new Date(), 'yyyy-MM-dd'))}>
+                        Today
+                      </Button>
+                    </Stack>
+                    <Box sx={{ position: 'relative', display: 'flex' }}>
+                      {/* Hour labels */}
+                      <Box sx={{ width: 48, flexShrink: 0 }}>
+                        {HOURS.map((h) => (
+                          <Box key={h} sx={{ height: SLOT_H, display: 'flex', alignItems: 'flex-start', pt: 0.25 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
+                              {String(h).padStart(2, '0')}:00
+                            </Typography>
+                          </Box>
+                        ))}
+                      </Box>
+                      {/* Timeline grid */}
+                      <Box sx={{ flex: 1, position: 'relative', borderLeft: '2px solid', borderColor: 'divider' }}>
+                        {/* Hour lines */}
+                        {HOURS.map((h) => (
+                          <Box key={h} sx={{ position: 'absolute', top: (h - 7) * SLOT_H, left: 0, right: 0,
+                            borderTop: '1px solid', borderColor: 'divider', height: SLOT_H }} />
+                        ))}
+                        {/* Current time line */}
+                        {calDayDate === format(new Date(), 'yyyy-MM-dd') && (() => {
+                          const now = new Date();
+                          const minsFromDay = (now.getHours() * 60 + now.getMinutes()) - 7 * 60;
+                          const topPx = (minsFromDay / 60) * SLOT_H;
+                          if (topPx < 0 || topPx > HOURS.length * SLOT_H) return null;
+                          return (
+                            <Box sx={{ position: 'absolute', top: topPx, left: 0, right: 0, height: 2,
+                              bgcolor: 'error.main', zIndex: 2 }} />
+                          );
+                        })()}
+                        {/* Appointment blocks */}
+                        {positioned.length === 0 && (
+                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: SLOT_H * 4 }}>
+                            <Typography variant="body2" color="text.secondary">No appointments on this day.</Typography>
+                          </Box>
+                        )}
+                        {positioned.map((a) => (
+                          <Box key={a.id}
+                            sx={{ position: 'absolute', top: a.top, left: 4, right: 4, height: a.height,
+                              bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2', borderRadius: 1, px: 1, py: 0.25,
+                              overflow: 'hidden', cursor: 'pointer', zIndex: 1,
+                              '&:hover': { opacity: 0.85, boxShadow: 2 } }}
+                            onClick={() => setSelectedAppointment(a)}
+                          >
+                            <Typography variant="caption" sx={{ color: '#fff', fontWeight: 600, display: 'block',
+                              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>
+                              {format(parseISO(a.appointment_date), 'HH:mm')} — {patientsMap[a.patient_id] || `Patient #${a.patient_id}`}
+                            </Typography>
+                            {a.height > 28 && (
+                              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.85)', display: 'block',
+                                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '0.6rem' }}>
+                                {a.type} · {a.duration_minutes || a.duration || 30} min · {a.status}
+                              </Typography>
+                            )}
+                          </Box>
+                        ))}
+                      </Box>
+                    </Box>
+                  </Box>
+                );
+              })()}
+
+              {/* ── Appointments View ─── */}
+              {calView === 'appointments' && (() => {
+                const allHospitals = [...new Set(appointments.map((a) => a.hospital_id).filter(Boolean))];
+                const allTypes = [...new Set(appointments.map((a) => a.type).filter(Boolean))];
+                const filtered = appointments.filter((a) => {
+                  if (apptFilter.status !== 'all' && a.status !== apptFilter.status) return false;
+                  if (apptFilter.hospital && String(a.hospital_id) !== String(apptFilter.hospital)) return false;
+                  if (apptFilter.type && a.type !== apptFilter.type) return false;
+                  if (apptFilter.dateFrom && a.appointment_date < apptFilter.dateFrom) return false;
+                  if (apptFilter.dateTo && a.appointment_date.slice(0, 10) > apptFilter.dateTo) return false;
+                  return true;
+                });
+                const sorted = [...filtered].sort((a, b) => new Date(b.appointment_date) - new Date(a.appointment_date));
+                return (
+                  <Box>
+                    {/* Filters */}
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap' }}>
+                      <TextField select label="Status" size="small" value={apptFilter.status} sx={{ minWidth: 130 }}
+                        onChange={(e) => setApptFilter((f) => ({ ...f, status: e.target.value }))}>
+                        <MenuItem value="all">All statuses</MenuItem>
+                        {['scheduled', 'served', 'admitted', 'discharged', 'cancelled', 'pending'].map((s) => (
+                          <MenuItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</MenuItem>
+                        ))}
+                      </TextField>
+                      <TextField select label="Hospital" size="small" value={apptFilter.hospital} sx={{ minWidth: 180 }}
+                        onChange={(e) => setApptFilter((f) => ({ ...f, hospital: e.target.value }))}>
+                        <MenuItem value="">All hospitals</MenuItem>
+                        {allHospitals.map((hid) => (
+                          <MenuItem key={hid} value={String(hid)}>{hospitalMap[hid] || `Hospital #${hid}`}</MenuItem>
+                        ))}
+                      </TextField>
+                      <TextField select label="Type" size="small" value={apptFilter.type} sx={{ minWidth: 150 }}
+                        onChange={(e) => setApptFilter((f) => ({ ...f, type: e.target.value }))}>
+                        <MenuItem value="">All types</MenuItem>
+                        {allTypes.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+                      </TextField>
+                      <TextField label="From" type="date" size="small" value={apptFilter.dateFrom} sx={{ width: 150 }}
+                        InputLabelProps={{ shrink: true }}
+                        onChange={(e) => setApptFilter((f) => ({ ...f, dateFrom: e.target.value }))} />
+                      <TextField label="To" type="date" size="small" value={apptFilter.dateTo} sx={{ width: 150 }}
+                        InputLabelProps={{ shrink: true }}
+                        onChange={(e) => setApptFilter((f) => ({ ...f, dateTo: e.target.value }))} />
+                      <Button size="small" variant="text" onClick={() => setApptFilter({ status: 'all', hospital: '', type: '', dateFrom: '', dateTo: '' })}>
+                        Clear
+                      </Button>
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                      Showing {sorted.length} of {appointments.length} appointments
+                    </Typography>
+                    <Stack spacing={0.75}>
+                      {sorted.length === 0 && (
+                        <Typography variant="body2" color="text.secondary">No appointments match the selected filters.</Typography>
+                      )}
+                      {sorted.map((a) => (
+                        <Stack key={a.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}
+                          sx={{ p: 1.25, bgcolor: 'grey.50', borderRadius: 1, border: '1px solid', borderColor: 'divider',
+                            cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                          onClick={() => setSelectedAppointment(a)}>
+                          <Box sx={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, mt: { xs: 0.75, sm: 0 },
+                            bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2' }} />
+                          <Typography variant="body2" sx={{ minWidth: 120, fontWeight: 500 }}>
+                            {format(parseISO(a.appointment_date), 'dd MMM yyyy, HH:mm')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>
+                            {patientsMap[a.patient_id] || `Patient #${a.patient_id}`}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ minWidth: 80 }}>
+                            {a.type}
+                          </Typography>
+                          {a.hospital_id && (
+                            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 100 }}>
+                              {hospitalMap[a.hospital_id] || `Hosp #${a.hospital_id}`}
+                            </Typography>
+                          )}
+                          {a.department_id && deptNamesMap[a.department_id] && (
+                            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 80 }}>
+                              {deptNamesMap[a.department_id]}
+                            </Typography>
+                          )}
+                          <Chip label={a.status} size="small" sx={{ height: 20, fontSize: '0.65rem',
+                            bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2', color: '#fff', flexShrink: 0 }} />
+                        </Stack>
+                      ))}
+                    </Stack>
+                  </Box>
+                );
+              })()}
+
+              {/* ── Duty View ─── */}
+              {calView === 'duty' && (() => {
+                // Group appointments by hospital_id
+                const byHospital = {};
+                appointments.forEach((a) => {
+                  const hid = a.hospital_id || '__none__';
+                  if (!byHospital[hid]) byHospital[hid] = [];
+                  byHospital[hid].push(a);
+                });
+                const now = new Date();
+                const hospitalEntries = Object.entries(byHospital).sort(([a], [b]) => {
+                  if (a === '__none__') return 1;
+                  if (b === '__none__') return -1;
+                  return (hospitalMap[a] || '').localeCompare(hospitalMap[b] || '');
+                });
+                return (
+                  <Box>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                      Your engagement across hospitals and clinics, derived from appointment records.
+                    </Typography>
+                    {hospitalEntries.length === 0 && (
+                      <Typography variant="body2" color="text.secondary">No appointment data available.</Typography>
+                    )}
+                    <Stack spacing={2}>
+                      {hospitalEntries.map(([hid, appts]) => {
+                        const hospitalName = hid === '__none__' ? 'No hospital assigned' : (hospitalMap[hid] || `Hospital #${hid}`);
+                        const upcoming = appts.filter((a) => new Date(a.appointment_date) >= now && !['cancelled', 'served', 'discharged'].includes(a.status));
+                        const completed = appts.filter((a) => ['served', 'discharged'].includes(a.status));
+                        const scheduled = appts.filter((a) => a.status === 'scheduled' || a.status === 'pending');
+                        const admitted = appts.filter((a) => a.status === 'admitted');
+                        const nextAppt = upcoming.sort((a, b) => new Date(a.appointment_date) - new Date(b.appointment_date))[0];
+                        // Unique departments for this hospital
+                        const deptIds = [...new Set(appts.map((a) => a.department_id).filter(Boolean))];
+                        // Unique appointment types
+                        const typeCount = appts.reduce((acc, a) => { acc[a.type] = (acc[a.type] || 0) + 1; return acc; }, {});
+                        return (
+                          <Paper key={hid} variant="outlined" sx={{ p: 2 }}>
+                            <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'flex-start' }} spacing={1}>
+                              <Box>
+                                <Typography variant="subtitle1" fontWeight={700}>{hospitalName}</Typography>
+                                {deptIds.length > 0 && (
+                                  <Stack direction="row" spacing={0.5} sx={{ mt: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
+                                    {deptIds.map((did) => (
+                                      <Chip key={did} label={deptNamesMap[did] || `Dept #${did}`} size="small" variant="outlined"
+                                        sx={{ height: 20, fontSize: '0.65rem' }} />
+                                    ))}
+                                  </Stack>
+                                )}
+                              </Box>
+                              <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ gap: 0.75 }}>
+                                <Chip label={`${appts.length} total`} size="small" variant="filled" color="default" />
+                                {scheduled.length > 0 && <Chip label={`${scheduled.length} scheduled`} size="small" sx={{ bgcolor: '#1976d2', color: '#fff' }} />}
+                                {admitted.length > 0 && <Chip label={`${admitted.length} admitted`} size="small" sx={{ bgcolor: '#ed6c02', color: '#fff' }} />}
+                                {completed.length > 0 && <Chip label={`${completed.length} served`} size="small" sx={{ bgcolor: '#2e7d32', color: '#fff' }} />}
+                              </Stack>
+                            </Stack>
+                            {Object.entries(typeCount).length > 0 && (
+                              <Stack direction="row" spacing={0.5} sx={{ mt: 1, flexWrap: 'wrap', gap: 0.5 }}>
+                                {Object.entries(typeCount).map(([type, count]) => (
+                                  <Chip key={type} label={`${type}: ${count}`} size="small" variant="outlined"
+                                    sx={{ height: 20, fontSize: '0.65rem' }} />
+                                ))}
+                              </Stack>
+                            )}
+                            {nextAppt && (
+                              <Box sx={{ mt: 1.5, p: 1, bgcolor: 'primary.50', borderRadius: 1, border: '1px solid', borderColor: 'primary.200' }}>
+                                <Typography variant="caption" color="primary.dark" fontWeight={600}>
+                                  Next appointment: {format(parseISO(nextAppt.appointment_date), 'EEE dd MMM yyyy, HH:mm')}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                                  {patientsMap[nextAppt.patient_id] || `Patient #${nextAppt.patient_id}`} · {nextAppt.type}
+                                </Typography>
+                              </Box>
+                            )}
+                            {!nextAppt && upcoming.length === 0 && (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                                No upcoming appointments at this facility.
+                              </Typography>
+                            )}
+                          </Paper>
+                        );
+                      })}
+                    </Stack>
+                  </Box>
+                );
+              })()}
+            </Paper>
+          )}
+
           <Grid container spacing={3}>
 
             <Grid item xs={12}>
@@ -1333,8 +1759,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                 {!isDoctor && (
                   <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
                     {[
-                      { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed'].includes(a.status)).length})` },
-                      { key: 'served', label: `Served (${appointments.filter((a) => a.status === 'served').length})` },
+                      { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted'].includes(a.status)).length})` },
+                      { key: 'served', label: `Served (${appointments.filter((a) => ['served', 'discharged'].includes(a.status)).length})` },
                       { key: 'cancelled', label: `Cancelled (${appointments.filter((a) => a.status === 'cancelled').length})` },
                       { key: 'all', label: `All (${appointments.length})` },
                     ].map(({ key, label }) => (
@@ -1357,7 +1783,12 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           <Typography variant="body2" fontWeight={600} sx={{ flex: 1, mr: 1 }}>
                             {format(new Date(appointment.appointment_date), 'PPpp')}
                           </Typography>
-                          <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
+                          <Stack alignItems="flex-end" spacing={0.5}>
+                            <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
+                            {appointment.status === 'admitted' && admissionsMap[appointment.id] && (
+                              <Chip label={`Bed ${admissionsMap[appointment.id].bed_number}`} size="small" variant="outlined" color="warning" />
+                            )}
+                          </Stack>
                         </Stack>
                         <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
                           {appointment.type}
@@ -1497,7 +1928,20 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           )}
                           <TableCell>{appointment.reason || 'N/A'}</TableCell>
                           <TableCell>
-                            <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
+                            <Stack spacing={0.5} alignItems="flex-start">
+                              <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
+                              {appointment.status === 'admitted' && admissionsMap[appointment.id] && (
+                                <Chip
+                                  label={`Bed ${admissionsMap[appointment.id].bed_number}`}
+                                  size="small" variant="outlined" color="warning"
+                                />
+                              )}
+                              {appointment.status === 'discharged' && appointment.updated_at && (
+                                <Typography variant="caption" color="text.secondary">
+                                  Discharged {format(new Date(appointment.updated_at), 'dd MMM yyyy')}
+                                </Typography>
+                              )}
+                            </Stack>
                           </TableCell>
                           {isDoctor && (
                             <TableCell>

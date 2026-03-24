@@ -42,6 +42,11 @@ class DepartmentModel {
       `DELETE FROM hospital_departments WHERE hospital_provider_id = $1 AND department_id = $2`,
       [hospitalProviderId, departmentId]
     );
+    // Clean up role-policy rows for this hospital+department pair
+    await pool.query(
+      `DELETE FROM department_role_policy_assignments WHERE hospital_provider_id = $1 AND department_id = $2`,
+      [hospitalProviderId, departmentId]
+    );
   }
 
   static async setHospitalDepartments(hospitalProviderId, departmentIds = []) {
@@ -49,6 +54,8 @@ class DepartmentModel {
     try {
       await client.query('BEGIN');
       await client.query('DELETE FROM hospital_departments WHERE hospital_provider_id = $1', [hospitalProviderId]);
+      // Also wipe role-policy data for all this hospital's departments (will be reseeded on next open)
+      await client.query('DELETE FROM department_role_policy_assignments WHERE hospital_provider_id = $1', [hospitalProviderId]);
       if (Array.isArray(departmentIds) && departmentIds.length) {
         const values = departmentIds
           .filter((id) => id !== null && id !== undefined)

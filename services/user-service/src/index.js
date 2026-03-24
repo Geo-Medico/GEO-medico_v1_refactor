@@ -6,6 +6,8 @@ require('dotenv').config();
 const userRoutes = require('./routes/users');
 const authRoutes = require('./routes/auth');
 const patientRoutes = require('./routes/patients');
+const geoAdminRoutes = require('./routes/geoAdmin');
+const nurseRoutes = require('./routes/nurses');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -48,6 +50,8 @@ app.get('/health', (req, res) => {
 app.use('/api/users', userRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/patients', patientRoutes);
+app.use('/api/geo-admin', geoAdminRoutes);
+app.use('/api/nurses', nurseRoutes);
 
 // Error handling
 app.use(errorHandler);

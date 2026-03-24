@@ -14,6 +14,8 @@ import {
   TableRow,
   TableCell,
   TableBody,
+  Chip,
+  Divider,
 } from '@mui/material';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +24,9 @@ const AdminUsers = () => {
   const { user } = useAuth();
   const [doctors, setDoctors] = useState([]);
   const [providers, setProviders] = useState([]);
+  const [nurses, setNurses] = useState([]);
+  const [nurseEditForm, setNurseEditForm] = useState(null);
+  const [nurseStatus, setNurseStatus] = useState({ type: '', message: '' });
   const [providerForm, setProviderForm] = useState(null);
   const [providerStatus, setProviderStatus] = useState({ type: '', message: '' });
   const [departments, setDepartments] = useState([]);
@@ -51,6 +56,7 @@ const AdminUsers = () => {
     if (user?.role === 'admin') {
       loadDoctorsAndProviders();
       loadDepartments();
+      loadNurses();
     }
   }, [user?.role]);
 
@@ -60,6 +66,15 @@ const AdminUsers = () => {
       setDepartments(res.data?.departments || []);
     } catch (error) {
       console.error('Failed to load departments', error);
+    }
+  };
+
+  const loadNurses = async () => {
+    try {
+      const res = await api.get('/nurses');
+      setNurses(res.data?.nurses || []);
+    } catch (error) {
+      console.error('Failed to load nurses', error);
     }
   };
 
@@ -94,6 +109,61 @@ const AdminUsers = () => {
   const handleEditServicesChange = (e) => {
     const value = e.target.value;
     setProviderForm((prev) => ({ ...prev, services: typeof value === 'string' ? value.split(',') : value }));
+  };
+
+  const openNurseEdit = (nurse) => {
+    setNurseStatus({ type: '', message: '' });
+    setNurseEditForm({
+      nurse_id: nurse.nurse_id,
+      registrationNumber: nurse.registration_number || '',
+      nursingCouncilRegistration: nurse.nursing_council_registration || '',
+      qualification: nurse.qualification || '',
+      specialization: nurse.specialization || '',
+      experienceYears: nurse.experience_years ?? '',
+      licenseNumber: nurse.license_number || '',
+      licenseIssuingAuthority: nurse.license_issuing_authority || '',
+      licenseValidFrom: nurse.license_valid_from ? nurse.license_valid_from.split('T')[0] : '',
+      licenseValidUntil: nurse.license_valid_until ? nurse.license_valid_until.split('T')[0] : '',
+      licenseVerified: nurse.license_verified ?? false,
+      employmentType: nurse.employment_type || '',
+      preferredShift: nurse.preferred_shift || '',
+      maxHoursPerWeek: nurse.max_hours_per_week ?? 40,
+      isActive: nurse.is_active ?? true,
+      isVerified: nurse.is_verified ?? false,
+      availabilityStatus: nurse.availability_status || 'AVAILABLE',
+      email: nurse.email || '',
+      firstName: nurse.first_name || '',
+      lastName: nurse.last_name || '',
+    });
+  };
+
+  const saveNurse = async () => {
+    if (!nurseEditForm?.nurse_id) return;
+    setNurseStatus({ type: '', message: '' });
+    try {
+      await api.put(`/nurses/${nurseEditForm.nurse_id}`, {
+        registrationNumber: nurseEditForm.registrationNumber || null,
+        nursingCouncilRegistration: nurseEditForm.nursingCouncilRegistration || null,
+        qualification: nurseEditForm.qualification || null,
+        specialization: nurseEditForm.specialization || null,
+        experienceYears: nurseEditForm.experienceYears === '' ? null : nurseEditForm.experienceYears,
+        licenseNumber: nurseEditForm.licenseNumber || null,
+        licenseIssuingAuthority: nurseEditForm.licenseIssuingAuthority || null,
+        licenseValidFrom: nurseEditForm.licenseValidFrom || null,
+        licenseValidUntil: nurseEditForm.licenseValidUntil || null,
+        licenseVerified: nurseEditForm.licenseVerified,
+        employmentType: nurseEditForm.employmentType || null,
+        preferredShift: nurseEditForm.preferredShift || null,
+        maxHoursPerWeek: nurseEditForm.maxHoursPerWeek === '' ? null : nurseEditForm.maxHoursPerWeek,
+        isActive: nurseEditForm.isActive,
+        isVerified: nurseEditForm.isVerified,
+        availabilityStatus: nurseEditForm.availabilityStatus || null,
+      });
+      await loadNurses();
+      setNurseStatus({ type: 'success', message: 'Nurse profile updated.' });
+    } catch (error) {
+      setNurseStatus({ type: 'error', message: error.response?.data?.error || 'Failed to update nurse' });
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -402,6 +472,7 @@ const AdminUsers = () => {
             >
               <MenuItem value="patient">Patient</MenuItem>
               <MenuItem value="doctor">Doctor</MenuItem>
+              <MenuItem value="nurse">Nurse</MenuItem>
               <MenuItem value="hospital">Hospital</MenuItem>
               <MenuItem value="staff">Staff</MenuItem>
               <MenuItem value="admin">Admin</MenuItem>
@@ -452,10 +523,217 @@ const AdminUsers = () => {
         </Box>
       </Paper>
 
+      {/* ------------------------------------------------------------------ */}
+      {/* Nurse Management                                                    */}
+      {/* ------------------------------------------------------------------ */}
       <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="h6" gutterBottom>
-          Doctors missing provider listing
-        </Typography>
+        <Typography variant="h6" gutterBottom>Manage Nurses</Typography>
+        {nurseStatus.message && (
+          <Alert severity={nurseStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+            {nurseStatus.message}
+          </Alert>
+        )}
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Name</TableCell>
+              <TableCell>Email</TableCell>
+              <TableCell>Reg. Number</TableCell>
+              <TableCell>Qualification</TableCell>
+              <TableCell>Specialization</TableCell>
+              <TableCell>License Verified</TableCell>
+              <TableCell>Active</TableCell>
+              <TableCell align="right">Action</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {nurses.map((n) => (
+              <TableRow key={n.nurse_id} hover>
+                <TableCell>{`${n.first_name || ''} ${n.last_name || ''}`.trim() || '—'}</TableCell>
+                <TableCell>{n.email}</TableCell>
+                <TableCell>{n.registration_number || '—'}</TableCell>
+                <TableCell>{n.qualification || '—'}</TableCell>
+                <TableCell>{n.specialization || '—'}</TableCell>
+                <TableCell>
+                  <Chip
+                    size="small"
+                    label={n.license_verified ? 'Verified' : 'Pending'}
+                    color={n.license_verified ? 'success' : 'warning'}
+                  />
+                </TableCell>
+                <TableCell>{n.is_active ? 'Yes' : 'No'}</TableCell>
+                <TableCell align="right">
+                  <Button size="small" variant="outlined" onClick={() => openNurseEdit(n)}>
+                    Edit
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {nurses.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} align="center">
+                  <Typography variant="body2" color="text.secondary">No nurses registered yet.</Typography>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+
+        {nurseEditForm && (
+          <Box sx={{ mt: 3 }}>
+            <Divider sx={{ mb: 2 }} />
+            <Typography variant="subtitle1" gutterBottom>
+              Edit nurse — {nurseEditForm.firstName} {nurseEditForm.lastName} ({nurseEditForm.email})
+            </Typography>
+            <Stack spacing={2}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Registration Number"
+                  value={nurseEditForm.registrationNumber}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, registrationNumber: e.target.value })}
+                  fullWidth
+                  helperText="e.g. MH/2020/12345"
+                />
+                <TextField
+                  label="Nursing Council"
+                  value={nurseEditForm.nursingCouncilRegistration}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, nursingCouncilRegistration: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Qualification"
+                  value={nurseEditForm.qualification}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, qualification: e.target.value })}
+                  fullWidth
+                  placeholder="B.Sc Nursing, GNM, ANM"
+                />
+                <TextField
+                  label="Specialization"
+                  value={nurseEditForm.specialization}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, specialization: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="License Number"
+                  value={nurseEditForm.licenseNumber}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseNumber: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="License Issuing Authority"
+                  value={nurseEditForm.licenseIssuingAuthority}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseIssuingAuthority: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="License Valid From"
+                  type="date"
+                  value={nurseEditForm.licenseValidFrom}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseValidFrom: e.target.value })}
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                />
+                <TextField
+                  label="License Valid Until"
+                  type="date"
+                  value={nurseEditForm.licenseValidUntil}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseValidUntil: e.target.value })}
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                />
+                <TextField
+                  label="Years of Experience"
+                  type="number"
+                  value={nurseEditForm.experienceYears}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, experienceYears: e.target.value })}
+                  fullWidth
+                  inputProps={{ min: 0 }}
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  select
+                  label="Employment Type"
+                  value={nurseEditForm.employmentType}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, employmentType: e.target.value })}
+                  fullWidth
+                >
+                  {['FULL_TIME','PART_TIME','CONTRACT','VISITING','TRAINEE','VOLUNTEER'].map((v) => (
+                    <MenuItem key={v} value={v}>{v.replace('_',' ')}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  label="Preferred Shift"
+                  value={nurseEditForm.preferredShift}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, preferredShift: e.target.value })}
+                  fullWidth
+                >
+                  {['DAY','NIGHT','ROTATING','FLEXIBLE'].map((v) => (
+                    <MenuItem key={v} value={v}>{v}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  label="Max Hours/Week"
+                  type="number"
+                  value={nurseEditForm.maxHoursPerWeek}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, maxHoursPerWeek: e.target.value })}
+                  fullWidth
+                  inputProps={{ min: 0, max: 80 }}
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  select
+                  label="Availability Status"
+                  value={nurseEditForm.availabilityStatus}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, availabilityStatus: e.target.value })}
+                  fullWidth
+                >
+                  {['AVAILABLE','ON_DUTY','ON_BREAK','OFF_DUTY','ON_LEAVE','UNAVAILABLE'].map((v) => (
+                    <MenuItem key={v} value={v}>{v.replace(/_/g,' ')}</MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+              <Stack direction="row" spacing={2} flexWrap="wrap">
+                <Button
+                  variant={nurseEditForm.licenseVerified ? 'contained' : 'outlined'}
+                  color={nurseEditForm.licenseVerified ? 'success' : 'inherit'}
+                  onClick={() => setNurseEditForm({ ...nurseEditForm, licenseVerified: !nurseEditForm.licenseVerified })}
+                >
+                  License {nurseEditForm.licenseVerified ? 'Verified ✓' : 'Unverified'}
+                </Button>
+                <Button
+                  variant={nurseEditForm.isVerified ? 'contained' : 'outlined'}
+                  color={nurseEditForm.isVerified ? 'success' : 'inherit'}
+                  onClick={() => setNurseEditForm({ ...nurseEditForm, isVerified: !nurseEditForm.isVerified })}
+                >
+                  Profile {nurseEditForm.isVerified ? 'Verified ✓' : 'Unverified'}
+                </Button>
+                <Button
+                  variant={nurseEditForm.isActive ? 'contained' : 'outlined'}
+                  color={nurseEditForm.isActive ? 'primary' : 'error'}
+                  onClick={() => setNurseEditForm({ ...nurseEditForm, isActive: !nurseEditForm.isActive })}
+                >
+                  {nurseEditForm.isActive ? 'Active' : 'Inactive'}
+                </Button>
+              </Stack>
+              <Stack direction="row" spacing={2}>
+                <Button variant="contained" onClick={saveNurse}>Save Nurse</Button>
+                <Button variant="text" onClick={() => setNurseEditForm(null)}>Cancel</Button>
+              </Stack>
+            </Stack>
+          </Box>
+        )}
+      </Paper>
+
+      <Paper sx={{ p: 4, mt: 4 }}>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Create provider records so patients can see and book with doctors.
         </Typography>

@@ -38,6 +38,10 @@ const serializeProfile = (row) => {
     gender: row.gender,
     bloodGroup: row.blood_group,
     abhaNumber: row.abha_number,
+    drivingLicence: row.driving_licence,
+    aadharNumber: row.aadhar_number,
+    abdmId: row.abdm_id,
+    isWalkin: row.is_walkin || false,
     baselineHeightCm: row.baseline_height_cm ? Number(row.baseline_height_cm) : null,
     baselineWeightKg: row.baseline_weight_kg ? Number(row.baseline_weight_kg) : null,
     chronicConditions: parseJsonArray(row.chronic_conditions),
@@ -80,6 +84,10 @@ class PatientModel {
         p.permanent_medications,
         p.known_allergies,
         p.emergency_contact,
+        p.driving_licence,
+        p.aadhar_number,
+        p.abdm_id,
+        p.is_walkin,
         p.created_at AS patient_created_at,
         p.updated_at AS patient_updated_at
       FROM users u
@@ -165,6 +173,111 @@ class PatientModel {
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
+    } finally {
+      client.release();
+    }
+  }
+  /**
+   * Look up an existing patient by any identity field.
+   * Returns the serialized profile or null.
+   */
+  static async lookup({ phone, email, aadharNumber, drivingLicence, abdmId }) {
+    const clauses = [];
+    const values = [];
+    let i = 1;
+    if (phone)          { clauses.push(`p.phone_number = $${i++}`);    values.push(phone); }
+    if (email)          { clauses.push(`u.email = $${i++}`);           values.push(email); }
+    if (aadharNumber)   { clauses.push(`p.aadhar_number = $${i++}`);   values.push(aadharNumber); }
+    if (drivingLicence) { clauses.push(`p.driving_licence = $${i++}`); values.push(drivingLicence); }
+    if (abdmId)         { clauses.push(`p.abdm_id = $${i++}`);         values.push(abdmId); }
+
+    if (!clauses.length) return null;
+
+    const result = await pool.query(
+      `SELECT
+        u.id AS user_id_numeric,
+        u.user_id AS user_uuid,
+        u.email,
+        u.first_name,
+        u.last_name,
+        u.phone,
+        u.address,
+        u.date_of_birth,
+        u.role,
+        u.created_at AS user_created_at,
+        u.updated_at AS user_updated_at,
+        p.patient_id,
+        p.abha_number,
+        p.first_name AS patient_first_name,
+        p.last_name AS patient_last_name,
+        p.date_of_birth AS patient_date_of_birth,
+        p.gender,
+        p.blood_group,
+        p.phone_number,
+        p.email AS patient_email,
+        p.baseline_height_cm,
+        p.baseline_weight_kg,
+        p.chronic_conditions,
+        p.permanent_medications,
+        p.known_allergies,
+        p.emergency_contact,
+        p.driving_licence,
+        p.aadhar_number,
+        p.abdm_id,
+        p.is_walkin,
+        p.created_at AS patient_created_at,
+        p.updated_at AS patient_updated_at
+      FROM patients p
+      JOIN users u ON u.user_id = p.user_id
+      WHERE ${clauses.join(' OR ')}
+      LIMIT 1`,
+      values
+    );
+    return serializeProfile(result.rows[0]);
+  }
+
+  /**
+   * Register a walk-in patient (no self-service login needed).
+   * Creates a users row + patients row in a transaction.
+   * Returns the serialized profile including the generated userId (serial int).
+   */
+  static async registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId }) {
+    const crypto = require('crypto');
+    const bcrypt = require('bcryptjs');
+
+    // Auto-generate a throw-away email if none provided, so users.email UNIQUE is satisfied
+    const effectiveEmail = email || `walkin-${crypto.randomBytes(6).toString('hex')}@walkin.internal`;
+    // Random password — walk-in patients authenticate via OTP later, not password
+    const randomPass = crypto.randomBytes(16).toString('hex');
+    const passwordHash = await bcrypt.hash(randomPass, 10);
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const userRes = await client.query(
+        `INSERT INTO users (email, password_hash, first_name, last_name, role, phone)
+         VALUES ($1, $2, $3, $4, 'patient', $5)
+         RETURNING id, user_id`,
+        [effectiveEmail, passwordHash, firstName || '', lastName || '', phone || null]
+      );
+      const { id: userId, user_id: userUuid } = userRes.rows[0];
+
+      await client.query(
+        `INSERT INTO patients (
+          user_id, first_name, last_name, phone_number, email,
+          gender, date_of_birth, aadhar_number, driving_licence, abdm_id, is_walkin
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true)`,
+        [userUuid, firstName || null, lastName || null, phone || null,
+         email || null, gender || null, dateOfBirth || null,
+         aadharNumber || null, drivingLicence || null, abdmId || null]
+      );
+
+      await client.query('COMMIT');
+      return this.getProfileByUserId(userId);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
     } finally {
       client.release();
     }

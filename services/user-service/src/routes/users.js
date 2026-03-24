@@ -5,8 +5,8 @@ const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 
-// Get all users (admin or doctor)
-router.get('/', authMiddleware, roleMiddleware('admin', 'doctor'), async (req, res, next) => {
+// Get all users (admin, doctor, or hospital)
+router.get('/', authMiddleware, roleMiddleware('admin', 'doctor', 'hospital'), async (req, res, next) => {
   try {
     const { role, isActive, limit, offset } = req.query;
     const users = await UserModel.list({
@@ -27,8 +27,8 @@ router.get('/:id', authMiddleware, async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    // Users can view themselves; admins and doctors can view others (doctors need patient info for schedules)
-    if (req.user.userId !== parseInt(id) && !['admin', 'doctor'].includes(req.user.role)) {
+    // Users can view themselves; admins, doctors, hospital and department staff can view others
+    if (req.user.userId !== parseInt(id) && !['admin', 'doctor', 'hospital', 'department_admin'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Access denied' });
     }
 

@@ -14,10 +14,12 @@ import PatientProfile from './pages/PatientProfile';
 import AdminUsers from './pages/AdminUsers';
 import HospitalAdmin from './pages/HospitalAdmin';
 import HospitalDepartment from './pages/HospitalDepartment';
+import GeoAdmin from './pages/GeoAdmin';
 import DepartmentLogin from './pages/DepartmentLogin';
 import DepartmentDashboard from './pages/DepartmentDashboard';
 import DepartmentAccess from './pages/DepartmentAccess';
 import DepartmentAppointments from './pages/DepartmentAppointments';
+import NurseDashboard from './pages/NurseDashboard';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import { useTranslation } from 'react-i18next';
@@ -56,6 +58,10 @@ function App() {
             element={user ? (user.role === 'admin' ? <AdminUsers /> : <Navigate to="/" />) : <Navigate to="/login" />}
           />
           <Route
+            path="/geo-admin"
+            element={user ? (user.role === 'admin' ? <GeoAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
+          />
+          <Route
             path="/hospital/admin"
             element={user ? (user.role === 'hospital' ? <HospitalAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
           />
@@ -67,6 +73,10 @@ function App() {
           <Route path="/department/:departmentId/login" element={<DepartmentLogin />} />
           <Route path="/department/:departmentId/dashboard" element={<DepartmentDashboard />} />
           <Route path="/department/:departmentId/appointments" element={<DepartmentAppointments />} />
+          <Route
+            path="/nurse/dashboard"
+            element={user ? (user.role === 'nurse' ? <NurseDashboard /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />}
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Box>

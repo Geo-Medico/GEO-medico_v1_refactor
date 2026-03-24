@@ -12,6 +12,7 @@ import {
   Button,
 } from '@mui/material';
 import deptApi from '../utils/deptApi';
+import SymptomBookingBot from '../components/SymptomBookingBot';
 
 const DepartmentDashboard = () => {
   const { departmentId } = useParams();
@@ -113,6 +114,10 @@ const DepartmentDashboard = () => {
           </Typography>
         </Paper>
       </Stack>
+      <SymptomBookingBot
+        departmentId={departmentId}
+        departmentName={localStorage.getItem('deptDepartmentName') || ''}
+      />
     </Container>
   );
 };

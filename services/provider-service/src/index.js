@@ -12,6 +12,7 @@ const departmentRoutes = require('./routes/departments');
 const hospitalAdminRoutes = require('./routes/hospitalAdmin');
 const departmentAuthRoutes = require('./routes/departmentAuth');
 const departmentDashboardRoutes = require('./routes/departmentDashboard');
+const bedsRoutes = require('./routes/beds');
 
 const app = express();
 const PORT = process.env.PORT || 3002;
@@ -34,6 +35,7 @@ app.use('/api/departments', departmentRoutes);
 app.use('/api/hospital-admin', authMiddleware, hospitalAdminRoutes);
 app.use('/api/department-auth', departmentAuthRoutes);
 app.use('/api/department-dashboard', departmentDashboardRoutes);
+app.use('/api/beds', bedsRoutes);
 
 // Error handling
 app.use(errorHandler);

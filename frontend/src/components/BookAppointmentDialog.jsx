@@ -31,6 +31,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay, isBefore, isWeekend, startOfDay } from 'date-fns';
 import api from '../utils/api';
+import PatientLookupField from './PatientLookupField';
 
 const APPT_TYPES = ['consultation', 'follow-up', 'telehealth', 'emergency', 'procedure'];
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -56,6 +57,10 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
 
   // ── Shared selected doctor ───────────────────────────────────────────────────
   const [selectedDoctor, setSelectedDoctor] = useState(null);
+
+  // ── Walk-in patient (hospital mode only) ─────────────────────────────────────
+  const [walkinPatient, setWalkinPatient] = useState(null);
+  const [walkinPatientId, setWalkinPatientId] = useState(null);
 
   // ── Calendar ─────────────────────────────────────────────────────────────────
   const [calMonth, setCalMonth] = useState(new Date());
@@ -83,6 +88,8 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
     setApptType('consultation');
     setApptReason('');
     setCalMonth(new Date());
+    setWalkinPatient(null);
+    setWalkinPatientId(null);
     if (mode === 'direct') fetchAllDoctors();
     else fetchHospitals();
   }, [open]);
@@ -94,6 +101,8 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
     setSlots([]);
     setSelectedSlot(null);
     setStep(0);
+    setWalkinPatient(null);
+    setWalkinPatientId(null);
     if (mode === 'direct') fetchAllDoctors();
     else fetchHospitals();
   }, [mode]);
@@ -183,8 +192,9 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
     setSubmitting(true);
     setBookStatus({ type: '', message: '' });
     try {
+      const effectivePatientId = (mode === 'hospital' && walkinPatientId) ? Number(walkinPatientId) : Number(patientId);
       await api.post('/appointments', {
-        patientId: Number(patientId),
+        patientId: effectivePatientId,
         providerId: Number(selectedDoctor.id),
         appointmentDate: selectedSlot.isoTime,
         type: apptType,
@@ -217,7 +227,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
   }, [currentDoctors, doctorSearch]);
 
   const availableSlots = useMemo(() => slots.filter((s) => s.available), [slots]);
-  const canProceedStep0 = !!selectedDoctor;
+  const canProceedStep0 = !!selectedDoctor && (mode !== 'hospital' || !!walkinPatientId);
   const canProceedStep1 = !!selectedSlot;
 
   const steps = ['Select Doctor', 'Pick Date & Time', 'Confirm'];
@@ -260,96 +270,140 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
 
             {/* Hospital cascade */}
             {mode === 'hospital' && (
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    select label="Hospital" fullWidth size="small"
-                    value={hospitalId} onChange={(e) => setHospitalId(e.target.value)}
-                    helperText="Select a hospital"
-                  >
-                    {hospitals.map((h) => (
-                      <MenuItem key={h.id} value={h.id}>{h.name || h.email || `Hospital ${h.id}`}</MenuItem>
-                    ))}
-                  </TextField>
+              <Stack spacing={2}>
+                <Grid container spacing={2}>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      select label="Hospital" fullWidth size="small"
+                      value={hospitalId} onChange={(e) => setHospitalId(e.target.value)}
+                      helperText="Select a hospital"
+                    >
+                      {hospitals.map((h) => (
+                        <MenuItem key={h.id} value={h.id}>{h.name || h.email || `Hospital ${h.id}`}</MenuItem>
+                      ))}
+                    </TextField>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      select label="Department" fullWidth size="small"
+                      value={deptId} onChange={(e) => setDeptId(e.target.value)}
+                      disabled={!hospitalId || deptLoading}
+                      helperText={!hospitalId ? 'Select hospital first' : deptLoading ? 'Loading…' : 'Select department'}
+                    >
+                      {depts.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                    </TextField>
+                  </Grid>
                 </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    select label="Department" fullWidth size="small"
-                    value={deptId} onChange={(e) => setDeptId(e.target.value)}
-                    disabled={!hospitalId || deptLoading}
-                    helperText={!hospitalId ? 'Select hospital first' : deptLoading ? 'Loading…' : 'Select department'}
-                  >
-                    {depts.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
-                  </TextField>
-                </Grid>
-              </Grid>
+
+                {/* Patient lookup / walk-in registration */}
+                <Divider />
+                <PatientLookupField
+                  onPatientFound={(p) => {
+                    setWalkinPatient(p);
+                    setWalkinPatientId(p.userId);
+                  }}
+                  onClear={() => {
+                    setWalkinPatient(null);
+                    setWalkinPatientId(null);
+                  }}
+                />
+
+                {/* Doctor dropdown — dept doctors as a select */}
+                <Divider />
+                <TextField
+                  select
+                  label="Attending Doctor"
+                  fullWidth
+                  size="small"
+                  value={selectedDoctor?.id || ''}
+                  onChange={(e) => {
+                    const doc = deptDoctors.find((d) => String(d.id) === String(e.target.value));
+                    setSelectedDoctor(doc || null);
+                  }}
+                  disabled={!deptId || deptDoctorLoading}
+                  helperText={
+                    !deptId ? 'Select a department first'
+                    : deptDoctorLoading ? 'Loading doctors…'
+                    : deptDoctors.length === 0 ? 'No doctors linked to this department yet'
+                    : 'Select the attending doctor'
+                  }
+                >
+                  <MenuItem value=""><em>— Select doctor —</em></MenuItem>
+                  {deptDoctors.map((d) => (
+                    <MenuItem key={d.id} value={d.id}>
+                      {d.name || d.email || `Dr. ${d.id}`}
+                      {d.specialization ? ` — ${d.specialization}` : ''}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
             )}
 
-            {/* Search */}
-            <TextField
-              size="small" fullWidth placeholder="Search doctor by name or specialization…"
-              value={doctorSearch} onChange={(e) => setDoctorSearch(e.target.value)}
-              disabled={(mode === 'hospital' && (!deptId || deptDoctorLoading))}
-            />
-
-            {/* Doctor list */}
-            {(mode === 'direct' ? doctorLoading : deptDoctorLoading) ? (
-              <Box sx={{ textAlign: 'center', py: 3 }}><CircularProgress size={28} /></Box>
-            ) : filteredDoctors.length === 0 ? (
-              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-                {mode === 'hospital' && !deptId ? 'Select a department to see doctors' : 'No doctors found'}
-              </Typography>
-            ) : (
-              <Box sx={{ maxHeight: 300, overflowY: 'auto' }}>
-                <Grid container spacing={1.5}>
-                  {filteredDoctors.map((doc) => {
-                    const selected = selectedDoctor?.id === doc.id;
-                    return (
-                      <Grid item xs={12} sm={6} key={doc.id}>
-                        <Paper
-                          variant="outlined"
-                          onClick={() => setSelectedDoctor(selected ? null : doc)}
-                          sx={{
-                            p: 1.5, cursor: 'pointer', borderRadius: 2,
-                            border: selected ? '2px solid' : undefined,
-                            borderColor: selected ? 'primary.main' : undefined,
-                            bgcolor: selected ? 'primary.50' : 'background.paper',
-                            '&:hover': { bgcolor: 'action.hover' },
-                          }}
-                        >
-                          <Stack direction="row" spacing={1.5} alignItems="center">
-                            <Avatar sx={{ bgcolor: selected ? 'primary.main' : 'grey.300', width: 38, height: 38 }}>
-                              {(doc.name || 'D')[0].toUpperCase()}
-                            </Avatar>
-                            <Box sx={{ flex: 1, overflow: 'hidden' }}>
-                              <Typography variant="body2" fontWeight={600} noWrap>
-                                {doc.name || doc.email || `Doctor ${doc.id}`}
-                              </Typography>
-                              {doc.specialization && (
-                                <Typography variant="caption" color="text.secondary" noWrap>
-                                  {doc.specialization}
-                                </Typography>
-                              )}
-                              {doc.city && (
-                                <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                                  📍 {doc.city}
-                                </Typography>
-                              )}
-                            </Box>
-                            {selected && <Chip label="Selected" size="small" color="primary" />}
-                          </Stack>
-                        </Paper>
-                      </Grid>
-                    );
-                  })}
-                </Grid>
-              </Box>
-            )}
-
-            {selectedDoctor && (
-              <Alert severity="info" sx={{ py: 0.5 }}>
-                Selected: <strong>{doctorLabel(selectedDoctor)}</strong>
-              </Alert>
+            {/* Direct mode: search + card grid */}
+            {mode === 'direct' && (
+              <>
+                <TextField
+                  size="small" fullWidth placeholder="Search doctor by name or specialization…"
+                  value={doctorSearch} onChange={(e) => setDoctorSearch(e.target.value)}
+                />
+                {doctorLoading ? (
+                  <Box sx={{ textAlign: 'center', py: 3 }}><CircularProgress size={28} /></Box>
+                ) : filteredDoctors.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                    No doctors found
+                  </Typography>
+                ) : (
+                  <Box sx={{ maxHeight: 300, overflowY: 'auto' }}>
+                    <Grid container spacing={1.5}>
+                      {filteredDoctors.map((doc) => {
+                        const selected = selectedDoctor?.id === doc.id;
+                        return (
+                          <Grid item xs={12} sm={6} key={doc.id}>
+                            <Paper
+                              variant="outlined"
+                              onClick={() => setSelectedDoctor(selected ? null : doc)}
+                              sx={{
+                                p: 1.5, cursor: 'pointer', borderRadius: 2,
+                                border: selected ? '2px solid' : undefined,
+                                borderColor: selected ? 'primary.main' : undefined,
+                                bgcolor: selected ? 'primary.50' : 'background.paper',
+                                '&:hover': { bgcolor: 'action.hover' },
+                              }}
+                            >
+                              <Stack direction="row" spacing={1.5} alignItems="center">
+                                <Avatar sx={{ bgcolor: selected ? 'primary.main' : 'grey.300', width: 38, height: 38 }}>
+                                  {(doc.name || 'D')[0].toUpperCase()}
+                                </Avatar>
+                                <Box sx={{ flex: 1, overflow: 'hidden' }}>
+                                  <Typography variant="body2" fontWeight={600} noWrap>
+                                    {doc.name || doc.email || `Doctor ${doc.id}`}
+                                  </Typography>
+                                  {doc.specialization && (
+                                    <Typography variant="caption" color="text.secondary" noWrap>
+                                      {doc.specialization}
+                                    </Typography>
+                                  )}
+                                  {doc.city && (
+                                    <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                                      📍 {doc.city}
+                                    </Typography>
+                                  )}
+                                </Box>
+                                {selected && <Chip label="Selected" size="small" color="primary" />}
+                              </Stack>
+                            </Paper>
+                          </Grid>
+                        );
+                      })}
+                    </Grid>
+                  </Box>
+                )}
+                {selectedDoctor && (
+                  <Alert severity="info" sx={{ py: 0.5 }}>
+                    Selected: <strong>{doctorLabel(selectedDoctor)}</strong>
+                  </Alert>
+                )}
+              </>
             )}
           </Stack>
         )}
@@ -514,6 +568,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
               <Typography variant="subtitle2" fontWeight={700} gutterBottom>Appointment Summary</Typography>
               <Grid container spacing={1}>
                 {[
+                  ...(walkinPatient ? [['Patient', `${walkinPatient.firstName} ${walkinPatient.lastName}${walkinPatient.isWalkin ? ' (walk-in)' : ''}`]] : []),
                   ['Doctor', `${selectedDoctor.name || selectedDoctor.email}${selectedDoctor.specialization ? ` (${selectedDoctor.specialization})` : ''}`],
                   ['Date', format(selectedDate, 'EEEE, MMMM d yyyy')],
                   ['Time', selectedSlot.time],

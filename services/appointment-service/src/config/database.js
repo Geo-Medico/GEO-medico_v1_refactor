@@ -34,7 +34,8 @@ const initDatabase = async () => {
       CREATE TABLE IF NOT EXISTS appointments (
         id SERIAL PRIMARY KEY,
         patient_id INTEGER NOT NULL,
-        provider_id INTEGER NOT NULL,
+        doctor_id INTEGER NOT NULL,
+        provider_id INTEGER,
         appointment_date TIMESTAMP NOT NULL,
         duration_minutes INTEGER DEFAULT 30,
         status VARCHAR(50) DEFAULT 'scheduled',
@@ -47,7 +48,7 @@ const initDatabase = async () => {
       );
 
       CREATE INDEX IF NOT EXISTS idx_appointments_patient ON appointments(patient_id);
-      CREATE INDEX IF NOT EXISTS idx_appointments_provider ON appointments(provider_id);
+      CREATE INDEX IF NOT EXISTS idx_appointments_provider ON appointments(doctor_id);
       CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(appointment_date);
       CREATE INDEX IF NOT EXISTS idx_appointments_status ON appointments(status);
 
@@ -70,7 +71,7 @@ const initDatabase = async () => {
         ADD COLUMN IF NOT EXISTS served_at TIMESTAMP;
 
       ALTER TABLE appointments
-        ADD COLUMN IF NOT EXISTS served_by_provider_id INTEGER;
+        ADD COLUMN IF NOT EXISTS served_by_doctor_id INTEGER;
 
       ALTER TABLE appointments
         ADD COLUMN IF NOT EXISTS appointment_source VARCHAR(50) DEFAULT 'direct';

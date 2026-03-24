@@ -83,7 +83,7 @@ router.post(
         type: 'CONSENT_REQUESTED',
         consentId: consent.id,
         patientId: consent.patient_id,
-        providerId: consent.provider_id,
+        providerId: consent.doctor_id,
         consentType: consent.consent_type,
         timestamp: new Date().toISOString(),
       });
@@ -110,7 +110,7 @@ router.post('/:id/approve', async (req, res, next) => {
       type: 'CONSENT_GRANTED',
       consentId: consent.id,
       patientId: consent.patient_id,
-      providerId: consent.provider_id,
+      providerId: consent.doctor_id,
       consentType: consent.consent_type,
       timestamp: new Date().toISOString(),
     });
@@ -133,7 +133,7 @@ router.post('/:id/reject', async (req, res, next) => {
       type: 'CONSENT_REJECTED',
       consentId: consent.id,
       patientId: consent.patient_id,
-      providerId: consent.provider_id,
+      providerId: consent.doctor_id,
       consentType: consent.consent_type,
       timestamp: new Date().toISOString(),
     });
@@ -165,7 +165,7 @@ router.post(
         type: 'CONSENT_GRANTED',
         consentId: consent.id,
         patientId: consent.patient_id,
-        providerId: consent.provider_id,
+        providerId: consent.doctor_id,
         consentType: consent.consent_type,
         timestamp: new Date().toISOString(),
       });

@@ -168,13 +168,17 @@ class ProviderModel {
       hospital_id: 'hospital_id',
       departmentId: 'department_id',
       department_id: 'department_id',
+      workSchedule: 'work_schedule',
+      work_schedule: 'work_schedule',
     };
 
     Object.keys(providerData).forEach((key) => {
       if (providerData[key] !== undefined && mapping[key]) {
         const column = mapping[key];
+        const val = providerData[key];
         fields.push(`${column} = $${paramIndex}`);
-        values.push(providerData[key]);
+        // Serialize plain objects to JSON string for JSONB columns
+        values.push((val !== null && typeof val === 'object' && !Array.isArray(val)) ? JSON.stringify(val) : val);
         paramIndex++;
       }
     });

@@ -2,6 +2,8 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const AppointmentModel = require('../models/Appointment');
 const { publishEvent } = require('../config/pubsub');
+const { Pool } = require('pg');
+const pool = new Pool({ host: process.env.DB_HOST, port: process.env.DB_PORT, database: process.env.DB_NAME, user: process.env.DB_USER, password: process.env.DB_PASSWORD });
 
 const router = express.Router();
 
@@ -114,7 +116,8 @@ router.post(
   '/',
   [
     body('patientId').isInt(),
-    body('providerId').isInt(),
+    body('doctorId').isInt().optional({ nullable: true }),
+    body('providerId').isInt().optional({ nullable: true }),
     body('appointmentDate').isISO8601(),
     body('type').notEmpty(),
   ],
@@ -125,11 +128,15 @@ router.post(
         return res.status(400).json({ errors: errors.array() });
       }
 
-      const { providerId, appointmentDate, durationMinutes } = req.body;
+      const { doctorId, providerId, appointmentDate, durationMinutes } = req.body;
 
-      // Check availability
+      if (!doctorId && !providerId) {
+        return res.status(400).json({ error: 'doctorId or providerId is required' });
+      }
+
+      // Check availability (doctorId is preferred; providerId kept for backward compat)
       const isAvailable = await AppointmentModel.checkAvailability(
-        providerId,
+        doctorId || providerId,
         appointmentDate,
         durationMinutes || 30
       );
@@ -145,7 +152,7 @@ router.post(
         type: 'APPOINTMENT_CREATED',
         appointmentId: appointment.id,
         patientId: appointment.patient_id,
-        providerId: appointment.provider_id,
+        providerId: appointment.doctor_id,
         appointmentDate: appointment.appointment_date,
         timestamp: new Date().toISOString(),
       });
@@ -165,6 +172,23 @@ router.post(
 router.put('/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { status } = req.body;
+
+    // Block marking as 'served' while the patient is currently admitted
+    if (status === 'served') {
+      const admCheck = await pool.query(
+        `SELECT pa.id FROM patient_admissions pa
+         JOIN appointments a ON a.id = $1
+         JOIN users u ON u.id = a.patient_id
+         WHERE pa.patient_id = u.user_id AND pa.status = 'ADMITTED'
+         LIMIT 1`,
+        [id]
+      );
+      if (admCheck.rows.length > 0) {
+        return res.status(409).json({ error: 'Cannot mark as served: patient is currently admitted. Discharge the patient first.' });
+      }
+    }
+
     const appointment = await AppointmentModel.update(id, req.body);
 
     if (!appointment) {

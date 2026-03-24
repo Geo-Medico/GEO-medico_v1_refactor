@@ -197,4 +197,86 @@ router.put(
   }
 );
 
+/**
+ * POST /api/patients/lookup
+ * Check whether a patient already exists by phone / email / aadhar / driving licence / ABDM ID.
+ * Auth required (doctor, admin, staff, or hospital roles only).
+ */
+router.post(
+  '/lookup',
+  authMiddleware,
+  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin'),
+  [
+    body('phone').optional().matches(/^\+?[\d\s\-().]{6,20}$/).withMessage('Invalid phone number'),
+    body('email').optional().isEmail().normalizeEmail(),
+    body('aadharNumber').optional().isLength({ min: 12, max: 12 }).withMessage('Aadhar must be 12 digits'),
+    body('drivingLicence').optional().isLength({ min: 4, max: 20 }),
+    body('abdmId').optional().isLength({ min: 4, max: 32 }),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+      const { phone, email, aadharNumber, drivingLicence, abdmId } = req.body;
+      if (!phone && !email && !aadharNumber && !drivingLicence && !abdmId) {
+        return res.status(400).json({ error: 'Provide at least one identity field (phone, email, aadharNumber, drivingLicence, or abdmId)' });
+      }
+      const patient = await PatientModel.lookup({ phone, email, aadharNumber, drivingLicence, abdmId });
+      if (patient) {
+        return res.json({ exists: true, patient });
+      }
+      return res.json({ exists: false });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * POST /api/patients/walkin
+ * Register a walk-in patient on behalf of a doctor / hospital staff.
+ * Auth required (doctor, admin, staff, or hospital roles only).
+ */
+router.post(
+  '/walkin',
+  authMiddleware,
+  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin'),
+  [
+    body('firstName').trim().notEmpty().withMessage('First name is required'),
+    body('lastName').optional().trim(),
+    body('phone').optional().matches(/^\+?[\d\s\-().]{6,20}$/).withMessage('Invalid phone number'),
+    body('email').optional().isEmail().normalizeEmail(),
+    body('gender').optional().isIn(['male', 'female', 'other']),
+    body('dateOfBirth').optional().isISO8601(),
+    body('aadharNumber').optional().isLength({ min: 12, max: 12 }).withMessage('Aadhar must be 12 digits'),
+    body('drivingLicence').optional().isLength({ min: 4, max: 20 }),
+    body('abdmId').optional().isLength({ min: 4, max: 32 }),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+      const { firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId } = req.body;
+
+      // Pre-check: avoid duplicate registration if identity exists
+      const existing = await PatientModel.lookup({ phone, email, aadharNumber, drivingLicence, abdmId });
+      if (existing) {
+        return res.status(409).json({
+          error: 'Patient already exists',
+          patient: existing,
+        });
+      }
+
+      const patient = await PatientModel.registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId });
+      return res.status(201).json({ patient });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 module.exports = router;

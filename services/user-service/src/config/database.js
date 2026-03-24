@@ -75,11 +75,19 @@ const initDatabase = async () => {
         permanent_medications JSONB,
         known_allergies JSONB,
         emergency_contact JSONB,
+        driving_licence VARCHAR(20),
+        aadhar_number VARCHAR(12),
+        abdm_id VARCHAR(32),
+        is_walkin BOOLEAN DEFAULT false,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_user_id ON patients(user_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_driving_licence ON patients(driving_licence) WHERE driving_licence IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_aadhar_number   ON patients(aadhar_number)   WHERE aadhar_number  IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_abdm_id         ON patients(abdm_id)          WHERE abdm_id         IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number   IS NOT NULL;
       INSERT INTO patients (
         patient_id,
         user_id,
@@ -107,6 +115,18 @@ const initDatabase = async () => {
         AND NOT EXISTS (
           SELECT 1 FROM patients p WHERE p.user_id = u.user_id
         );
+    `);
+
+    // Idempotent migrations for identity columns (existing DBs)
+    await client.query(`
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS driving_licence VARCHAR(20);
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS aadhar_number  VARCHAR(12);
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abdm_id        VARCHAR(32);
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS is_walkin      BOOLEAN DEFAULT false;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_driving_licence ON patients(driving_licence) WHERE driving_licence IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_aadhar_number   ON patients(aadhar_number)   WHERE aadhar_number  IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_abdm_id         ON patients(abdm_id)          WHERE abdm_id        IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number IS NOT NULL;
     `);
 
     console.log('User Service database initialized');

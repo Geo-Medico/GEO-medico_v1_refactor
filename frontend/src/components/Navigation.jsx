@@ -45,8 +45,9 @@ const Navigation = () => {
       return `GEO-${hospitalName}`;
     }
     if (user.role === 'doctor' || user.role === 'provider') return 'GEO-Medico Provider';
+    if (user.role === 'nurse') return 'GEO-Medico Nurse';
     if (user.role === 'patient') return 'GEO-Medico Patient';
-    if (user.role === 'admin') return 'GEO-Medico Admin';
+    if (user.role === 'admin') return 'GEOMEDICO Admin';
     return 'GEO-Medico';
   };
 
@@ -77,8 +78,12 @@ const Navigation = () => {
             ]
           : []),
         { to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> },
-        ...(user?.role === 'admin' ? [{ to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> }] : []),
+        ...(user?.role === 'admin' ? [
+          { to: '/geo-admin', label: 'GEO Admin', icon: <AdminPanelSettingsIcon /> },
+          { to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> },
+        ] : []),
         ...(user?.role === 'hospital' ? [{ to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> }] : []),
+        ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),
       ]
     : [
         { to: '/login', label: t('nav.login'), icon: <DashboardIcon /> },

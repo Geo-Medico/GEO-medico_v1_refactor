@@ -34,7 +34,7 @@ const initDatabase = async () => {
       CREATE TABLE IF NOT EXISTS consents (
         id SERIAL PRIMARY KEY,
         patient_id INTEGER NOT NULL,
-        provider_id INTEGER,
+        doctor_id INTEGER,
         consent_type VARCHAR(100) NOT NULL,
         purpose TEXT NOT NULL,
         data_scope JSONB,
@@ -48,7 +48,7 @@ const initDatabase = async () => {
       );
 
       CREATE INDEX IF NOT EXISTS idx_consents_patient ON consents(patient_id);
-      CREATE INDEX IF NOT EXISTS idx_consents_provider ON consents(provider_id);
+      CREATE INDEX IF NOT EXISTS idx_consents_provider ON consents(doctor_id);
       CREATE INDEX IF NOT EXISTS idx_consents_status ON consents(status);
       CREATE INDEX IF NOT EXISTS idx_consents_expires_at ON consents(expires_at);
     `);

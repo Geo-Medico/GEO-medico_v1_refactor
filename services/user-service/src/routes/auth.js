@@ -4,6 +4,7 @@ const { body, validationResult } = require('express-validator');
 const UserModel = require('../models/User');
 const PatientModel = require('../models/Patient');
 const { publishEvent } = require('../config/pubsub');
+const { pool } = require('../config/database');
 
 const router = express.Router();
 
@@ -21,7 +22,7 @@ router.post(
       .if((value, { req }) => req.body.role !== 'hospital')
       .trim()
       .notEmpty(),
-    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital']),
+    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse']),
     body('dateOfBirth').optional().isISO8601(),
     body('gender').optional().isLength({ max: 10 }).trim(),
     body('bloodGroup').optional().isLength({ max: 5 }).trim(),
@@ -46,6 +47,18 @@ router.post(
         gender,
         bloodGroup,
         abhaNumber,
+        // Nurse-specific
+        nurseRegistrationNumber,
+        nursingCouncilRegistration,
+        qualification,
+        specialization,
+        experienceYears,
+        licenseNumber,
+        licenseIssuingAuthority,
+        licenseValidFrom,
+        licenseValidUntil,
+        employmentType,
+        preferredShift,
       } = req.body;
 
       const existingUser = await UserModel.findByEmail(email);
@@ -65,6 +78,37 @@ router.post(
       });
 
       const normalizedRole = role || 'patient';
+
+      // Bootstrap nurse profile row
+      if (normalizedRole === 'nurse') {
+        try {
+          await pool.query(
+            `INSERT INTO nurses
+               (user_id, registration_number, nursing_council_registration, qualification,
+                specialization, experience_years, license_number, license_issuing_authority,
+                license_valid_from, license_valid_until, employment_type, preferred_shift)
+             SELECT u.user_id, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+             FROM users u WHERE u.id = $12`,
+            [
+              nurseRegistrationNumber || null,
+              nursingCouncilRegistration || null,
+              qualification || null,
+              specialization || null,
+              experienceYears ? parseInt(experienceYears) : 0,
+              licenseNumber || null,
+              licenseIssuingAuthority || null,
+              licenseValidFrom || null,
+              licenseValidUntil || null,
+              employmentType || null,
+              preferredShift || null,
+              user.id,
+            ]
+          );
+        } catch (nurseErr) {
+          console.warn('Nurse profile bootstrap failed:', nurseErr.message);
+        }
+      }
+
       if (normalizedRole === 'patient') {
         try {
           await PatientModel.upsertProfile(user.id, {

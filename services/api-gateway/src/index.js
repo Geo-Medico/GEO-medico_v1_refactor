@@ -363,12 +363,15 @@ const createProxy = (target, pathRewrite = {}) => {
 // Setup routes for each service
 app.use('/api/auth', createProxy(services.auth));
 app.use('/api/users', createProxy(services.user));
+app.use('/api/geo-admin', createProxy(services.user));
 app.use('/api/patients', createProxy(services.user));
 app.use('/api/providers', createProxy(services.provider));
 app.use('/api/departments', createProxy(services.provider));
 app.use('/api/hospital-admin', createProxy(services.provider));
 app.use('/api/department-auth', createProxy(services.provider));
 app.use('/api/department-dashboard', createProxy(services.provider));
+app.use('/api/beds', createProxy(services.provider));
+app.use('/api/nurses', createProxy(services.user));
 app.use('/api/appointments', createProxy(services.appointment));
 app.use('/api/voice-symptoms', createProxy(services.appointment));
 app.use(

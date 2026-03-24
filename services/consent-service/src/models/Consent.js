@@ -5,7 +5,7 @@ class ConsentModel {
     const { patientId, providerId, consentType, purpose, dataScope, expiresAt, status } = consentData;
 
     const result = await pool.query(
-      `INSERT INTO consents (patient_id, provider_id, consent_type, purpose, data_scope, expires_at, status)
+      `INSERT INTO consents (patient_id, doctor_id, consent_type, purpose, data_scope, expires_at, status)
        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, 'active')) RETURNING *`,
       [patientId, providerId, consentType, purpose, dataScope, expiresAt, status]
     );
@@ -19,7 +19,7 @@ class ConsentModel {
       durationMinutes: safeDuration,
     };
     const result = await pool.query(
-      `INSERT INTO consents (patient_id, provider_id, consent_type, purpose, data_scope, status)
+      `INSERT INTO consents (patient_id, doctor_id, consent_type, purpose, data_scope, status)
        VALUES ($1, $2, $3, $4, $5, 'pending') RETURNING *`,
       [patientId, providerId, consentType, purpose, scope]
     );
@@ -79,7 +79,7 @@ class ConsentModel {
     }
 
     if (filters.providerId) {
-      query += ` AND provider_id = $${paramIndex}`;
+      query += ` AND doctor_id = $${paramIndex}`;
       values.push(filters.providerId);
       paramIndex++;
     }
@@ -116,7 +116,7 @@ class ConsentModel {
     const result = await pool.query(
       `SELECT * FROM consents 
        WHERE patient_id = $1 
-         AND (provider_id = $2 OR provider_id IS NULL)
+         AND (doctor_id = $2 OR doctor_id IS NULL)
          AND consent_type = $3
          AND status = 'active'
          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)

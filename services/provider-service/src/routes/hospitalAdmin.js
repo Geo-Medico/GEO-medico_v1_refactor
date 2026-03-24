@@ -1,6 +1,7 @@
 const express = require('express');
 const ProviderModel = require('../models/Provider');
 const DepartmentModel = require('../models/Department');
+const DepartmentRolePolicy = require('../models/DepartmentRolePolicy');
 
 const router = express.Router();
 
@@ -33,6 +34,8 @@ router.post('/departments', async (req, res) => {
       targetDepartmentId = department.id;
     }
     await DepartmentModel.linkHospitalDepartment(hospitalProviderId, targetDepartmentId);
+    // Seed default role policy assignments for the newly linked department (non-fatal)
+    try { await DepartmentRolePolicy.seedDefaults(hospitalProviderId, targetDepartmentId); } catch (e) { console.warn('Role policy seed failed (non-fatal):', e.message); }
     const departments = await DepartmentModel.getForHospital(hospitalProviderId);
     res.status(201).json(departments);
   } catch (err) {
@@ -132,6 +135,38 @@ router.delete('/providers/:id', async (req, res) => {
   } catch (err) {
     console.error('Error deleting hospital provider', err);
     res.status(500).json({ error: 'Failed to delete provider' });
+  }
+});
+
+// ─── Role Policy Assignments ─────────────────────────────────────────────────
+
+// GET all 11 role rows for a department
+router.get('/departments/:deptId/role-policies', async (req, res) => {
+  try {
+    const { hospitalProviderId } = req.query;
+    const { deptId } = req.params;
+    if (!hospitalProviderId) return res.status(400).json({ error: 'hospitalProviderId is required' });
+    const policies = await DepartmentRolePolicy.getForDepartment(hospitalProviderId, deptId);
+    res.json({ policies });
+  } catch (err) {
+    console.error('Error fetching role policies', err);
+    res.status(500).json({ error: 'Failed to fetch role policies' });
+  }
+});
+
+// PUT update a single role's permissions
+router.put('/departments/:deptId/role-policies/:role', async (req, res) => {
+  try {
+    const { hospitalProviderId, ...permissions } = req.body;
+    const { deptId, role } = req.params;
+    if (!hospitalProviderId) return res.status(400).json({ error: 'hospitalProviderId is required' });
+    const updated = await DepartmentRolePolicy.upsertRole(
+      hospitalProviderId, deptId, decodeURIComponent(role), permissions
+    );
+    res.json({ policy: updated });
+  } catch (err) {
+    console.error('Error updating role policy', err);
+    res.status(500).json({ error: 'Failed to update role policy' });
   }
 });
 

@@ -9,9 +9,14 @@ import {
   Paper,
   Alert,
   MenuItem,
+  CircularProgress,
+  Chip,
 } from '@mui/material';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import api from '../utils/api';
 
 const Register = () => {
   const location = useLocation();
@@ -31,15 +36,48 @@ const Register = () => {
     gender: '',
     bloodGroup: '',
     abhaNumber: '',
+    // Nurse-specific
+    nurseRegistrationNumber: '',
+    nursingCouncilRegistration: '',
+    qualification: '',
+    specialization: '',
+    experienceYears: '',
+    licenseNumber: '',
+    licenseIssuingAuthority: '',
+    licenseValidFrom: '',
+    licenseValidUntil: '',
+    employmentType: '',
+    preferredShift: '',
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [nurseRegValidation, setNurseRegValidation] = useState({ status: 'idle', message: '' }); // idle | checking | valid | invalid
   const { register } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    // Reset validation if user edits the registration number
+    if (e.target.name === 'nurseRegistrationNumber') {
+      setNurseRegValidation({ status: 'idle', message: '' });
+    }
+  };
+
+  const handleValidateNurseReg = async () => {
+    if (!formData.nurseRegistrationNumber.trim()) return;
+    setNurseRegValidation({ status: 'checking', message: '' });
+    try {
+      const res = await api.post('/nurses/validate-registration', {
+        registrationNumber: formData.nurseRegistrationNumber,
+      });
+      setNurseRegValidation({
+        status: res.data.valid ? 'valid' : 'invalid',
+        message: res.data.message,
+      });
+    } catch (err) {
+      setNurseRegValidation({ status: 'invalid', message: 'Could not validate — please check format' });
+    }
   };
 
   const handleServicesChange = (e) => {
@@ -177,10 +215,151 @@ const Register = () => {
             >
               <MenuItem value="patient">{t('roles.patient')}</MenuItem>
               <MenuItem value="doctor">{t('roles.doctor')}</MenuItem>
+              <MenuItem value="nurse">Nurse</MenuItem>
               <MenuItem value="hospital">{t('roles.hospital')}</MenuItem>
               <MenuItem value="staff">{t('roles.staff')}</MenuItem>
-              <MenuItem value="admin">{t('roles.admin')}</MenuItem>
             </TextField>
+            {formData.role === 'nurse' && (
+              <>
+                {/* Registration Number with inline validation */}
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', mt: 1 }}>
+                  <TextField
+                    margin="normal"
+                    required
+                    fullWidth
+                    label="Nursing Council Registration Number"
+                    name="nurseRegistrationNumber"
+                    placeholder="e.g. MH/2020/12345"
+                    value={formData.nurseRegistrationNumber}
+                    onChange={handleChange}
+                    helperText="Format: STATE/YEAR/NUMBER (e.g. MH/2020/12345)"
+                    error={nurseRegValidation.status === 'invalid'}
+                    sx={{ mt: 0 }}
+                  />
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    onClick={handleValidateNurseReg}
+                    disabled={!formData.nurseRegistrationNumber.trim() || nurseRegValidation.status === 'checking'}
+                    sx={{ mt: 2, minWidth: 100, height: 40, flexShrink: 0 }}
+                  >
+                    {nurseRegValidation.status === 'checking' ? <CircularProgress size={16} /> : 'Validate'}
+                  </Button>
+                </Box>
+                {nurseRegValidation.status !== 'idle' && nurseRegValidation.status !== 'checking' && (
+                  <Chip
+                    size="small"
+                    icon={nurseRegValidation.status === 'valid' ? <CheckCircleOutlineIcon /> : <ErrorOutlineIcon />}
+                    label={nurseRegValidation.message}
+                    color={nurseRegValidation.status === 'valid' ? 'success' : 'error'}
+                    sx={{ mb: 1 }}
+                  />
+                )}
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Nursing Council (full name)"
+                  name="nursingCouncilRegistration"
+                  placeholder="e.g. Maharashtra Nursing Council"
+                  value={formData.nursingCouncilRegistration}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  label="Qualification"
+                  name="qualification"
+                  placeholder="e.g. B.Sc Nursing, GNM, ANM"
+                  value={formData.qualification}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Specialization"
+                  name="specialization"
+                  placeholder="e.g. Critical Care, Pediatrics"
+                  value={formData.specialization}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  type="number"
+                  label="Years of Experience"
+                  name="experienceYears"
+                  value={formData.experienceYears}
+                  onChange={handleChange}
+                  inputProps={{ min: 0, max: 50 }}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="License Number"
+                  name="licenseNumber"
+                  value={formData.licenseNumber}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="License Issuing Authority"
+                  name="licenseIssuingAuthority"
+                  placeholder="e.g. Indian Nursing Council"
+                  value={formData.licenseIssuingAuthority}
+                  onChange={handleChange}
+                />
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                  <TextField
+                    margin="normal"
+                    fullWidth
+                    type="date"
+                    label="License Valid From"
+                    name="licenseValidFrom"
+                    value={formData.licenseValidFrom}
+                    onChange={handleChange}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                  <TextField
+                    margin="normal"
+                    fullWidth
+                    type="date"
+                    label="License Valid Until"
+                    name="licenseValidUntil"
+                    value={formData.licenseValidUntil}
+                    onChange={handleChange}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Box>
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  select
+                  label="Employment Type"
+                  name="employmentType"
+                  value={formData.employmentType}
+                  onChange={handleChange}
+                >
+                  {['FULL_TIME','PART_TIME','CONTRACT','VISITING','TRAINEE','VOLUNTEER'].map((v) => (
+                    <MenuItem key={v} value={v}>{v.replace('_',' ')}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  select
+                  label="Preferred Shift"
+                  name="preferredShift"
+                  value={formData.preferredShift}
+                  onChange={handleChange}
+                >
+                  {['DAY','NIGHT','ROTATING','FLEXIBLE'].map((v) => (
+                    <MenuItem key={v} value={v}>{v}</MenuItem>
+                  ))}
+                </TextField>
+              </>
+            )}
             {formData.role === 'patient' && (
               <>
                 <TextField

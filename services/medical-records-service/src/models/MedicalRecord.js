@@ -1,12 +1,11 @@
 const { pool } = require('../config/database');
 const { getCollection } = require('../config/mongo');
-const { aliasProviderId, aliasProviderIdArray } = require('../utils/providerAlias');
+const { aliasProviderIdArray } = require('../utils/providerAlias');
 
 const collectionName = 'medical_records';
 
 const normalizeRecordRow = (row) => {
   if (!row) return row;
-  aliasProviderId(row);
   if (row.labs) {
     row.labs = aliasProviderIdArray(row.labs);
   }
@@ -41,6 +40,7 @@ class MedicalRecordModel {
   static async create(recordData) {
     const {
       patientId,
+      doctorId,
       providerId,
       appointmentId,
       recordType,
@@ -56,14 +56,19 @@ class MedicalRecordModel {
       voiceTranscript,
     } = recordData;
 
+    // Backward compat: old code passed providerId for the doctor; new code passes doctorId
+    const actualDoctorId = doctorId || providerId;
+    const actualProviderId = doctorId ? (providerId || null) : null;
+
     const result = await pool.query(
       `INSERT INTO medical_records 
-       (patient_id, doctor_id, appointment_id, record_type, title, description, diagnosis, medications, 
+       (patient_id, doctor_id, provider_id, appointment_id, record_type, title, description, diagnosis, medications, 
         lab_results, file_url, file_type, visit_date, is_sensitive, ai_suggested, voice_transcript)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *, doctor_id AS provider_id`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
       [
         patientId,
-        providerId,
+        actualDoctorId,
+        actualProviderId,
         appointmentId || null,
         recordType,
         title,
@@ -86,7 +91,7 @@ class MedicalRecordModel {
 
   static async findById(id) {
     const result = await pool.query(
-          `SELECT mr.*, mr.doctor_id AS provider_id,
+          `SELECT mr.*,
               p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
               labs.labs AS labs, vitals.vitals AS vitals,
               prov.name AS provider_name
@@ -123,7 +128,7 @@ class MedicalRecordModel {
   }
 
   static async list(filters = {}) {
-    let query = `SELECT mr.*, mr.doctor_id AS provider_id,
+    let query = `SELECT mr.*,
             p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
                         labs.labs AS labs, vitals.vitals AS vitals,
                         prov.name AS provider_name
@@ -202,7 +207,8 @@ class MedicalRecordModel {
   static async update(id, recordData) {
     const fieldMap = {
       patientId: 'patient_id',
-      providerId: 'doctor_id',
+      doctorId: 'doctor_id',
+      providerId: 'provider_id',
       recordType: 'record_type',
       title: 'title',
       description: 'description',
