@@ -4,7 +4,7 @@ This guide covers what the project is, what services it has, and step-by-step in
 
 ## What this project is
 - Multi-service healthcare platform with API gateway and React frontend.
-- Services: user, provider, appointment, medical-records (with prescriptions), consent, billing, analytics.
+- Services: user, provider, appointment, medical-records (with prescriptions), consent, billing, analytics, **virtual care & home based care**.
 - Data: PostgreSQL (primary), optional MongoDB for medical-records sync; GCP Pub/Sub/BQ configs present but optional for local/dev.
 - Frontend: Vite + React (port 3088 by default in this repo).
 - Gateway: Express proxy (port 8088 by default).
@@ -19,6 +19,7 @@ This guide covers what the project is, what services it has, and step-by-step in
 - Analytics Service (3007): ingest events, basic analytics storage (BigQuery hooks optional).
 - API Gateway (8088): single entrypoint, proxies to all services, rewrites /api/medical-records to /api/records.
 - Frontend (3088): React UI for patients/doctors/admin; uses gateway at VITE_API_URL.
+- Virtual Care System (via user-service): virtual homes, care templates, care centers, member management, patient enrollment, home registrations, referrals. API base: `/api/virtual-care`.
 
 ## Data model (core tables)
 - users: id, email, password_hash, names, role, phone, dob, is_verified, timestamps.
@@ -30,6 +31,19 @@ This guide covers what the project is, what services it has, and step-by-step in
 - subscriptions: id, user_id, plan_name, billing_cycle, amount/currency, status, start/end, next_billing_date, payment_method JSONB.
 - transactions: id, user_id, subscription_id, amount/currency, status, transaction_type, payment_method, reference, metadata JSONB, processed_at.
 - analytics_events: id, event_type, user_id, session_id, event_data JSONB, ip, user_agent, timestamp.
+
+Virtual Care tables (added via patch-virtual-care.sql)
+- virtual_homes: id, name, description, address, city, state, phone, email, is_active, timestamps.
+- virtual_care_templates: id, name, description, care_type, color, icon, is_active (seeded with 8 defaults).
+- virtual_care_centers: id, virtual_home_id (FK), template_id (FK), name, description, is_active, timestamps.
+- virtual_care_members: id, center_id (FK), provider_id (FK), member_role (lead_doctor/member/support), joined_at.
+- virtual_care_enrollments: id, center_id (FK), patient_id (FK), enrolled_at, discharged_at, notes.
+- home_registrations: id, user_id (FK), address, city, state, pin_code, primary_conditions JSONB, assigned_virtual_home_id (FK), assigned_virtual_care_id (FK), is_active, timestamps.
+- referrals: id, from_provider_id, patient_id, to_provider_id, to_virtual_care_id, referral_reason, clinical_notes, priority (routine/urgent/emergency), status (pending/accepted/completed/declined), timestamps.
+
+Altered tables
+- appointments: added virtual_care_id INTEGER REFERENCES virtual_care_centers(id).
+- medical_records: added virtual_care_id INTEGER REFERENCES virtual_care_centers(id); added care_context VARCHAR(50) DEFAULT 'clinic' (values: clinic/hospital/virtual_care/home).
 
 Relationships (primary ones)
 - users 1..* appointments (patient_id)
@@ -114,9 +128,20 @@ erDiagram
 - VITE_API_URL (frontend) -> gateway base URL, e.g. http://localhost:8088/api
 - Optional: GCP_PUBSUB_ENABLED, MONGODB_URI, etc.
 
+## User roles
+- patient: book appointments, view records, consent, home registration.
+- doctor: appointments, diagnose, prescriptions, voice notes, virtual care team member.
+- nurse: patient queue, vitals, ward.
+- hospital: bed management, departments, billing.
+- staff: department-level scheduling.
+- admin: full platform access; created by existing admin only (not self-registerable).
+- virtualcare_admin: create/manage care centers under a virtual home, enroll patients, referrals.
+- virtualhome_admin: create/manage virtual homes, assign home registrations to sub-systems, oversee all care centers in the home.
+
 ## API docs (Swagger)
-- Swagger UI is exposed by the API Gateway at `/api/docs` (e.g., http://localhost:8088/api/docs). It documents proxied routes such as auth, providers, appointments, medical-records, billing, etc.
-- Health: gateway `/health`; services `/health` on their respective ports (3001–3007).
+- Swagger UI is exposed by the API Gateway at `/api/docs` (e.g., http://localhost:8088/api/docs). It documents proxied routes such as auth, providers, appointments, medical-records, billing, **virtual-care**, etc.
+- Virtual Care routes: `GET/POST /api/virtual-care/homes`, `/api/virtual-care/templates`, `/api/virtual-care/centers`, `/api/virtual-care/centers/:id/members`, `/api/virtual-care/centers/:id/enroll`, `/api/virtual-care/home-registration`, `/api/virtual-care/referrals`.
+- Health: gateway `/health`; services `/health` on their respective ports (3001ï¿½3007).
 - Example curl via gateway: `curl -H "Authorization: Bearer <TOKEN>" "http://localhost:8088/api/appointments"`
 
 ## Run locally (Windows PowerShell)
@@ -194,7 +219,7 @@ Health endpoints:
 
 ## Troubleshooting
 - 404s from frontend usually mean VITE_API_URL not pointing to the gateway or gateway not running.
-- Check service health endpoints (ports 3001–3007) and gateway /health on its port.
+- Check service health endpoints (ports 3001ï¿½3007) and gateway /health on its port.
 - Review logs: container logs (`docker logs <id>`), `kubectl logs`, or service console output.
 
 ## Deploy order (recommended)
@@ -205,5 +230,7 @@ Health endpoints:
 
 ## Credentials and demo
 - Create accounts via the frontend Register flow or POST to /api/auth/register through the gateway.
-- Seed data: use init-db.sql for reference; add your own seed scripts if needed.
+- Roles available on Register page: patient, doctor, nurse, hospital, staff, virtualcare_admin, virtualhome_admin.
+- admin role: elevated by an existing admin via the Admin Users panel (/admin/users).
+- Seed data: use init-db.sql + patch-virtual-care.sql for reference; 8 default Virtual Care templates are seeded automatically.
 

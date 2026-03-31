@@ -1,9 +1,52 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
+const bcrypt = require('bcryptjs');
 const UserModel = require('../models/User');
+const { pool } = require('../config/database');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
+
+// POST /api/users/admin-create — admin creates a user that is auto-approved
+router.post(
+  '/admin-create',
+  authMiddleware,
+  roleMiddleware('admin'),
+  [
+    body('email').isEmail().normalizeEmail(),
+    body('password').isLength({ min: 8 }),
+    body('firstName').trim().notEmpty(),
+    body('lastName').trim().notEmpty(),
+    body('role').isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'virtualcare_admin', 'virtualhome_admin']),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+      const SINGLETON_ROLES = ['admin', 'virtualcare_admin', 'virtualhome_admin'];
+      if (SINGLETON_ROLES.includes(req.body.role)) {
+        const count = await UserModel.countByRole(req.body.role);
+        if (count > 0) {
+          const label = req.body.role === 'admin' ? 'Super admin'
+            : req.body.role === 'virtualcare_admin' ? 'Virtual Care Admin'
+            : 'Virtual Home Admin';
+          return res.status(409).json({
+            error: `${label} already exists. Only one account is allowed for this role.`,
+          });
+        }
+      }
+
+      const existing = await UserModel.findByEmail(req.body.email);
+      if (existing) return res.status(409).json({ error: 'Email already registered' });
+
+      const user = await UserModel.create({ ...req.body, approvalStatus: 'approved' });
+      res.status(201).json({ message: 'User created', user });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // Get all users (admin, doctor, or hospital)
 router.get('/', authMiddleware, roleMiddleware('admin', 'doctor', 'hospital'), async (req, res, next) => {
@@ -16,6 +59,19 @@ router.get('/', authMiddleware, roleMiddleware('admin', 'doctor', 'hospital'), a
       offset: offset ? parseInt(offset) : undefined,
     });
 
+    res.json({ users, count: users.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ── Approval workflow (admin only) ──────────────────────────────────────────
+// MUST be before /:id routes so Express doesn't treat 'pending'/'approve'/'reject' as an ID
+
+// GET /api/users/pending  — list users awaiting approval
+router.get('/pending', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+  try {
+    const users = await UserModel.list({ approvalStatus: 'pending' });
     res.json({ users, count: users.length });
   } catch (error) {
     next(error);
@@ -96,5 +152,38 @@ router.delete('/:id', authMiddleware, roleMiddleware('admin'), async (req, res, 
     next(error);
   }
 });
+
+// PATCH /api/users/:id/approve
+router.patch('/:id/approve', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+  try {
+    const user = await UserModel.setApprovalStatus(req.params.id, 'approved', req.user.userId, null);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json({ message: 'User approved', user });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/users/:id/reject
+router.patch(
+  '/:id/reject',
+  authMiddleware,
+  roleMiddleware('admin'),
+  [body('reason').optional().trim()],
+  async (req, res, next) => {
+    try {
+      const user = await UserModel.setApprovalStatus(
+        req.params.id,
+        'rejected',
+        req.user.userId,
+        req.body.reason || null
+      );
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      res.json({ message: 'User rejected', user });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 module.exports = router;

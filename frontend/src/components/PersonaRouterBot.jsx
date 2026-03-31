@@ -1,162 +1,310 @@
-import React, { useMemo, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Paper, Typography, IconButton, Button, Divider, Stack, Chip } from '@mui/material';
+import {
+  Box, Paper, Typography, IconButton, Button,
+  Divider, Stack, Chip, TextField, CircularProgress, Avatar,
+} from '@mui/material';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import CloseIcon from '@mui/icons-material/Close';
+import SendIcon from '@mui/icons-material/Send';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
 import { useAuth } from '../context/AuthContext';
+import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 
-const personaRoutes = {
-  patient: '/dashboard',
-  doctor: '/dashboard',
-  nurse: '/appointments',
-  admin: '/admin/users',
-  pharmacy: '/billing',
+const TEAL = '#00796B';
+const NAVY = '#1A2332';
+
+const PERSONA_ROUTES = {
+  patient: '/login?persona=patient',
+  doctor: '/login?persona=doctor',
+  hospital: '/register?role=hospital',
+  nurse: '/login?persona=nurse',
+  pharmacy: '/login?persona=pharmacy',
 };
 
-const PersonaRouterBot = () => {
-  const [open, setOpen] = useState(true);
-  const [selection, setSelection] = useState('');
-  const { user } = useAuth();
-  const navigate = useNavigate();
+const SYSTEM_PROMPT = `You are Abhi, GeoMedico's smart AI receptionist. GeoMedico is India's intelligent healthcare platform connecting patients, doctors, hospitals, labs, pharmacies, ambulances, insurance and more.
+
+Your job:
+1. Understand what the user needs and respond in 1-2 warm, helpful sentences.
+2. At the END of EVERY response append exactly ONE of these tags (no exceptions):
+   [PERSONA:patient] [PERSONA:doctor] [PERSONA:hospital] [PERSONA:nurse] [PERSONA:pharmacy] [PERSONA:none]
+
+Routing rules:
+- book/appointment/symptom/health/sick/patient/consult/test/lab -> [PERSONA:patient]
+- doctor/schedule/calendar/clinic/prescription/specialist/duty -> [PERSONA:doctor]
+- hospital/admin/bed/ward/department/admission/discharge/roster -> [PERSONA:hospital]
+- nurse/nursing/ward -> [PERSONA:nurse]
+- pharmacy/drug/medicine/inventory -> [PERSONA:pharmacy]
+- unclear/general/greeting -> [PERSONA:none]
+
+Keep response friendly and brief. Never list menu options.`;
+
+const parsePersona = (text) => {
+  const match = text.match(/\[PERSONA:(\w+)\]/i);
+  return match ? match[1].toLowerCase() : null;
+};
+
+const stripTag = (text) => text.replace(/\[PERSONA:\w+\]/gi, '').trim();
+
+const PersonaRouterBot = ({ open, onToggle }) => {
   const { t } = useTranslation();
 
-  const personaOptions = useMemo(
-    () => [
-      { id: 'patient', label: t('roles.patient') },
-      { id: 'doctor', label: t('roles.doctor') },
-      { id: 'nurse', label: t('roles.nurse') },
-      { id: 'admin', label: t('roles.admin') },
-      { id: 'pharmacy', label: t('roles.pharmacy') },
-    ],
-    [t]
-  );
-
-  const messages = useMemo(() => {
-    const base = [{ from: 'bot', text: t('persona.bot.welcome') }];
-    if (!selection) return base;
-    const selectedPersona = personaOptions.find((p) => p.id === selection);
-    const selectionCopy = t(`persona.bot.copy.${selection}`, {
-      defaultValue: t('persona.bot.fallback'),
-    });
-    return [
-      ...base,
-      { from: 'user', text: selectedPersona?.label || selection },
-      { from: 'bot', text: selectionCopy },
-    ];
-  }, [selection, personaOptions, t]);
-
-  const goToPortal = () => {
-    const target = personaRoutes[selection] || '/login';
-    navigate(target);
-    setOpen(false);
+  const PERSONA_LABELS = {
+    patient: t('persona.bot.labels.patient'),
+    doctor: t('persona.bot.labels.doctor'),
+    hospital: t('persona.bot.labels.hospital'),
+    nurse: t('persona.bot.labels.nurse'),
+    pharmacy: t('persona.bot.labels.pharmacy'),
   };
 
-  const goToLogin = () => {
-    navigate(`/login?persona=${selection || 'patient'}`);
-    setOpen(false);
+  const QUICK_CHIPS = [
+    { label: t('persona.bot.quick.appointment'), msg: 'I want to book a doctor appointment' },
+    { label: t('persona.bot.quick.doctorSchedule'), msg: 'I am a doctor and need to check my schedule' },
+    { label: t('persona.bot.quick.hospitalAdmin'), msg: 'I manage a hospital and need admin access' },
+    { label: t('persona.bot.quick.pharmacy'), msg: 'I need pharmacy management tools' },
+  ];
+
+  const [messages, setMessages] = useState(() => [
+    { from: 'bot', text: t('persona.bot.abhi.welcome'), persona: null },
+  ]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [detectedPersona, setDetectedPersona] = useState(null);
+  const messagesEndRef = useRef(null);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+
+  const sendMessage = async (text) => {
+    if (!text.trim() || loading) return;
+    const userText = text.trim();
+    setInput('');
+    setDetectedPersona(null);
+
+    const newMessages = [...messages, { from: 'user', text: userText }];
+    setMessages(newMessages);
+    setLoading(true);
+    setTimeout(scrollToBottom, 50);
+
+    const llmHistory = newMessages.map((m) => ({
+      role: m.from === 'bot' ? 'assistant' : 'user',
+      content: m.text,
+    }));
+
+    try {
+      const res = await axios.post('/api/llm/chat', {
+        messages: llmHistory,
+        context: SYSTEM_PROMPT,
+      });
+      const raw = res.data?.reply || "I'm here to help! Could you tell me more?";
+      const persona = parsePersona(raw);
+      const clean = stripTag(raw);
+      setMessages((prev) => [...prev, { from: 'bot', text: clean, persona }]);
+      if (persona && persona !== 'none') setDetectedPersona(persona);
+    } catch {
+      const lower = userText.toLowerCase();
+      let fp = 'none';
+      if (/book|appoint|patient|symptom|sick|consult|health|test|lab/.test(lower)) fp = 'patient';
+      else if (/schedule|calendar|clinic|duty|prescription|specialist/.test(lower)) fp = 'doctor';
+      else if (/hospital|admin|bed|ward|department|admission/.test(lower)) fp = 'hospital';
+      else if (/nurse|nursing/.test(lower)) fp = 'nurse';
+      else if (/pharmacy|drug|medicine|inventory/.test(lower)) fp = 'pharmacy';
+
+      const fallback = fp !== 'none'
+        ? t('persona.bot.goTo', { portal: t(`persona.bot.labels.${fp}`) })
+        : "I'm here to help! You can book appointments, manage hospitals, check schedules, and more.";
+      setMessages((prev) => [...prev, { from: 'bot', text: fallback, persona: fp !== 'none' ? fp : null }]);
+      if (fp !== 'none') setDetectedPersona(fp);
+    } finally {
+      setLoading(false);
+      setTimeout(scrollToBottom, 80);
+    }
   };
 
-  const goToRegister = () => {
-    navigate(`/register?persona=${selection || 'patient'}`);
-    setOpen(false);
+  const handleRedirect = (persona) => {
+    navigate(user ? '/dashboard' : (PERSONA_ROUTES[persona] || '/login'));
+    onToggle();
   };
 
+  const handleKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); }
+  };
+
+  // -- Collapsed FAB --
   if (!open) {
     return (
-      <IconButton
-        color="primary"
-        onClick={() => setOpen(true)}
-        sx={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1200, boxShadow: 3, bgcolor: 'white' }}
-        aria-label="Open persona router"
+      <Box
+        onClick={onToggle}
+        sx={{
+          position: 'fixed', bottom: 24, right: 24, zIndex: 1300,
+          width: 56, height: 56, borderRadius: '50%',
+          bgcolor: TEAL, color: '#fff',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', boxShadow: '0 4px 20px rgba(0,121,107,0.45)',
+          transition: 'transform 0.2s',
+          '&:hover': { transform: 'scale(1.08)' },
+        }}
+        aria-label="Open Abhi chat"
       >
         <ChatBubbleOutlineIcon />
-      </IconButton>
+      </Box>
     );
   }
 
+  // -- Chat panel --
   return (
     <Paper
-      elevation={6}
+      elevation={8}
       sx={{
-        position: 'fixed',
-        bottom: 16,
-        right: 16,
-        width: 340,
-        maxWidth: '90vw',
-        borderRadius: 2,
-        overflow: 'hidden',
-        zIndex: 1300,
+        position: 'fixed', bottom: 16, right: 16,
+        width: 360, maxWidth: '94vw',
+        borderRadius: 3, overflow: 'hidden', zIndex: 1300,
+        display: 'flex', flexDirection: 'column',
+        boxShadow: '0 16px 48px rgba(0,0,0,0.18)',
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.5, bgcolor: 'primary.main', color: 'white' }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-          {t('persona.bot.title')}
-        </Typography>
-        <IconButton size="small" onClick={() => setOpen(false)} aria-label={t('common.close')} sx={{ color: 'white' }}>
+      {/* Header */}
+      <Box sx={{ display: 'flex', alignItems: 'center', px: 2, py: 1.5, bgcolor: TEAL, color: '#fff' }}>
+        <Avatar sx={{ bgcolor: 'rgba(255,255,255,0.2)', width: 32, height: 32, mr: 1.2 }}>
+          <SmartToyIcon sx={{ fontSize: 18 }} />
+        </Avatar>
+        <Box sx={{ flex: 1 }}>
+          <Typography variant="subtitle2" fontWeight={700} sx={{ lineHeight: 1.2 }}>Abhi</Typography>
+          <Typography variant="caption" sx={{ opacity: 0.75, fontSize: '0.65rem' }}>
+            {t('persona.bot.abhi.status')}
+          </Typography>
+        </Box>
+        <IconButton size="small" onClick={onToggle} sx={{ color: 'rgba(255,255,255,0.8)', p: 0.5 }}>
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
 
-      <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        <Stack spacing={1} sx={{ maxHeight: 180, overflowY: 'auto' }}>
-          {messages.map((msg, idx) => (
+      {/* Messages */}
+      <Box sx={{
+        flex: 1, overflowY: 'auto', p: 1.5,
+        display: 'flex', flexDirection: 'column', gap: 1,
+        minHeight: 220, maxHeight: 320,
+        bgcolor: '#F7F9FC',
+      }}>
+        {messages.map((msg, i) => (
+          <Box key={i} sx={{ display: 'flex', justifyContent: msg.from === 'user' ? 'flex-end' : 'flex-start' }}>
             <Box
-              key={`${msg.from}-${idx}`}
               sx={{
-                alignSelf: msg.from === 'bot' ? 'flex-start' : 'flex-end',
-                bgcolor: msg.from === 'bot' ? 'grey.100' : 'primary.light',
-                color: msg.from === 'bot' ? 'text.primary' : 'white',
-                px: 1.5,
-                py: 1,
-                borderRadius: 1.5,
-                boxShadow: 1,
+                maxWidth: '82%', px: 1.5, py: 1, borderRadius: 2,
+                bgcolor: msg.from === 'bot' ? '#fff' : TEAL,
+                color: msg.from === 'bot' ? NAVY : '#fff',
+                boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+                fontSize: '0.855rem', lineHeight: 1.55,
               }}
             >
-              <Typography variant="body2">{msg.text}</Typography>
+              <Typography variant="body2" sx={{ fontSize: 'inherit', lineHeight: 'inherit' }}>
+                {msg.text}
+              </Typography>
+              {msg.from === 'bot' && msg.persona && msg.persona !== 'none' && (
+                <Button
+                  size="small"
+                  endIcon={<ArrowForwardIcon />}
+                  onClick={() => handleRedirect(msg.persona)}
+                  sx={{
+                    mt: 1, bgcolor: `${TEAL}15`, color: TEAL,
+                    borderRadius: 1.5, fontSize: '0.72rem', fontWeight: 700, px: 1.2, py: 0.4,
+                    '&:hover': { bgcolor: `${TEAL}25` },
+                  }}
+                >
+                  {t('persona.bot.goTo', { portal: t(`persona.bot.labels.${msg.persona}`) })}
+                </Button>
+              )}
             </Box>
-          ))}
-        </Stack>
-
-        <Divider />
-
-        <Stack direction="row" flexWrap="wrap" gap={1}>
-          {personaOptions.map((role) => (
-            <Chip
-              key={role.id}
-              label={role.label}
-              color={selection === role.id ? 'primary' : 'default'}
-              variant={selection === role.id ? 'filled' : 'outlined'}
-              onClick={() => setSelection(role.id)}
-            />
-          ))}
-        </Stack>
-
-        <Divider />
-
-        {selection ? (
-          <Stack spacing={1}>
-            {user ? (
-              <Button variant="contained" fullWidth onClick={goToPortal} endIcon={<ArrowForwardIcon />}>
-                {t('persona.bot.cta.portal')}
-              </Button>
-            ) : (
-              <>
-                <Button variant="contained" fullWidth onClick={goToLogin} endIcon={<ArrowForwardIcon />}>
-                  {t('persona.bot.cta.login')}
-                </Button>
-                <Button variant="outlined" fullWidth onClick={goToRegister}>
-                  {t('persona.bot.cta.register')}
-                </Button>
-              </>
-            )}
-          </Stack>
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            {t('persona.bot.prompt')}
-          </Typography>
+          </Box>
+        ))}
+        {loading && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 1 }}>
+            <CircularProgress size={14} sx={{ color: TEAL }} />
+            <Typography variant="caption" color="text.secondary">
+              {t('persona.bot.abhi.thinking')}
+            </Typography>
+          </Box>
         )}
+        <div ref={messagesEndRef} />
+      </Box>
+
+      {/* Quick chips - shown only before any user message */}
+      {messages.length <= 1 && (
+        <>
+          <Divider />
+          <Box sx={{ px: 1.5, py: 1, bgcolor: '#fff' }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5, fontSize: '0.68rem' }}>
+              {t('persona.bot.abhi.quickLabel')}
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" gap={0.6}>
+              {QUICK_CHIPS.map((c) => (
+                <Chip
+                  key={c.label}
+                  label={c.label}
+                  size="small"
+                  onClick={() => sendMessage(c.msg)}
+                  sx={{ fontSize: '0.68rem', cursor: 'pointer', bgcolor: `${TEAL}12`, color: TEAL,
+                    border: `1px solid ${TEAL}30`, '&:hover': { bgcolor: `${TEAL}22` } }}
+                />
+              ))}
+            </Stack>
+          </Box>
+        </>
+      )}
+
+      {/* Sticky CTA after persona is detected */}
+      {detectedPersona && detectedPersona !== 'none' && (
+        <>
+          <Divider />
+          <Box sx={{ px: 1.5, py: 1, bgcolor: '#fff' }}>
+            <Button
+              variant="contained"
+              fullWidth
+              endIcon={<ArrowForwardIcon />}
+              onClick={() => handleRedirect(detectedPersona)}
+              sx={{ bgcolor: TEAL, color: '#fff', borderRadius: 2, fontWeight: 700, fontSize: '0.82rem',
+                '&:hover': { bgcolor: '#004D40' } }}
+            >
+              {t('persona.bot.goTo', { portal: t(`persona.bot.labels.${detectedPersona}`) })}
+            </Button>
+          </Box>
+        </>
+      )}
+
+      <Divider />
+
+      {/* Input */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, bgcolor: '#fff' }}>
+        <TextField
+          variant="outlined"
+          size="small"
+          fullWidth
+          placeholder={t('persona.bot.abhi.placeholder')}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKey}
+          disabled={loading}
+          sx={{
+            '& .MuiOutlinedInput-root': {
+              borderRadius: 3, fontSize: '0.84rem',
+              '& fieldset': { borderColor: '#E0E0E0' },
+              '&:hover fieldset': { borderColor: TEAL },
+              '&.Mui-focused fieldset': { borderColor: TEAL },
+            },
+          }}
+        />
+        <IconButton
+          onClick={() => sendMessage(input)}
+          disabled={!input.trim() || loading}
+          sx={{ bgcolor: TEAL, color: '#fff', borderRadius: 2, p: 0.9,
+            '&:hover': { bgcolor: '#004D40' },
+            '&.Mui-disabled': { bgcolor: '#ccc', color: '#fff' } }}
+        >
+          <SendIcon sx={{ fontSize: 18 }} />
+        </IconButton>
       </Box>
     </Paper>
   );

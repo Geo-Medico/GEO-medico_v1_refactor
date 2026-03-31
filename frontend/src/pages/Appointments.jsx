@@ -1833,7 +1833,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                   setDrOmFields(drOmSessionPlans[appointment.id]?.fields || { symptoms: appointment.reason || '', history: '', medications: '' });
                                   setDrOmOpen(true);
                                 }}
-                                disabled={appointment.status !== 'scheduled'}
+                                disabled={appointment.status === 'served' || appointment.status === 'cancelled' || appointment.status === 'discharged'}
                               >
                                 <SmartToyIcon fontSize="inherit" />
                               </IconButton>
@@ -1962,7 +1962,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                     );
                                     setDrOmOpen(true);
                                   }}
-                                  disabled={appointment.status !== 'scheduled'}
+                                  disabled={appointment.status === 'served' || appointment.status === 'cancelled' || appointment.status === 'discharged'}
                                 >
                                   <SmartToyIcon fontSize="inherit" />
                                 </IconButton>

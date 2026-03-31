@@ -164,6 +164,23 @@ const HospitalDepartment = () => {
     }
   };
 
+  // Auto-refresh bed queue every 30 s and on tab focus so discharges from the
+  // department portal appear without a manual page reload.
+  useEffect(() => {
+    if (!hospitalProviderId || !departmentId) return;
+    const refresh = () => {
+      if (hospitalProviderId && departmentId) {
+        api.get('/beds', { params: { departmentId, hospitalProviderId } })
+          .then((res) => setBeds({ beds: res.data?.beds || [], total: res.data?.total || 0, occupied: res.data?.occupied || 0, available: res.data?.available || 0 }))
+          .catch(() => {});
+      }
+    };
+    const interval = setInterval(refresh, 30000);
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
+  }, [hospitalProviderId, departmentId]);
+
   const loadPatients = async () => {
     if (patients.length > 0) return;
     try {

@@ -1,15 +1,22 @@
 const jwt = require('jsonwebtoken');
 
-// Decode and attach req.user from Bearer token (shared JWT_SECRET with user-service)
+// Decode and attach req.user from Bearer token.
+// Tries both JWT_SECRET (main user tokens) and DEPARTMENT_JWT_SECRET (department portal tokens)
+// so that department staff can call bed/discharge endpoints directly.
 const decodeToken = (req) => {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : auth;
   if (!token) return null;
-  try {
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
-  } catch {
-    return null;
+  const secrets = [
+    process.env.JWT_SECRET || 'your-secret-key',
+    process.env.DEPARTMENT_JWT_SECRET || 'dept-secret',
+  ];
+  for (const secret of secrets) {
+    try {
+      return jwt.verify(token, secret);
+    } catch (_) {}
   }
+  return null;
 };
 
 const authMiddleware = (req, res, next) => {

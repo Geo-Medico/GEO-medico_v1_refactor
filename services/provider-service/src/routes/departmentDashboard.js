@@ -1,5 +1,5 @@
 const express = require('express');
-const axios = require('axios');
+const { pool } = require('../config/database');
 const ProviderModel = require('../models/Provider');
 const { departmentAuth } = require('../middleware/departmentAuth');
 
@@ -13,35 +13,55 @@ router.get('/:departmentId', departmentAuth, async (req, res) => {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
-    // Doctors/providers in this department
-    const providers = await ProviderModel.list({ departmentId });
-    const doctorCount = providers.filter((p) => p.type === 'doctor').length;
+    const deptIdInt = parseInt(departmentId, 10);
 
-    // Appointment counts aggregated across providers in this department (best-effort)
-    let appointments = 0;
-    const apptBase = process.env.APPOINTMENT_SERVICE_URL || 'http://localhost:3003';
-    if (providers.length) {
-      const ids = providers.map((p) => p.id).filter(Boolean);
-      const chunks = [ids]; // simple single batch to avoid over-complicating
-      for (const chunk of chunks) {
-        for (const pid of chunk) {
-          try {
-            const resp = await axios.get(`${apptBase}/api/appointments`, { params: { providerId: pid } });
-            const count = resp.data?.count ?? (resp.data?.appointments?.length || 0) ?? 0;
-            appointments += Number(count) || 0;
-          } catch (err) {
-            // Ignore per-provider failures, continue
-          }
-        }
-      }
-    }
-    const beds = 0;
+    // Run all three queries in parallel for speed
+    const [providersResult, bedsResult, apptResult] = await Promise.all([
+      // Doctors/providers in this department
+      ProviderModel.list({ departmentId }),
+
+      // Bed counts: total, occupied (ADMITTED), available
+      pool.query(
+        `SELECT
+           COUNT(*)                                                        AS total,
+           COUNT(a.id) FILTER (WHERE a.status = 'ADMITTED')               AS occupied,
+           COUNT(*) FILTER (WHERE a.id IS NULL OR a.status != 'ADMITTED') AS available
+         FROM department_beds b
+         LEFT JOIN patient_admissions a ON a.bed_id = b.id AND a.status = 'ADMITTED'
+         WHERE b.department_id = $1 AND b.is_active = true`,
+        [deptIdInt]
+      ),
+
+      // Today's appointment count for this department
+      pool.query(
+        `SELECT COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE status IN ('scheduled','confirmed','in_progress'))  AS active,
+                COUNT(*) FILTER (WHERE status = 'completed')                               AS completed,
+                COUNT(*) FILTER (WHERE status = 'discharged')                              AS discharged
+         FROM appointments
+         WHERE department_id = $1
+           AND appointment_date = CURRENT_DATE`,
+        [deptIdInt]
+      ),
+    ]);
+
+    const providers  = providersResult;
+    const bedRow     = bedsResult.rows[0]  || {};
+    const apptRow    = apptResult.rows[0]  || {};
 
     res.json({
-      departmentId: Number(departmentId),
-      doctors: doctorCount,
-      appointments,
-      beds,
+      departmentId: deptIdInt,
+      doctors:      providers.filter((p) => p.type === 'doctor').length,
+      // Beds
+      bedsTotal:    parseInt(bedRow.total    || 0, 10),
+      bedsOccupied: parseInt(bedRow.occupied || 0, 10),
+      bedsAvailable:parseInt(bedRow.available|| 0, 10),
+      beds:         parseInt(bedRow.total    || 0, 10), // legacy field kept for compat
+      // Appointments (today)
+      appointments:         parseInt(apptRow.total     || 0, 10),
+      appointmentsActive:   parseInt(apptRow.active    || 0, 10),
+      appointmentsCompleted:parseInt(apptRow.completed || 0, 10),
+      appointmentsDischarged:parseInt(apptRow.discharged|| 0, 10),
     });
   } catch (err) {
     console.error('Department dashboard failed', err);

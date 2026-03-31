@@ -2,6 +2,13 @@ const { pool } = require('../config/database');
 const DepartmentModel = require('./Department');
 
 class ProviderModel {
+  static async listPending() {
+    const result = await pool.query(
+      'SELECT * FROM providers WHERE is_active = false ORDER BY created_at ASC'
+    );
+    return result.rows;
+  }
+
   static async create(providerData) {
     const {
       name,
@@ -25,14 +32,15 @@ class ProviderModel {
       hospitalId,
       departmentId,
       departmentIds,
+      isActive = false,
     } = providerData;
 
     const result = await pool.query(
       `INSERT INTO providers 
        (name, type, specialization, license_number, experience_years, consultation_fee, subscription_tier, bio,
         email, phone, address, city, state, zip_code, 
-        latitude, longitude, operating_hours, services, hospital_id, department_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+        latitude, longitude, operating_hours, services, hospital_id, department_id, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
        RETURNING *`,
       [
         name,
@@ -55,6 +63,7 @@ class ProviderModel {
         services,
         hospitalId || null,
         departmentId || null,
+        isActive,
       ]
     );
     const provider = result.rows[0];
@@ -73,7 +82,9 @@ class ProviderModel {
   }
 
   static async list(filters = {}) {
-    let query = 'SELECT * FROM providers WHERE is_active = true';
+    let query = filters.includeInactive
+      ? 'SELECT * FROM providers WHERE 1=1'
+      : 'SELECT * FROM providers WHERE is_active = true';
     const values = [];
     let paramIndex = 1;
 

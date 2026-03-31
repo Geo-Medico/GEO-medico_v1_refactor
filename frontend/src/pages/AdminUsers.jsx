@@ -22,9 +22,14 @@ import { useAuth } from '../context/AuthContext';
 
 const AdminUsers = () => {
   const { user } = useAuth();
-  const [doctors, setDoctors] = useState([]);
+  const [allUsers, setAllUsers] = useState([]);
   const [providers, setProviders] = useState([]);
   const [nurses, setNurses] = useState([]);
+  const [pendingUsers, setPendingUsers] = useState([]);
+  const [pendingProviders, setPendingProviders] = useState([]);
+  const [approvalStatus, setApprovalStatus] = useState({ type: '', message: '' });
+  const [rejectReason, setRejectReason] = useState({});
+  const [providerApprovalStatus, setProviderApprovalStatus] = useState({ type: '', message: '' });
   const [nurseEditForm, setNurseEditForm] = useState(null);
   const [nurseStatus, setNurseStatus] = useState({ type: '', message: '' });
   const [providerForm, setProviderForm] = useState(null);
@@ -51,14 +56,92 @@ const AdminUsers = () => {
   const [status, setStatus] = useState({ type: '', message: '' });
   const [submitting, setSubmitting] = useState(false);
   const [syncingId, setSyncingId] = useState(null);
+  const [singletonRoleTaken, setSingletonRoleTaken] = useState({});
+
+  const SINGLETON_ROLES = ['admin', 'virtualcare_admin', 'virtualhome_admin'];
 
   useEffect(() => {
     if (user?.role === 'admin') {
       loadDoctorsAndProviders();
       loadDepartments();
       loadNurses();
+      loadPendingUsers();
+      loadPendingProviders();
     }
   }, [user?.role]);
+
+  // Whenever allUsers changes recompute which singleton roles are already taken
+  useEffect(() => {
+    const taken = {};
+    SINGLETON_ROLES.forEach((role) => {
+      taken[role] = allUsers.some((u) => u.role === role);
+    });
+    setSingletonRoleTaken(taken);
+  }, [allUsers]);
+
+  const loadPendingUsers = async () => {
+    try {
+      const res = await api.get('/users/pending');
+      setPendingUsers(res.data?.users || []);
+    } catch (error) {
+      console.error('Failed to load pending users', error);
+    }
+  };
+
+  const loadPendingProviders = async () => {
+    try {
+      const res = await api.get('/providers/pending');
+      setPendingProviders(res.data?.providers || []);
+    } catch (error) {
+      console.error('Failed to load pending providers', error);
+    }
+  };
+
+  const handleApproveProvider = async (providerId) => {
+    setProviderApprovalStatus({ type: '', message: '' });
+    try {
+      await api.patch(`/providers/${providerId}/approve`);
+      setProviderApprovalStatus({ type: 'success', message: 'Provider approved successfully.' });
+      await loadPendingProviders();
+      await loadDoctorsAndProviders();
+    } catch (error) {
+      setProviderApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to approve provider' });
+    }
+  };
+
+  const handleRejectProvider = async (providerId) => {
+    setProviderApprovalStatus({ type: '', message: '' });
+    try {
+      await api.patch(`/providers/${providerId}/reject`);
+      setProviderApprovalStatus({ type: 'success', message: 'Provider request rejected.' });
+      await loadPendingProviders();
+    } catch (error) {
+      setProviderApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to reject provider' });
+    }
+  };
+
+  const handleApprove = async (userId) => {
+    setApprovalStatus({ type: '', message: '' });
+    try {
+      await api.patch(`/users/${userId}/approve`);
+      setApprovalStatus({ type: 'success', message: 'User approved successfully.' });
+      await loadPendingUsers();
+    } catch (error) {
+      setApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to approve user' });
+    }
+  };
+
+  const handleReject = async (userId) => {
+    setApprovalStatus({ type: '', message: '' });
+    try {
+      await api.patch(`/users/${userId}/reject`, { reason: rejectReason[userId] || '' });
+      setApprovalStatus({ type: 'success', message: 'User rejected.' });
+      setRejectReason((prev) => { const n = { ...prev }; delete n[userId]; return n; });
+      await loadPendingUsers();
+    } catch (error) {
+      setApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to reject user' });
+    }
+  };
 
   const loadDepartments = async () => {
     try {
@@ -80,15 +163,14 @@ const AdminUsers = () => {
 
   const loadDoctorsAndProviders = async () => {
     try {
-      const userApiBase = import.meta.env.VITE_USER_API_URL || 'http://localhost:8088/api';
-      const [doctorRes, providerRes] = await Promise.all([
-        api.get('/users', { params: { role: 'doctor' }, baseURL: userApiBase }),
-        api.get('/providers'),
+      const [userRes, providerRes] = await Promise.all([
+        api.get('/users'),
+        api.get('/providers', { params: { showAll: true } }),
       ]);
-      setDoctors(doctorRes.data?.users || []);
+      setAllUsers(userRes.data?.users || []);
       setProviders(providerRes.data?.providers || []);
     } catch (error) {
-      console.error('Failed to load doctors/providers', error);
+      console.error('Failed to load users/providers', error);
     }
   };
 
@@ -178,7 +260,7 @@ const AdminUsers = () => {
         registerPayload.lastName = '';
       }
 
-      await api.post('/auth/register', registerPayload);
+      await api.post('/users/admin-create', registerPayload);
 
       // If the new user is a doctor, also register them as a provider so patients can see them
       if (formData.role === 'doctor') {
@@ -239,9 +321,9 @@ const AdminUsers = () => {
     }
   };
 
-  const doctorHasProvider = (doctor) => {
-    if (!doctor?.email) return false;
-    return providers.some((p) => (p.email || '').toLowerCase() === doctor.email.toLowerCase());
+  const doctorHasProvider = (u) => {
+    if (!u?.email) return false;
+    return providers.some((p) => (p.email || '').toLowerCase() === u.email.toLowerCase());
   };
 
   const openProviderEdit = async (provider) => {
@@ -352,6 +434,24 @@ const AdminUsers = () => {
       setStatus({ type: 'error', message });
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Delete user account for ${u.email}? This cannot be undone.`)) return;
+    try {
+      // Also delete linked provider if one exists
+      const linkedProvider = providers.find(
+        (p) => (p.email || '').toLowerCase() === u.email.toLowerCase()
+      );
+      if (linkedProvider) {
+        await api.delete(`/providers/${linkedProvider.id}`);
+      }
+      await api.delete(`/users/${u.id}`);
+      await loadDoctorsAndProviders();
+      setStatus({ type: 'success', message: `User ${u.email} deleted.` });
+    } catch (error) {
+      setStatus({ type: 'error', message: error.response?.data?.error || 'Failed to delete user' });
     }
   };
 
@@ -476,7 +576,16 @@ const AdminUsers = () => {
               <MenuItem value="hospital">Hospital</MenuItem>
               <MenuItem value="staff">Staff</MenuItem>
               <MenuItem value="admin">Admin</MenuItem>
+              <MenuItem value="virtualcare_admin">Virtual Care Admin</MenuItem>
+              <MenuItem value="virtualhome_admin">Virtual Home Admin</MenuItem>
             </TextField>
+            {SINGLETON_ROLES.includes(formData.role) && singletonRoleTaken[formData.role] && (
+              <Alert severity="warning">
+                {formData.role === 'admin' ? 'Super Admin'
+                  : formData.role === 'virtualcare_admin' ? 'Virtual Care Admin'
+                  : 'Virtual Home Admin'} already exists. Only one account is allowed for this role.
+              </Alert>
+            )}
             {formData.role === 'hospital' && (
               <>
                 <TextField
@@ -516,7 +625,11 @@ const AdminUsers = () => {
                 </TextField>
               </>
             )}
-            <Button type="submit" variant="contained" disabled={submitting}>
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={submitting || (SINGLETON_ROLES.includes(formData.role) && singletonRoleTaken[formData.role])}
+            >
               {submitting ? 'Creating...' : 'Create User'}
             </Button>
           </Stack>
@@ -733,44 +846,71 @@ const AdminUsers = () => {
         )}
       </Paper>
 
+      {/* ------------------------------------------------------------------ */}
+      {/* Pending Provider Approvals                                          */}
+      {/* ------------------------------------------------------------------ */}
       <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Create provider records so patients can see and book with doctors.
+        <Typography variant="h6" gutterBottom>
+          Pending Provider Approvals
+          {pendingProviders.length > 0 && (
+            <Chip label={pendingProviders.length} color="warning" size="small" sx={{ ml: 1 }} />
+          )}
         </Typography>
-        <Table>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Doctors and hospitals who have submitted a provider profile. Approve to make them visible to patients.
+        </Typography>
+        {providerApprovalStatus.message && (
+          <Alert severity={providerApprovalStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+            {providerApprovalStatus.message}
+          </Alert>
+        )}
+        <Table size="small">
           <TableHead>
             <TableRow>
               <TableCell>Name</TableCell>
+              <TableCell>Type</TableCell>
               <TableCell>Email</TableCell>
-              <TableCell>Action</TableCell>
+              <TableCell>Specialization</TableCell>
+              <TableCell>Submitted</TableCell>
+              <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {doctors
-              .filter((d) => !doctorHasProvider(d))
-              .map((doctor) => (
-                <TableRow key={doctor.id}>
-                  <TableCell>
-                    {(doctor.first_name || doctor.firstName || '') + ' ' + (doctor.last_name || doctor.lastName || '')}
-                  </TableCell>
-                  <TableCell>{doctor.email}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      onClick={() => createProviderForDoctor(doctor)}
-                      disabled={syncingId === doctor.id}
-                    >
-                      {syncingId === doctor.id ? 'Creating...' : 'Create provider'}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            {doctors.filter((d) => !doctorHasProvider(d)).length === 0 && (
+            {pendingProviders.map((p) => (
+              <TableRow key={p.id} hover>
+                <TableCell>{p.name}</TableCell>
+                <TableCell>
+                  <Chip label={p.type} size="small" variant="outlined" />
+                </TableCell>
+                <TableCell>{p.email || '—'}</TableCell>
+                <TableCell>{p.specialization || '—'}</TableCell>
+                <TableCell>{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</TableCell>
+                <TableCell align="right">
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="success"
+                    sx={{ mr: 1 }}
+                    onClick={() => handleApproveProvider(p.id)}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    onClick={() => handleRejectProvider(p.id)}
+                  >
+                    Reject
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {pendingProviders.length === 0 && (
               <TableRow>
-                <TableCell colSpan={3}>
+                <TableCell colSpan={6} align="center">
                   <Typography variant="body2" color="text.secondary">
-                    All doctors have provider listings.
+                    No pending provider applications.
                   </Typography>
                 </TableCell>
               </TableRow>
@@ -798,7 +938,7 @@ const AdminUsers = () => {
               <TableCell>Services</TableCell>
               <TableCell>Fee</TableCell>
               <TableCell>Tier</TableCell>
-              <TableCell>Active</TableCell>
+              <TableCell>Status</TableCell>
               <TableCell align="right">Action</TableCell>
             </TableRow>
           </TableHead>
@@ -812,7 +952,13 @@ const AdminUsers = () => {
                 <TableCell>{Array.isArray(p.services) ? (p.services.join(', ') || '—') : p.services || '—'}</TableCell>
                 <TableCell>{p.consultation_fee || '—'}</TableCell>
                 <TableCell>{p.subscription_tier || '—'}</TableCell>
-                <TableCell>{p.is_active ? 'Yes' : 'No'}</TableCell>
+                <TableCell>
+                  <Chip
+                    label={p.is_active ? 'Active' : 'Pending'}
+                    size="small"
+                    color={p.is_active ? 'success' : 'warning'}
+                  />
+                </TableCell>
                 <TableCell align="right">
                   <Button size="small" variant="outlined" onClick={() => openProviderEdit(p)}>
                     Edit
@@ -942,6 +1088,160 @@ const AdminUsers = () => {
             </Stack>
           </Box>
         )}
+      </Paper>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Pending User Approvals                                              */}
+      {/* ------------------------------------------------------------------ */}
+      <Paper sx={{ p: 4, mt: 4 }}>
+        <Typography variant="h6" gutterBottom>
+          Pending Registration Approvals
+          {pendingUsers.length > 0 && (
+            <Chip label={pendingUsers.length} color="warning" size="small" sx={{ ml: 1 }} />
+          )}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          New self-registered users cannot log in until approved here.
+        </Typography>
+        {approvalStatus.message && (
+          <Alert severity={approvalStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+            {approvalStatus.message}
+          </Alert>
+        )}
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Name</TableCell>
+              <TableCell>Email</TableCell>
+              <TableCell>Role</TableCell>
+              <TableCell>Registered</TableCell>
+              <TableCell>Rejection Reason</TableCell>
+              <TableCell align="right">Actions</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {pendingUsers.map((u) => (
+              <TableRow key={u.id} hover>
+                <TableCell>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || '—'}</TableCell>
+                <TableCell>{u.email}</TableCell>
+                <TableCell>
+                  <Chip label={u.role} size="small" variant="outlined" />
+                </TableCell>
+                <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}</TableCell>
+                <TableCell>
+                  <TextField
+                    size="small"
+                    placeholder="Optional reason"
+                    value={rejectReason[u.id] || ''}
+                    onChange={(e) => setRejectReason((prev) => ({ ...prev, [u.id]: e.target.value }))}
+                    sx={{ width: 180 }}
+                  />
+                </TableCell>
+                <TableCell align="right">
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="success"
+                    sx={{ mr: 1 }}
+                    onClick={() => handleApprove(u.id)}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    onClick={() => handleReject(u.id)}
+                  >
+                    Reject
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {pendingUsers.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} align="center">
+                  <Typography variant="body2" color="text.secondary">
+                    No pending registrations.
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </Paper>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* All Registered Users                                                */}
+      {/* ------------------------------------------------------------------ */}
+      <Paper sx={{ p: 4, mt: 4 }}>
+        <Typography variant="h6" gutterBottom>
+          All Registered Users
+        </Typography>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Name</TableCell>
+              <TableCell>Email</TableCell>
+              <TableCell>Role</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Joined</TableCell>
+              <TableCell align="right">Action</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {allUsers.map((u) => (
+              <TableRow key={u.id} hover>
+                <TableCell>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || '—'}</TableCell>
+                <TableCell>{u.email}</TableCell>
+                <TableCell>
+                  <Chip label={u.role} size="small" variant="outlined" />
+                </TableCell>
+                <TableCell>
+                  <Chip
+                    label={u.approval_status || 'approved'}
+                    size="small"
+                    color={
+                      u.approval_status === 'pending' ? 'warning'
+                      : u.approval_status === 'rejected' ? 'error'
+                      : 'success'
+                    }
+                  />
+                </TableCell>
+                <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}</TableCell>
+                <TableCell align="right">
+                  <Stack direction="row" spacing={1} justifyContent="flex-end">
+                    {u.role === 'doctor' && !doctorHasProvider(u) && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={syncingId === u.id}
+                        onClick={() => createProviderForDoctor(u)}
+                      >
+                        {syncingId === u.id ? 'Creating…' : 'Create Provider'}
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="error"
+                      onClick={() => handleDeleteUser(u)}
+                    >
+                      Delete
+                    </Button>
+                  </Stack>
+                </TableCell>
+              </TableRow>
+            ))}
+            {allUsers.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} align="center">
+                  <Typography variant="body2" color="text.secondary">No users found.</Typography>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
       </Paper>
     </Container>
   );

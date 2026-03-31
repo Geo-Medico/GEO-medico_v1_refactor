@@ -1,303 +1,457 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box,
-  Button,
-  Container,
-  Grid,
-  Paper,
-  Stack,
-  Typography,
-  Chip,
+  Box, Button, Container, Grid, Paper,
+  Stack, Typography, Chip, Avatar,
 } from '@mui/material';
-import GroupIcon from '@mui/icons-material/Group';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
-import InventoryIcon from '@mui/icons-material/Inventory';
+import GroupIcon from '@mui/icons-material/Group';
 import ScienceIcon from '@mui/icons-material/Science';
-import HomeIcon from '@mui/icons-material/Home';
-import VideocamIcon from '@mui/icons-material/Videocam';
+import InventoryIcon from '@mui/icons-material/Inventory';
 import SecurityIcon from '@mui/icons-material/Security';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import HomeIcon from '@mui/icons-material/Home';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import PersonaRouterBot from '../components/PersonaRouterBot';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+
+const TEAL = '#00796B';
+const TEAL_DARK = '#004D40';
+const TEAL_LIGHT = '#E0F2F1';
+const CORAL = '#FF6B6B';
+const NAVY = '#1A2332';
+const GRAY = '#6B7A8D';
+const BG = '#F7F9FC';
+
+// ── Use-case based hero images (what the platform does) ─────────────────────
+const USE_CASES = [
+  {
+    label: 'AI-Powered Diagnostics',
+    image: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Emergency & Critical Care',
+    image: 'https://images.unsplash.com/photo-1551601651-2a8555f1a136?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Telemedicine & Remote Consultation',
+    image: 'https://images.unsplash.com/photo-1587691592099-24045742c181?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Surgical Excellence',
+    image: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Maternal & Child Health',
+    image: 'https://images.unsplash.com/photo-1631217868264-e5b90bb7e133?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Mental Health & Wellbeing',
+    image: 'https://images.unsplash.com/photo-1527613426441-4da17471b66d?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Chronic Disease Management',
+    image: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=1400&q=80',
+  },
+  {
+    label: 'Preventive & Community Health',
+    image: 'https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&w=1400&q=80',
+  },
+];
+
+// ── Per-region revolutionary taglines (no images here) ───────────────────────
+const GEO_CONFIG = {
+  IN: { name: 'India',       tagline: 'Bridging 1.4 billion lives with intelligent care' },
+  US: { name: 'the USA',     tagline: 'Redefining precision medicine across America' },
+  GB: { name: 'the UK',      tagline: 'Powering the next generation of NHS care' },
+  AU: { name: 'Australia',   tagline: 'Connected healthcare from the outback to the city' },
+  CA: { name: 'Canada',      tagline: 'Universal care, reimagined for every Canadian' },
+  DE: { name: 'Germany',     tagline: 'Engineering the future of European healthcare' },
+  AE: { name: 'the UAE',     tagline: "Building the Gulf's smartest health network" },
+  SG: { name: 'Singapore',   tagline: "Southeast Asia's premier digital health platform" },
+  JP: { name: 'Japan',       tagline: 'Blending precision and compassion for longer lives' },
+  BR: { name: 'Brazil',      tagline: 'Transforming healthcare across Latin America' },
+  ZA: { name: 'South Africa',tagline: 'Expanding access to quality care across Africa' },
+  FR: { name: 'France',      tagline: 'L\'excellence médicale à l\'ère numérique' },
+  _DEFAULT: { name: 'the World', tagline: 'A new era of healthcare intelligence, worldwide' },
+};
 
 const Landing = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [botOpen, setBotOpen] = useState(false);
+  const [geoConfig, setGeoConfig] = useState(GEO_CONFIG._DEFAULT);
+  const [taglineVisible, setTaglineVisible] = useState(false);
+  const prevCountry = useRef(null);
 
-  const userImages = [
-    'https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=1200&q=80', // patient
-    'https://images.unsplash.com/photo-1527613426441-4da17471b66d?auto=format&fit=crop&w=1200&q=80', // doctor
-    'https://images.unsplash.com/photo-1550831107-1553da8c8464?auto=format&fit=crop&w=1200&q=80', // nurse
-  ];
-
-  // AI-driven pharmacy consultation visual
-  const pharmacyImage =
-    'https://images.unsplash.com/photo-1582719478250-b6c033a2c451?auto=format&fit=crop&w=1600&q=80';
-
-  const [userImageIndex, setUserImageIndex] = useState(0);
-
+  // Detect country from IP → reveal geo tagline
   useEffect(() => {
-    const id = setInterval(() => {
-      setUserImageIndex((prev) => (prev + 1) % userImages.length);
-    }, 2800);
+    const controller = new AbortController();
+    const fallbackTimer = setTimeout(() => {
+      if (!prevCountry.current) { setGeoConfig(GEO_CONFIG._DEFAULT); setTaglineVisible(true); }
+    }, 4000);
+    fetch('https://ipapi.co/json/', { signal: controller.signal })
+      .then((r) => r.json())
+      .then((data) => {
+        const code = (data?.country_code || '').toUpperCase();
+        const cfg = code
+          ? (GEO_CONFIG[code] || { ...GEO_CONFIG._DEFAULT, name: data?.country_name || 'the World',
+              tagline: `Revolutionary healthcare, built for ${data?.country_name || 'your region'}` })
+          : GEO_CONFIG._DEFAULT;
+        if (code) {
+          localStorage.setItem('geo_country_code', code);
+          localStorage.setItem('geo_country_name', data?.country_name || '');
+        }
+        prevCountry.current = code || '_DEFAULT';
+        setGeoConfig(cfg);
+        setTaglineVisible(true);
+      })
+      .catch(() => { setGeoConfig(GEO_CONFIG._DEFAULT); setTaglineVisible(true); })
+      .finally(() => clearTimeout(fallbackTimer));
+    return () => { controller.abort(); clearTimeout(fallbackTimer); };
+  }, []);
+
+  // Cycle through use-case hero images every 4s
+  useEffect(() => {
+    setHeroIdx(0);
+    const id = setInterval(() => setHeroIdx((i) => (i + 1) % USE_CASES.length), 4000);
     return () => clearInterval(id);
-  }, [userImages.length]);
+  }, []);
 
+  const stats = [
+    { value: '8,400+', label: t('landing.stats.doctors') },
+    { value: '120+',   label: t('landing.stats.hospitals') },
+    { value: '99.9%',  label: t('landing.stats.uptime') },
+    { value: '4',      label: t('landing.stats.languages') },
+  ];
 
-  const quickStart = () => {
-    if (user) {
-      navigate('/dashboard');
-    } else {
-      navigate('/login');
-    }
-  };
+  const trustItems = [
+    t('landing.trust.security'),
+    t('landing.trust.fhir'),
+    t('landing.trust.multilang'),
+    t('landing.trust.ai'),
+    t('landing.trust.beds'),
+  ];
 
-  const userChips = t('landing.sections.user.chips', { returnObjects: true }) || [];
-  const hospitalChips = t('landing.sections.hospital.chips', { returnObjects: true }) || [];
-  const pharmacyChips = t('landing.sections.pharmacy.chips', { returnObjects: true }) || [];
-  const labChips = t('landing.sections.lab.chips', { returnObjects: true }) || [];
-  const homeCareChips = t('landing.sections.homeCare.chips', { returnObjects: true }) || [];
-  const virtualCareChips = t('landing.sections.virtualCare.chips', { returnObjects: true }) || [];
-  const insuranceChips = t('landing.sections.insurance.chips', { returnObjects: true }) || [];
-  const ambulanceChips = t('landing.sections.ambulance.chips', { returnObjects: true }) || [];
-  const urgentCareChips = t('landing.sections.urgentCare.chips', { returnObjects: true }) || [];
-  const rehabChips = t('landing.sections.rehab.chips', { returnObjects: true }) || [];
-
-  const sections = [
+  const audienceCards = [
     {
-      key: 'user',
-      title: t('landing.sections.user.title'),
-      subtitle: t('landing.sections.user.subtitle'),
-      description: t('landing.sections.user.desc'),
-      icon: <GroupIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'patient', label: userChips[0] || t('roles.patient'), persona: 'patient' },
-        { id: 'doctor', label: userChips[1] || t('roles.doctor'), persona: 'doctor' },
-        { id: 'nurse', label: userChips[2] || t('roles.nurse'), persona: 'nurse' },
-      ],
-      image: userImages[userImageIndex],
+      id: 'patient',
+      title: t('landing.audience.patient.title'),
+      desc:  t('landing.audience.patient.desc'),
+      icon:  <GroupIcon sx={{ fontSize: 32, color: TEAL }} />,
+      chips: t('landing.audience.patient.chips', { returnObjects: true }) || [],
+      loginPath: '/login?persona=patient',
+      bg: TEAL_LIGHT, accent: TEAL,
+      cta: t('landing.audience.patient.cta'),
     },
     {
-      key: 'hospital',
-      title: t('landing.sections.hospital.title'),
-      subtitle: t('landing.sections.hospital.subtitle'),
-      description: t('landing.sections.hospital.desc'),
-      icon: <LocalHospitalIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'hospital', label: hospitalChips[0] || t('roles.hospital'), persona: 'hospital' },
-        { id: 'department', label: hospitalChips[1] || 'Departments' },
-        { id: 'roster', label: hospitalChips[2] || 'Rosters' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1504439468489-c8920d796a29?auto=format&fit=crop&w=1200&q=80',
+      id: 'doctor',
+      title: t('landing.audience.doctor.title'),
+      desc:  t('landing.audience.doctor.desc'),
+      icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: '#1565C0' }} />,
+      chips: t('landing.audience.doctor.chips', { returnObjects: true }) || [],
+      loginPath: '/login?persona=doctor',
+      bg: '#E3F2FD', accent: '#1565C0',
+      cta: t('landing.audience.doctor.cta'),
     },
     {
-      key: 'pharmacy',
-      title: t('landing.sections.pharmacy.title'),
-      subtitle: t('landing.sections.pharmacy.subtitle'),
-      description: t('landing.sections.pharmacy.desc'),
-      icon: <InventoryIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'inventory', label: pharmacyChips[0] || 'Inventory' },
-        { id: 'purchase', label: pharmacyChips[1] || 'Purchasing' },
-        { id: 'shipment', label: pharmacyChips[2] || 'Shipments' },
-      ],
-      image: pharmacyImage,
+      id: 'hospital',
+      title: t('landing.audience.hospital.title'),
+      desc:  t('landing.audience.hospital.desc'),
+      icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: CORAL }} />,
+      chips: t('landing.audience.hospital.chips', { returnObjects: true }) || [],
+      loginPath: '/register?role=hospital',
+      bg: '#FFF3E0', accent: CORAL,
+      cta: t('landing.audience.hospital.cta'),
     },
     {
-      key: 'lab',
-      title: t('landing.sections.lab.title'),
-      subtitle: t('landing.sections.lab.subtitle'),
-      description: t('landing.sections.lab.desc'),
-      icon: <ScienceIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'tests', label: labChips[0] || 'Tests' },
-        { id: 'samples', label: labChips[1] || 'Samples' },
-        { id: 'reports', label: labChips[2] || 'Reports' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=1200&q=80',
+      id: 'partner',
+      title: t('landing.audience.partner.title'),
+      desc:  t('landing.audience.partner.desc'),
+      icon:  <ScienceIcon sx={{ fontSize: 32, color: '#6A1B9A' }} />,
+      chips: t('landing.audience.partner.chips', { returnObjects: true }) || [],
+      loginPath: '/register',
+      bg: '#F3E5F5', accent: '#6A1B9A',
+      cta: t('landing.audience.partner.cta'),
     },
     {
-      key: 'homeCare',
-      title: t('landing.sections.homeCare.title'),
-      subtitle: t('landing.sections.homeCare.subtitle'),
-      description: t('landing.sections.homeCare.desc'),
-      icon: <HomeIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'visits', label: homeCareChips[0] || 'Home Visits' },
-        { id: 'careplans', label: homeCareChips[1] || 'Care Plans' },
-        { id: 'monitoring', label: homeCareChips[2] || 'Monitoring' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      key: 'virtualCare',
-      title: t('landing.sections.virtualCare.title'),
-      subtitle: t('landing.sections.virtualCare.subtitle'),
-      description: t('landing.sections.virtualCare.desc'),
-      icon: <VideocamIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'video', label: virtualCareChips[0] || 'Video Consults' },
-        { id: 'triage', label: virtualCareChips[1] || 'Remote Triage' },
-        { id: 'followup', label: virtualCareChips[2] || 'Follow-ups' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1584982751601-97dcc096659c?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      key: 'insurance',
-      title: t('landing.sections.insurance.title'),
-      subtitle: t('landing.sections.insurance.subtitle'),
-      description: t('landing.sections.insurance.desc'),
-      icon: <SecurityIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'claims', label: insuranceChips[0] || 'Claims' },
-        { id: 'preauth', label: insuranceChips[1] || 'Pre-Auth' },
-        { id: 'settlement', label: insuranceChips[2] || 'Settlement' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      key: 'ambulance',
-      title: t('landing.sections.ambulance.title'),
-      subtitle: t('landing.sections.ambulance.subtitle'),
-      description: t('landing.sections.ambulance.desc'),
-      icon: <LocalShippingIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'dispatch', label: ambulanceChips[0] || 'Dispatch' },
-        { id: 'tracking', label: ambulanceChips[1] || 'Live Tracking' },
-        { id: 'handoff', label: ambulanceChips[2] || 'ER Handoff' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      key: 'urgentCare',
-      title: t('landing.sections.urgentCare.title'),
-      subtitle: t('landing.sections.urgentCare.subtitle'),
-      description: t('landing.sections.urgentCare.desc'),
-      icon: <LocalHospitalIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'triageDesk', label: urgentCareChips[0] || 'Fast Triage' },
-        { id: 'queue', label: urgentCareChips[1] || 'Queue Board' },
-        { id: 'stabilization', label: urgentCareChips[2] || 'Stabilization' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      key: 'rehab',
-      title: t('landing.sections.rehab.title'),
-      subtitle: t('landing.sections.rehab.subtitle'),
-      description: t('landing.sections.rehab.desc'),
-      icon: <AccessibilityNewIcon sx={{ fontSize: 36 }} />,
-      chips: [
-        { id: 'transport', label: rehabChips[0] || 'Transport' },
-        { id: 'therapy', label: rehabChips[1] || 'Therapy Plans' },
-        { id: 'recovery', label: rehabChips[2] || 'Recovery Tracking' },
-      ],
-      image:
-        'https://images.unsplash.com/photo-1549570652-97324981a6fd?auto=format&fit=crop&w=1200&q=80',
+      id: 'virtualcare',
+      title: t('landing.audience.virtualcare.title'),
+      desc:  t('landing.audience.virtualcare.desc'),
+      icon:  <VideocamIcon sx={{ fontSize: 32, color: '#00838F' }} />,
+      chips: t('landing.audience.virtualcare.chips', { returnObjects: true }) || [],
+      loginPath: '/register?role=virtualcare_admin',
+      bg: '#E0F7FA', accent: '#00838F',
+      cta: t('landing.audience.virtualcare.cta'),
     },
   ];
 
-  const handleChipClick = (sectionKey, chip) => {
-    if (!chip.persona) return;
-    if (sectionKey === 'user') {
-      navigate(`/login?persona=${chip.persona}`);
-    } else if (sectionKey === 'hospital' && chip.persona === 'hospital') {
-      navigate('/register?role=hospital');
-    }
-  };
+  const featureRows = [
+    {
+      title: t('landing.feature.triage.title'),
+      desc:  t('landing.feature.triage.desc'),
+      cta:   t('landing.feature.triage.cta'),
+      ctaPath: '/login',
+      image: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=900&q=80',
+      flip: false,
+    },
+    {
+      title: t('landing.feature.schedule.title'),
+      desc:  t('landing.feature.schedule.desc'),
+      cta:   t('landing.feature.schedule.cta'),
+      ctaPath: '/login?persona=doctor',
+      image: 'https://images.unsplash.com/photo-1581595219315-a187dd40c322?auto=format&fit=crop&w=900&q=80',
+      flip: true,
+    },
+    {
+      title: t('landing.feature.beds.title'),
+      desc:  t('landing.feature.beds.desc'),
+      cta:   t('landing.feature.beds.cta'),
+      ctaPath: '/register?role=hospital',
+      image: 'https://images.unsplash.com/photo-1504439468489-c8920d796a29?auto=format&fit=crop&w=900&q=80',
+      flip: false,
+    },
+  ];
+
+  const testimonials = [
+    { name: t('landing.testimonial.0.name'), role: t('landing.testimonial.0.role'), quote: t('landing.testimonial.0.quote'), avatar: 'RK' },
+    { name: t('landing.testimonial.1.name'), role: t('landing.testimonial.1.role'), quote: t('landing.testimonial.1.quote'), avatar: 'PN' },
+    { name: t('landing.testimonial.2.name'), role: t('landing.testimonial.2.role'), quote: t('landing.testimonial.2.quote'), avatar: 'AC' },
+  ];
+
+  const allSections = [
+    { key: 'lab',         title: t('landing.sections.lab.title'),         icon: <ScienceIcon />,         chips: t('landing.sections.lab.chips',         { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=600&q=80' },
+    { key: 'pharmacy',    title: t('landing.sections.pharmacy.title'),    icon: <InventoryIcon />,        chips: t('landing.sections.pharmacy.chips',    { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1582719478250-b6c033a2c451?auto=format&fit=crop&w=600&q=80' },
+    { key: 'homeCare',    title: t('landing.sections.homeCare.title'),    icon: <HomeIcon />,             chips: t('landing.sections.homeCare.chips',    { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=600&q=80' },
+    { key: 'virtualCare', title: t('landing.sections.virtualCare.title'), icon: <VideocamIcon />,         chips: t('landing.sections.virtualCare.chips', { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1584982751601-97dcc096659c?auto=format&fit=crop&w=600&q=80' },
+    { key: 'insurance',   title: t('landing.sections.insurance.title'),   icon: <SecurityIcon />,         chips: t('landing.sections.insurance.chips',   { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=600&q=80' },
+    { key: 'ambulance',   title: t('landing.sections.ambulance.title'),   icon: <LocalShippingIcon />,    chips: t('landing.sections.ambulance.chips',   { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=600&q=80' },
+    { key: 'urgentCare',  title: t('landing.sections.urgentCare.title'),  icon: <LocalHospitalIcon />,    chips: t('landing.sections.urgentCare.chips',  { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=600&q=80' },
+    { key: 'rehab',       title: t('landing.sections.rehab.title'),       icon: <AccessibilityNewIcon />, chips: t('landing.sections.rehab.chips',       { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1549570652-97324981a6fd?auto=format&fit=crop&w=600&q=80' },
+  ];
+
+  const quickStart = () => navigate(user ? '/dashboard' : '/login');
 
   return (
-    <Box sx={{ bgcolor: '#f7f9fc', minHeight: '100vh', pb: 10 }}>
-      <Container maxWidth="lg" sx={{ pt: 8 }}>
-        <Paper elevation={3} sx={{ p: { xs: 3, md: 5 }, borderRadius: 3, mb: 4, position: 'relative', overflow: 'hidden' }}>
-          <Box
-            sx={{
-              position: 'absolute',
-              top: -40,
-              right: -40,
-              width: 200,
-              height: 200,
-              bgcolor: 'primary.main',
-              opacity: 0.06,
-              borderRadius: '50%',
-            }}
-          />
-          <Stack spacing={2} sx={{ position: 'relative' }}>
-            <Chip label={t('landing.badge')} color="primary" variant="outlined" sx={{ alignSelf: 'flex-start' }} />
-            <Typography variant="h3" fontWeight={700} gutterBottom>
-              {t('landing.title')}
-            </Typography>
-            <Typography variant="h6" color="text.secondary" sx={{ maxWidth: 720 }}>
-              {t('landing.subtitle')}
-            </Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <Button variant="contained" size="large" startIcon={<RocketLaunchIcon />} onClick={quickStart}>
-                {user ? t('landing.cta.primary') : t('landing.cta.primary.anon')}
-              </Button>
-              <Button variant="outlined" size="large" onClick={() => navigate('/register')}>
-                {t('landing.cta.register')}
-              </Button>
-              <Button variant="outlined" size="large" onClick={() => navigate('/department/access')}>
-                {t('landing.cta.department')}
-              </Button>
-            </Stack>
+    <Box sx={{ bgcolor: BG, minHeight: '100vh' }}>
+
+      {/* HERO */}
+      <Box sx={{
+        position: 'relative', minHeight: { xs: 520, md: 600 },
+        background: `linear-gradient(135deg, ${TEAL_DARK} 0%, ${NAVY} 100%)`,
+        overflow: 'hidden', display: 'flex', alignItems: 'center',
+      }}>
+        <Box sx={{
+          position: 'absolute', inset: 0,
+          backgroundImage: `url(${USE_CASES[heroIdx].image})`,
+          backgroundSize: 'cover', backgroundPosition: 'center',
+          opacity: 0.18, transition: 'background-image 1s ease',
+        }} />
+        <Box sx={{ position: 'absolute', top: -80, right: -80, width: 360, height: 360, borderRadius: '50%', bgcolor: TEAL, opacity: 0.12 }} />
+        <Box sx={{ position: 'absolute', bottom: -60, left: -60, width: 260, height: 260, borderRadius: '50%', bgcolor: CORAL, opacity: 0.10 }} />
+
+        <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 1, py: { xs: 8, md: 10 } }}>
+          <Grid container spacing={4} alignItems="center">
+            <Grid item xs={12} md={7}>
+              {/* Use-case label — updates with each image */}
+              <Chip
+                label={USE_CASES[heroIdx].label}
+                sx={{ mb: 1.5, bgcolor: 'rgba(0,121,107,0.75)', color: '#fff', fontWeight: 600, fontSize: '0.72rem', letterSpacing: 0.5,
+                  backdropFilter: 'blur(6px)', border: '1px solid rgba(255,255,255,0.2)' }}
+              />
+              <Typography variant="h2" fontWeight={800}
+                sx={{ color: '#fff', lineHeight: 1.15, fontSize: { xs: '2.2rem', md: '3.2rem' }, mb: 1.5 }}>
+                {t('landing.hero.titleLine1')}<br />
+                <Box component="span" sx={{ color: '#80CBC4' }}>{t('landing.hero.titleHighlight')}</Box>
+              </Typography>
+              {/* Geo tagline — fades in after detection */}
+              <Box
+                sx={{
+                  mb: 2,
+                  opacity: taglineVisible ? 1 : 0,
+                  transform: taglineVisible ? 'translateY(0)' : 'translateY(6px)',
+                  transition: 'opacity 0.5s ease, transform 0.5s ease',
+                }}
+              >
+                <Typography variant="subtitle1"
+                  sx={{ color: 'rgba(255,255,255,0.90)', fontWeight: 500, fontSize: { xs: '0.95rem', md: '1.05rem' },
+                    fontStyle: 'italic', letterSpacing: 0.3 }}>
+                  {geoConfig.tagline}
+                </Typography>
+              </Box>
+              <Typography variant="h6"
+                sx={{ color: 'rgba(255,255,255,0.75)', fontWeight: 400, mb: 4, maxWidth: 560, lineHeight: 1.7 }}>
+                {t('landing.hero.subtitle')}
+              </Typography>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <Button variant="contained" size="large" startIcon={<RocketLaunchIcon />} onClick={quickStart}
+                  sx={{ bgcolor: CORAL, color: '#fff', fontWeight: 700, px: 3.5, py: 1.4, borderRadius: 2,
+                    '&:hover': { bgcolor: '#e05555' }, boxShadow: '0 4px 20px rgba(255,107,107,0.45)' }}>
+                  {user ? t('landing.hero.cta.dashboard') : t('landing.hero.cta.started')}
+                </Button>
+                <Button variant="outlined" size="large" onClick={() => navigate('/register')}
+                  sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)', fontWeight: 600, px: 3,
+                    '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.08)' } }}>
+                  {t('landing.cta.register')}
+                </Button>
+                <Button variant="text" size="large" onClick={() => navigate('/department/access')}
+                  sx={{ color: 'rgba(255,255,255,0.7)', fontWeight: 500,
+                    '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.06)' } }}>
+                  {t('landing.cta.department')} →
+                </Button>
+              </Stack>
+            </Grid>
+            <Grid item xs={12} md={5}>
+              <Grid container spacing={2}>
+                {stats.map((s) => (
+                  <Grid item xs={6} key={s.label}>
+                    <Paper sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.08)',
+                      backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.12)', textAlign: 'center' }}>
+                      <Typography variant="h4" fontWeight={800} sx={{ color: '#80CBC4' }}>{s.value}</Typography>
+                      <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.65)', mt: 0.5 }}>{s.label}</Typography>
+                    </Paper>
+                  </Grid>
+                ))}
+              </Grid>
+            </Grid>
+          </Grid>
+        </Container>
+      </Box>
+
+      {/* TRUST BAR */}
+      <Box sx={{ bgcolor: '#fff', borderBottom: '1px solid #E8ECF0', py: 1.5 }}>
+        <Container maxWidth="lg">
+          <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap"
+            justifyContent={{ xs: 'center', md: 'flex-start' }} sx={{ gap: 1.5 }}>
+            {trustItems.map((item) => (
+              <Stack key={item} direction="row" spacing={0.5} alignItems="center">
+                <CheckCircleOutlineIcon sx={{ fontSize: 16, color: TEAL }} />
+                <Typography variant="caption" fontWeight={600} color={GRAY}>{item}</Typography>
+              </Stack>
+            ))}
           </Stack>
-        </Paper>
+        </Container>
+      </Box>
 
-        {/* Persona cards row */}
-
+      {/* AUDIENCE CARDS */}
+      <Container maxWidth="lg" sx={{ py: 8 }}>
+        <Box sx={{ textAlign: 'center', mb: 5 }}>
+          <Typography variant="overline" sx={{ color: TEAL, fontWeight: 700, letterSpacing: 2 }}>
+            {t('landing.section.audience.overline')}
+          </Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: NAVY, mt: 0.5 }}>
+            {t('landing.section.audience.title')}
+          </Typography>
+        </Box>
         <Grid container spacing={3}>
-          {sections.map((section) => (
-            <Grid item xs={12} md={6} lg={3} key={section.key}>
-              <Paper elevation={1} sx={{ height: '100%', borderRadius: 2, overflow: 'hidden' }}>
-                {section.image && (
-                  <Box
-                    sx={{
-                      height: 140,
-                      backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0.25), rgba(0,0,0,0.45)), url(${section.image})`,
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center',
-                      backgroundRepeat: 'no-repeat',
-                    }}
-                  />
-                )}
-                <Box sx={{ p: 3 }}>
-                  <Stack spacing={1.5}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      {section.icon}
-                      <Box>
-                        <Typography variant="h6" fontWeight={700}>
-                          {section.title}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {section.subtitle}
-                        </Typography>
-                      </Box>
+          {audienceCards.map((card) => (
+            <Grid item xs={12} sm={6} md={3} key={card.id}>
+              <Paper elevation={0} sx={{
+                height: '100%', p: 3, borderRadius: 3,
+                border: `1px solid ${card.accent}30`, bgcolor: card.bg,
+                borderLeft: `4px solid ${card.accent}`,
+                transition: 'transform 0.2s, box-shadow 0.2s',
+                '&:hover': { transform: 'translateY(-5px)', boxShadow: `0 12px 32px ${card.accent}25` },
+                display: 'flex', flexDirection: 'column', gap: 1.5,
+              }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  {card.icon}
+                  <Typography variant="h6" fontWeight={700} sx={{ color: NAVY }}>{card.title}</Typography>
+                </Box>
+                <Typography variant="body2" sx={{ color: GRAY, lineHeight: 1.65 }}>{card.desc}</Typography>
+                <Stack direction="row" flexWrap="wrap" gap={0.75}>
+                  {(Array.isArray(card.chips) ? card.chips : []).map((ch) => (
+                    <Chip key={ch} label={ch} size="small"
+                      sx={{ bgcolor: `${card.accent}18`, color: card.accent, fontWeight: 600, fontSize: '0.68rem' }} />
+                  ))}
+                </Stack>
+                <Button variant="contained" size="small" onClick={() => navigate(card.loginPath)}
+                  sx={{ mt: 'auto', bgcolor: card.accent, color: '#fff', borderRadius: 2, fontWeight: 600,
+                    '&:hover': { bgcolor: card.accent, filter: 'brightness(0.9)' } }}>
+                  {card.cta}
+                </Button>
+              </Paper>
+            </Grid>
+          ))}
+        </Grid>
+      </Container>
+
+      {/* FEATURE ROWS */}
+      <Box sx={{ bgcolor: '#fff', py: 8 }}>
+        <Container maxWidth="lg">
+          <Box sx={{ textAlign: 'center', mb: 6 }}>
+            <Typography variant="overline" sx={{ color: TEAL, fontWeight: 700, letterSpacing: 2 }}>
+              {t('landing.section.features.overline')}
+            </Typography>
+            <Typography variant="h4" fontWeight={800} sx={{ color: NAVY, mt: 0.5 }}>
+              {t('landing.section.features.title')}
+            </Typography>
+          </Box>
+          <Stack spacing={8}>
+            {featureRows.map((row) => (
+              <Grid key={row.title} container spacing={6} alignItems="center"
+                direction={row.flip ? 'row-reverse' : 'row'}>
+                <Grid item xs={12} md={6}>
+                  <Box sx={{
+                    borderRadius: 4, overflow: 'hidden', height: 300,
+                    backgroundImage: `url(${row.image})`,
+                    backgroundSize: 'cover', backgroundPosition: 'center',
+                    boxShadow: '0 16px 40px rgba(0,0,0,0.12)',
+                  }} />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <Stack spacing={2.5}>
+                    <Typography variant="h4" fontWeight={800} sx={{ color: NAVY }}>{row.title}</Typography>
+                    <Typography variant="body1" sx={{ color: GRAY, lineHeight: 1.8 }}>{row.desc}</Typography>
+                    <Box>
+                      <Button variant="contained" onClick={() => navigate(row.ctaPath)}
+                        sx={{ bgcolor: TEAL, color: '#fff', borderRadius: 2, fontWeight: 700, px: 3, py: 1.2,
+                          '&:hover': { bgcolor: TEAL_DARK }, boxShadow: `0 4px 16px ${TEAL}40` }}>
+                        {row.cta} →
+                      </Button>
                     </Box>
-                    <Typography variant="body2" color="text.secondary">{section.description}</Typography>
-                    <Stack direction="row" spacing={1} flexWrap="wrap">
-                      {section.chips.map((c) => (
-                          <Chip
-                            key={c.id}
-                            label={c.label}
-                            size="small"
-                            clickable
-                            onClick={() => handleChipClick(section.key, c)}
-                          />
-                      ))}
-                    </Stack>
+                  </Stack>
+                </Grid>
+              </Grid>
+            ))}
+          </Stack>
+        </Container>
+      </Box>
+
+      {/* ALL SERVICES GRID */}
+      <Container maxWidth="lg" sx={{ py: 8 }}>
+        <Box sx={{ textAlign: 'center', mb: 5 }}>
+          <Typography variant="overline" sx={{ color: TEAL, fontWeight: 700, letterSpacing: 2 }}>
+            {t('landing.section.ecosystem.overline')}
+          </Typography>
+          <Typography variant="h4" fontWeight={800} sx={{ color: NAVY, mt: 0.5 }}>
+            {t('landing.section.ecosystem.title')}
+          </Typography>
+        </Box>
+        <Grid container spacing={2.5}>
+          {allSections.map((sec) => (
+            <Grid item xs={12} sm={6} md={3} key={sec.key}>
+              <Paper elevation={0} sx={{ borderRadius: 3, overflow: 'hidden', border: '1px solid #E8ECF0',
+                transition: 'transform 0.2s, box-shadow 0.2s',
+                '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 28px rgba(0,0,0,0.10)' } }}>
+                <Box sx={{ height: 120,
+                  backgroundImage: `linear-gradient(180deg,rgba(0,0,0,0.2),rgba(0,0,0,0.5)),url(${sec.image})`,
+                  backgroundSize: 'cover', backgroundPosition: 'center',
+                  display: 'flex', alignItems: 'flex-end', px: 2, pb: 1.5 }}>
+                  <Typography variant="subtitle1" fontWeight={700} sx={{ color: '#fff' }}>{sec.title}</Typography>
+                </Box>
+                <Box sx={{ p: 2 }}>
+                  <Stack direction="row" spacing={0.5} flexWrap="wrap" gap={0.5}>
+                    {(Array.isArray(sec.chips) ? sec.chips : []).map((ch) => (
+                      <Chip key={ch} label={ch} size="small" variant="outlined"
+                        sx={{ fontSize: '0.65rem', color: TEAL, borderColor: `${TEAL}50` }} />
+                    ))}
                   </Stack>
                 </Box>
               </Paper>
@@ -306,7 +460,67 @@ const Landing = () => {
         </Grid>
       </Container>
 
-      <PersonaRouterBot />
+      {/* TESTIMONIALS */}
+      <Box sx={{ bgcolor: '#fff', py: 8 }}>
+        <Container maxWidth="lg">
+          <Box sx={{ textAlign: 'center', mb: 5 }}>
+            <Typography variant="overline" sx={{ color: TEAL, fontWeight: 700, letterSpacing: 2 }}>
+              {t('landing.section.testimonials.overline')}
+            </Typography>
+            <Typography variant="h4" fontWeight={800} sx={{ color: NAVY, mt: 0.5 }}>
+              {t('landing.section.testimonials.title')}
+            </Typography>
+          </Box>
+          <Grid container spacing={3}>
+            {testimonials.map((item) => (
+              <Grid item xs={12} md={4} key={item.name}>
+                <Paper elevation={0} sx={{ p: 3.5, borderRadius: 3, border: '1px solid #E8ECF0', height: '100%',
+                  transition: 'box-shadow 0.2s', '&:hover': { boxShadow: '0 8px 28px rgba(0,0,0,0.08)' } }}>
+                  <Typography variant="body1"
+                    sx={{ color: GRAY, lineHeight: 1.8, fontStyle: 'italic', mb: 3 }}>
+                    &ldquo;{item.quote}&rdquo;
+                  </Typography>
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <Avatar sx={{ bgcolor: TEAL, fontWeight: 700 }}>{item.avatar}</Avatar>
+                    <Box>
+                      <Typography variant="subtitle2" fontWeight={700} sx={{ color: NAVY }}>{item.name}</Typography>
+                      <Typography variant="caption" sx={{ color: GRAY }}>{item.role}</Typography>
+                    </Box>
+                  </Stack>
+                </Paper>
+              </Grid>
+            ))}
+          </Grid>
+        </Container>
+      </Box>
+
+      {/* CTA FOOTER BANNER */}
+      <Box sx={{ bgcolor: NAVY, py: 8 }}>
+        <Container maxWidth="md" sx={{ textAlign: 'center' }}>
+          <Typography variant="h4" fontWeight={800} sx={{ color: '#fff', mb: 2 }}>
+            {t('landing.footer.title')}
+          </Typography>
+          <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.65)', mb: 4, maxWidth: 500, mx: 'auto' }}>
+            {t('landing.footer.desc')}
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="center">
+            <Button variant="contained" size="large" onClick={() => navigate('/register?role=hospital')}
+              sx={{ bgcolor: CORAL, color: '#fff', fontWeight: 700, px: 4, py: 1.4, borderRadius: 2,
+                '&:hover': { bgcolor: '#e05555' }, boxShadow: '0 4px 20px rgba(255,107,107,0.4)' }}>
+              {t('landing.footer.demo')}
+            </Button>
+            <Button variant="outlined" size="large" onClick={() => navigate('/register')}
+              sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)', fontWeight: 600, px: 4, borderRadius: 2,
+                '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.06)' } }}>
+              {t('landing.footer.register')}
+            </Button>
+          </Stack>
+        </Container>
+      </Box>
+
+      {/* AI PERSONA CHATBOT */}
+      <PersonaRouterBot open={botOpen} onToggle={() => setBotOpen((v) => !v)} />
+
     </Box>
   );
 };

@@ -7,7 +7,8 @@ const userRoutes = require('./routes/users');
 const authRoutes = require('./routes/auth');
 const patientRoutes = require('./routes/patients');
 const geoAdminRoutes = require('./routes/geoAdmin');
-const nurseRoutes = require('./routes/nurses');
+const nurseRoutes       = require('./routes/nurses');
+const virtualCareRoutes = require('./routes/virtualCare');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -51,7 +52,8 @@ app.use('/api/users', userRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/patients', patientRoutes);
 app.use('/api/geo-admin', geoAdminRoutes);
-app.use('/api/nurses', nurseRoutes);
+app.use('/api/nurses',       nurseRoutes);
+app.use('/api/virtual-care', virtualCareRoutes);
 
 // Error handling
 app.use(errorHandler);

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   AppBar, Toolbar, Typography, Button, Box, FormControl, InputLabel, Select, MenuItem,
-  IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Divider, useMediaQuery,
+  IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Divider, useMediaQuery, Tooltip,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -19,6 +19,12 @@ import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import { useTranslation } from 'react-i18next';
 
+// Convert ISO 3166-1 alpha-2 country code → flag emoji (works for all countries)
+const toFlagEmoji = (code) =>
+  code.length === 2
+    ? String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt(0)))
+    : '';
+
 const Navigation = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -27,6 +33,32 @@ const Navigation = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [geoFlag, setGeoFlag] = useState({ emoji: '', name: '' });
+
+  useEffect(() => {
+    // Use cached value from Landing page geo-detection if available
+    const cached = localStorage.getItem('geo_country_code');
+    const cachedName = localStorage.getItem('geo_country_name');
+    if (cached) {
+      setGeoFlag({ emoji: toFlagEmoji(cached), name: cachedName || '' });
+      return;
+    }
+    // Otherwise fetch independently (e.g. user lands directly on /dashboard)
+    const controller = new AbortController();
+    fetch('https://ipapi.co/json/', { signal: controller.signal })
+      .then((r) => r.json())
+      .then((data) => {
+        const code = (data?.country_code || '').toUpperCase();
+        const name = data?.country_name || '';
+        if (code.length === 2) {
+          localStorage.setItem('geo_country_code', code);
+          localStorage.setItem('geo_country_name', name);
+          setGeoFlag({ emoji: toFlagEmoji(code), name });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const brandForRole = () => {
     // Only show department brand when actually on a /department/ route
@@ -48,6 +80,8 @@ const Navigation = () => {
     if (user.role === 'nurse') return 'GEO-Medico Nurse';
     if (user.role === 'patient') return 'GEO-Medico Patient';
     if (user.role === 'admin') return 'GEOMEDICO Admin';
+    if (user.role === 'virtualcare_admin') return 'GEO-VirtualCare Admin';
+    if (user.role === 'virtualhome_admin') return 'GEO-VirtualHome Admin';
     return 'GEO-Medico';
   };
 
@@ -84,6 +118,7 @@ const Navigation = () => {
         ] : []),
         ...(user?.role === 'hospital' ? [{ to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> }] : []),
         ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),
+        ...(['virtualcare_admin', 'virtualhome_admin'].includes(user?.role) ? [{ to: '/virtual-care/admin', label: 'Virtual Admin', icon: <AdminPanelSettingsIcon /> }] : []),
       ]
     : [
         { to: '/login', label: t('nav.login'), icon: <DashboardIcon /> },
@@ -151,6 +186,17 @@ const Navigation = () => {
         >
           {brandForRole()}
         </Typography>
+        {geoFlag.emoji && (
+          <Tooltip title={geoFlag.name} arrow>
+            <Typography
+              component="span"
+              sx={{ fontSize: '1.4rem', lineHeight: 1, mx: 1, cursor: 'default', userSelect: 'none' }}
+              aria-label={geoFlag.name}
+            >
+              {geoFlag.emoji}
+            </Typography>
+          </Tooltip>
+        )}
 
         {/* Desktop nav */}
         {!isMobile && (

@@ -50,6 +50,7 @@ const Register = () => {
     preferredShift: '',
   });
   const [error, setError] = useState('');
+  const [pendingMessage, setPendingMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [nurseRegValidation, setNurseRegValidation] = useState({ status: 'idle', message: '' }); // idle | checking | valid | invalid
   const { register } = useAuth();
@@ -106,10 +107,25 @@ const Register = () => {
         delete payload.bloodGroup;
         delete payload.abhaNumber;
       }
+      // Remove virtual care admin fields (not yet handled by backend)
+      if (formData.role !== 'virtualcare_admin' && formData.role !== 'virtualhome_admin') {
+        delete payload.organizationName;
+        delete payload.city;
+        delete payload.state;
+      } else {
+        // For virtual care admins, use organizationName as firstName
+        payload.firstName = formData.organizationName || 'Virtual Care Admin';
+        payload.lastName = '';
+        delete payload.organizationName;
+        delete payload.city;
+        delete payload.state;
+      }
       const result = await register(payload);
       console.log('Registration result:', result);
       
-      if (result.success) {
+      if (result.pending) {
+        setPendingMessage(result.message || 'Your registration is awaiting admin approval. You will be able to log in once approved.');
+      } else if (result.success) {
         navigate('/dashboard');
       } else {
         setError(result.error || 'Registration failed');
@@ -141,7 +157,12 @@ const Register = () => {
               {error}
             </Alert>
           )}
-          <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1 }}>
+          {pendingMessage && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              {pendingMessage}
+            </Alert>
+          )}
+          {!pendingMessage && <Box component="form" onSubmit={handleSubmit} sx={{ mt: 1 }}>
             {formData.role === 'hospital' ? (
               <TextField
                 margin="normal"
@@ -218,6 +239,8 @@ const Register = () => {
               <MenuItem value="nurse">Nurse</MenuItem>
               <MenuItem value="hospital">{t('roles.hospital')}</MenuItem>
               <MenuItem value="staff">{t('roles.staff')}</MenuItem>
+              <MenuItem value="virtualcare_admin">Virtual Care Admin</MenuItem>
+              <MenuItem value="virtualhome_admin">Virtual Home Admin</MenuItem>
             </TextField>
             {formData.role === 'nurse' && (
               <>
@@ -446,6 +469,42 @@ const Register = () => {
                 </TextField>
               </>
             )}
+            {(formData.role === 'virtualcare_admin' || formData.role === 'virtualhome_admin') && (
+              <>
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Organization / Center Name"
+                  name="organizationName"
+                  value={formData.organizationName || ''}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Address"
+                  name="address"
+                  value={formData.address || ''}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="City"
+                  name="city"
+                  value={formData.city || ''}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="State"
+                  name="state"
+                  value={formData.state || ''}
+                  onChange={handleChange}
+                />
+              </>
+            )}
             <Button
               type="submit"
               fullWidth
@@ -461,7 +520,7 @@ const Register = () => {
                 </Typography>
               </Link>
             </Box>
-          </Box>
+          </Box>}
         </Paper>
       </Box>
     </Container>

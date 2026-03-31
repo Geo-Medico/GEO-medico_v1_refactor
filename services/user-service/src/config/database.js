@@ -129,6 +129,15 @@ const initDatabase = async () => {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number IS NOT NULL;
     `);
 
+    // Approval workflow migration (idempotent)
+    await client.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'approved';
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS approved_by     INTEGER REFERENCES users(id);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS approved_at     TIMESTAMP;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
+      CREATE INDEX IF NOT EXISTS idx_users_approval_status ON users(approval_status);
+    `);
+
     console.log('User Service database initialized');
   } finally {
     client.release();

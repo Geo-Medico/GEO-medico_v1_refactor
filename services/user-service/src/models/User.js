@@ -29,12 +29,15 @@ class UserModel {
   static async create(userData) {
     const { email, password, firstName, lastName, role, phone, dateOfBirth, address } = userData;
     const passwordHash = await bcrypt.hash(password, 10);
+    // admins & existing-role staff registered by another admin are auto-approved;
+    // all self-registered users start as 'pending'
+    const approvalStatus = userData.approvalStatus || 'pending';
 
     const result = await pool.query(
-      `INSERT INTO users (email, password_hash, first_name, last_name, role, phone, date_of_birth, address)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, email, first_name, last_name, role, phone, date_of_birth, address, is_active, email_verified, created_at`,
-      [email, passwordHash, firstName, lastName, role || 'patient', phone, dateOfBirth, address]
+      `INSERT INTO users (email, password_hash, first_name, last_name, role, phone, date_of_birth, address, approval_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, email, first_name, last_name, role, phone, date_of_birth, address, is_active, email_verified, approval_status, created_at`,
+      [email, passwordHash, firstName, lastName, role || 'patient', phone, dateOfBirth, address, approvalStatus]
     );
     const user = result.rows[0];
     await syncToMongo(user);
@@ -46,10 +49,15 @@ class UserModel {
     return result.rows[0];
   }
 
+  static async countByRole(role) {
+    const result = await pool.query('SELECT COUNT(*) FROM users WHERE role = $1', [role]);
+    return parseInt(result.rows[0].count, 10);
+  }
+
   static async findById(id) {
     const result = await pool.query(
       `SELECT id, email, first_name, last_name, role, phone, date_of_birth, address, 
-              is_active, email_verified, created_at, updated_at 
+              is_active, email_verified, approval_status, approved_by, approved_at, rejection_reason, created_at, updated_at 
        FROM users WHERE id = $1`,
       [id]
     );
@@ -89,7 +97,7 @@ class UserModel {
   }
 
   static async list(filters = {}) {
-    let query = `SELECT id, user_id, email, first_name, last_name, role, phone, is_active, email_verified, created_at 
+    let query = `SELECT id, user_id, email, first_name, last_name, role, phone, is_active, email_verified, approval_status, created_at 
                  FROM users WHERE 1=1`;
     const values = [];
     let paramIndex = 1;
@@ -97,6 +105,12 @@ class UserModel {
     if (filters.role) {
       query += ` AND role = $${paramIndex}`;
       values.push(filters.role);
+      paramIndex++;
+    }
+
+    if (filters.approvalStatus) {
+      query += ` AND approval_status = $${paramIndex}`;
+      values.push(filters.approvalStatus);
       paramIndex++;
     }
 
@@ -121,6 +135,24 @@ class UserModel {
 
     const result = await pool.query(query, values);
     return result.rows;
+  }
+
+  static async setApprovalStatus(id, status, adminId, rejectionReason) {
+    const approvedAt = status === 'approved' ? new Date() : null;
+    const result = await pool.query(
+      `UPDATE users
+       SET approval_status  = $1,
+           approved_by      = $2,
+           approved_at      = $3,
+           rejection_reason = $4,
+           updated_at       = CURRENT_TIMESTAMP
+       WHERE id = $5
+       RETURNING id, email, first_name, last_name, role, approval_status`,
+      [status, adminId || null, approvedAt, rejectionReason || null, id]
+    );
+    const user = result.rows[0];
+    if (user) await syncToMongo(user);
+    return user;
   }
 
   static async verifyPassword(user, password) {

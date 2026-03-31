@@ -56,6 +56,7 @@ const swaggerSpec = swaggerJsdoc({
       { name: 'Billing', description: 'Billing & subscriptions' },
       { name: 'Analytics', description: 'Usage analytics' },
       { name: 'LLM', description: 'AI / Ollama endpoints' },
+      { name: 'Virtual Care', description: 'Virtual homes, care centers, templates, enrollments, referrals' },
     ],
     paths: {
       '/api/auth/register': {
@@ -124,6 +125,9 @@ const swaggerSpec = swaggerJsdoc({
       },
       '/api/llm/chat': {
         post: { tags: ['LLM'], summary: 'Receptionist multi-turn chat', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['messages'], properties: { messages: { type: 'array', items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, content: { type: 'string' } } } }, context: { type: 'string' } } } } } }, responses: { 200: { description: 'Chat reply' } } },
+      },
+      '/api/llm/clinical': {
+        post: { tags: ['LLM'], summary: 'Dr Om clinical AI plan for doctors', security: [], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { symptoms: { type: 'string' }, history: { type: 'string' }, medications: { type: 'string' }, doctorName: { type: 'string' } } } } } }, responses: { 200: { description: 'Clinical plan' }, 503: { description: 'LLM unavailable' } } },
       },
     },
   },
@@ -239,6 +243,15 @@ app.use(
   createProxyMiddleware({
     target: services.user,
     pathRewrite: { '^/api/patients': '/api/patients' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/virtual-care',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/virtual-care': '/api/virtual-care' },
     ...proxyOptions,
   })
 );
@@ -474,6 +487,40 @@ app.post('/api/llm/recommendation', async (req, res) => {
     res.json({ recommendation, model: OLLAMA_MODEL, source: 'ollama' });
   } catch (err) {
     console.error('Ollama recommendation error:', err.message);
+    res.status(503).json({ error: 'LLM unavailable' });
+  }
+});
+
+// Dr Om clinical AI endpoint for doctors
+app.post('/api/llm/clinical', async (req, res) => {
+  if (!fetchFn) return res.status(503).json({ error: 'LLM unavailable' });
+  const { symptoms, history, medications, doctorName } = req.body || {};
+  if (!symptoms && !history) return res.status(400).json({ error: 'symptoms or history required' });
+  const clinician = (typeof doctorName === 'string' ? doctorName.trim() : '') || 'Doctor';
+  const prompt = [
+    `You are Dr Om, an AI co-pilot for licensed clinicians like ${clinician}.`,
+    'Use concise bullets. Focus on safety and clinical reasoning. Do not give exact dosing.',
+    'Always add red flags and when to escalate. Keep within 200 words.',
+    `Symptoms: ${(symptoms || 'n/a').slice(0, 500)}.`,
+    `Past history and findings: ${(history || 'n/a').slice(0, 500)}.`,
+    `Current meds/allergies: ${(medications || 'n/a').slice(0, 300)}.`,
+    'Respond with:\n1) Summary\n2) Differentials\n3) Suggested tests\n4) Medication considerations (include interactions/contraindications, no dosing)\n5) Safety and follow-up.\nEnd with a brief reminder that the clinician must validate the plan.',
+  ].join('\n');
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0.3 } }),
+      signal,
+    });
+    if (!response.ok) return res.status(503).json({ error: 'LLM unavailable' });
+    const data = await response.json();
+    const plan = (data?.response || '').trim();
+    if (!plan) return res.status(503).json({ error: 'Empty LLM response' });
+    res.json({ plan, model: OLLAMA_MODEL });
+  } catch (err) {
+    console.error('Ollama clinical error:', err.message);
     res.status(503).json({ error: 'LLM unavailable' });
   }
 });

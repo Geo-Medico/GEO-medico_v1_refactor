@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Container,
   Dialog,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
   Divider,
   Drawer,
+  FormControlLabel,
   Grid,
   IconButton,
   List,
@@ -29,11 +31,14 @@ import {
   TableRow,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
 import { format } from 'date-fns';
 import deptApi from '../utils/deptApi';
+import DoctorAIAgent from '../components/DoctorAIAgent';
 
 const STATUS_COLORS = {
   scheduled: 'primary',
@@ -97,6 +102,31 @@ const DepartmentAppointments = () => {
   const [diagForm, setDiagForm] = useState({ chiefComplaint: '', diagnosis: '', treatmentPlan: '', consultNote: '', vitals: { bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' } });
   const [diagSaving, setDiagSaving] = useState(false);
   const [diagStatus, setDiagStatus] = useState({ type: '', message: '' });
+
+  // Discharge dialog
+  const [dischargeDialog, setDischargeDialog] = useState({
+    open: false,
+    appt: null,
+    admissionId: null,
+    admissionNumber: '',
+    bedNumber: '',
+    dischargeDiagnosis: '',
+    dischargeNotes: '',
+    dischargeInstructions: '',
+    followUpDate: '',
+    followUpTime: '09:00',
+    bookFollowUp: false,
+    dischargedByProviderId: '',
+  });
+  const [dischargeLoading, setDischargeLoading] = useState(false);
+  const [dischargeStatus, setDischargeStatus] = useState({ type: '', message: '' });
+
+  // Dr Om AI assistant
+  const [drOmOpen, setDrOmOpen] = useState(false);
+  const [drOmAppt, setDrOmAppt] = useState(null);
+  const [drOmSuggestion, setDrOmSuggestion] = useState('');
+  const [drOmFields, setDrOmFields] = useState({ symptoms: '', history: '', medications: '' });
+  const [drOmSessionPlans, setDrOmSessionPlans] = useState({});
 
   const token = localStorage.getItem('deptToken');
   const storedDept = localStorage.getItem('deptDepartmentId');
@@ -201,6 +231,117 @@ const DepartmentAppointments = () => {
       setAppointments((prev) => prev.map((a) => (a.id === apptId ? { ...a, status: newStatus } : a)));
     } catch (err) {
       setStatus({ type: 'error', message: `Failed to update appointment ${apptId}` });
+    }
+  };
+
+  const openDischarge = async (appt) => {
+    setDischargeDialog({
+      open: true,
+      appt,
+      admissionId: null,
+      admissionNumber: '',
+      bedNumber: '',
+      dischargeDiagnosis: '',
+      dischargeNotes: '',
+      dischargeInstructions: '',
+      followUpDate: '',
+      followUpTime: '09:00',
+      bookFollowUp: false,
+      dischargedByProviderId: String(appt.doctor_id || appt.provider_id || ''),
+    });
+    setDischargeStatus({ type: '', message: '' });
+    // 1st try: look up by appointmentId (works when admission was linked at admit-time).
+    // 2nd try: look up by patientUserId (integer users.id resolved to UUID server-side) —
+    //          handles admissions that were created without an appointmentId.
+    try {
+      const res = await deptApi.get('/beds/admissions', {
+        params: { appointmentId: appt.id, status: 'ADMITTED' },
+        headers: authHeaders,
+      });
+      let adm = (res.data?.admissions || []).find((a) => a.status === 'ADMITTED') || null;
+      if (!adm && appt.patient_id) {
+        const res2 = await deptApi.get('/beds/admissions', {
+          params: { patientUserId: appt.patient_id, status: 'ADMITTED' },
+          headers: authHeaders,
+        });
+        adm = (res2.data?.admissions || []).find((a) => a.status === 'ADMITTED') || null;
+      }
+      if (adm) {
+        setDischargeDialog((prev) => ({
+          ...prev,
+          admissionId: adm.id,
+          admissionNumber: adm.admission_number,
+          bedNumber: adm.bed_number,
+        }));
+      }
+    } catch (_) {}
+  };
+
+  const handleDischarge = async () => {
+    setDischargeLoading(true);
+    setDischargeStatus({ type: '', message: '' });
+    try {
+      if (dischargeDialog.admissionId) {
+        // Full discharge via bed management — frees bed + writes discharge summary
+        await deptApi.post(`/beds/admissions/${dischargeDialog.admissionId}/discharge`, {
+          dischargedByProviderId: Number(dischargeDialog.dischargedByProviderId),
+          dischargeDiagnosis: dischargeDialog.dischargeDiagnosis || undefined,
+          dischargeNotes: dischargeDialog.dischargeNotes || undefined,
+          dischargeInstructions: dischargeDialog.dischargeInstructions || undefined,
+          followUpDate: dischargeDialog.followUpDate || undefined,
+        }, { headers: authHeaders });
+      } else {
+        // No formal bed admission — just update appointment status and save discharge notes
+        await deptApi.put(`/appointments/${dischargeDialog.appt.id}`, { status: 'discharged' }, { headers: authHeaders });
+        const appt = dischargeDialog.appt;
+        const providerId = appt.doctor_id || appt.provider_id;
+        const today = new Date().toISOString().split('T')[0];
+        const noteParts = [
+          dischargeDialog.dischargeDiagnosis ? `Diagnosis: ${dischargeDialog.dischargeDiagnosis}` : '',
+          dischargeDialog.dischargeNotes     ? `Notes: ${dischargeDialog.dischargeNotes}` : '',
+          dischargeDialog.dischargeInstructions ? `Instructions: ${dischargeDialog.dischargeInstructions}` : '',
+          dischargeDialog.followUpDate ? `Follow-up: ${dischargeDialog.followUpDate}` : '',
+        ].filter(Boolean);
+        if (noteParts.length) {
+          await deptApi.post('/medical-records', {
+            patientId: appt.patient_id,
+            doctorId: providerId,
+            providerId,
+            appointmentId: appt.id,
+            recordType: 'DISCHARGE_SUMMARY',
+            title: `Discharge Summary – ${today}`,
+            description: noteParts.join('\n'),
+            visitDate: today,
+            isSensitive: false,
+          }, { headers: authHeaders }).catch(() => {});
+        }
+      }
+
+      // Auto-book follow-up appointment if requested
+      if (dischargeDialog.bookFollowUp && dischargeDialog.followUpDate && dischargeDialog.appt) {
+        const followUpDateTime = `${dischargeDialog.followUpDate}T${dischargeDialog.followUpTime || '09:00'}:00`;
+        await deptApi.post('/appointments', {
+          patientId: dischargeDialog.appt.patient_id,
+          providerId: Number(dischargeDialog.dischargedByProviderId || dischargeDialog.appt.doctor_id || dischargeDialog.appt.provider_id),
+          appointmentDate: new Date(followUpDateTime).toISOString(),
+          type: 'follow-up',
+          reason: `Follow-up after discharge${dischargeDialog.dischargeDiagnosis ? ': ' + dischargeDialog.dischargeDiagnosis : ''}`,
+          departmentId: Number(departmentId),
+        }, { headers: authHeaders }).catch(() => {});
+        fetchAppointments();
+      }
+
+      setAppointments((prev) =>
+        prev.map((a) => a.id === dischargeDialog.appt?.id ? { ...a, status: 'discharged' } : a)
+      );
+      setDischargeDialog((prev) => ({ ...prev, open: false }));
+      setStatus({ type: 'success', message: dischargeDialog.bookFollowUp
+        ? 'Patient discharged and follow-up appointment booked.'
+        : 'Patient discharged successfully.' });
+    } catch (err) {
+      setDischargeStatus({ type: 'error', message: err.response?.data?.error || 'Discharge failed. Please try again.' });
+    } finally {
+      setDischargeLoading(false);
     }
   };
 
@@ -695,6 +836,22 @@ const DepartmentAppointments = () => {
                     </TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={0.5} flexWrap="wrap">
+                        <Tooltip title="Dr Om AI suggestions">
+                          <IconButton
+                            size="small"
+                            onClick={() => {
+                              setDrOmAppt(appt);
+                              const cached = drOmSessionPlans[appt.id];
+                              setDrOmFields(cached?.fields || { symptoms: appt.reason || '', history: '', medications: '' });
+                              setDrOmSuggestion(cached?.plan || '');
+                              setDrOmOpen(true);
+                            }}
+                            disabled={appt.status === 'served' || appt.status === 'cancelled' || appt.status === 'discharged'}
+                            color="primary"
+                          >
+                            <SmartToyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Button
                           size="small"
                           variant={visitAppt?.id === appt.id ? 'contained' : 'outlined'}
@@ -716,8 +873,9 @@ const DepartmentAppointments = () => {
                           </>
                         )}
                         {appt.status === 'admitted' && (
-                          <Button size="small" color="warning" variant="outlined" disabled>
-                            Admitted — discharge to complete
+                          <Button size="small" color="warning" variant="contained"
+                            onClick={() => openDischarge(appt)}>
+                            Discharge
                           </Button>
                         )}
                         {appt.status === 'pending' && (
@@ -815,13 +973,31 @@ const DepartmentAppointments = () => {
                               />
                             </TableCell>
                             <TableCell>
-                              <Button
-                                size="small"
-                                variant={visitAppt?.id === appt.id ? 'contained' : 'outlined'}
-                                onClick={() => openVisit(appt)}
-                              >
-                                {appt.status === 'served' ? 'View' : 'Open Visit'}
-                              </Button>
+                              <Stack direction="row" spacing={0.5}>
+                                <Tooltip title="Dr Om AI suggestions">
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => {
+                                      setDrOmAppt(appt);
+                                      const cached = drOmSessionPlans[appt.id];
+                                      setDrOmFields(cached?.fields || { symptoms: appt.reason || '', history: '', medications: '' });
+                                      setDrOmSuggestion(cached?.plan || '');
+                                      setDrOmOpen(true);
+                                    }}
+                                    disabled={appt.status === 'served' || appt.status === 'cancelled' || appt.status === 'discharged'}
+                                    color="primary"
+                                  >
+                                    <SmartToyIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Button
+                                  size="small"
+                                  variant={visitAppt?.id === appt.id ? 'contained' : 'outlined'}
+                                  onClick={() => openVisit(appt)}
+                                >
+                                  {appt.status === 'served' ? 'View' : 'Open Visit'}
+                                </Button>
+                              </Stack>
                             </TableCell>
                           </TableRow>
                         ))
@@ -833,6 +1009,116 @@ const DepartmentAppointments = () => {
             })()}
           </Stack>
         )}
+
+        {/* Discharge Dialog */}
+        <Dialog open={dischargeDialog.open} onClose={() => setDischargeDialog((p) => ({ ...p, open: false }))} maxWidth="sm" fullWidth>
+          <DialogTitle>
+            Discharge Patient
+            {dischargeDialog.admissionNumber && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                Admission: {dischargeDialog.admissionNumber}{dischargeDialog.bedNumber ? ` · Bed ${dischargeDialog.bedNumber}` : ''}
+              </Typography>
+            )}
+          </DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              {dischargeStatus.message && (
+                <Alert severity={dischargeStatus.type === 'error' ? 'error' : 'success'}>{dischargeStatus.message}</Alert>
+              )}
+              {!dischargeDialog.admissionId && !dischargeStatus.message && (
+                <Alert severity="info" sx={{ py: 0.5 }}>
+                  No linked bed admission found — discharge will update the appointment status directly.
+                </Alert>
+              )}
+              <TextField
+                select
+                label="Discharging Doctor"
+                fullWidth
+                size="small"
+                value={dischargeDialog.dischargedByProviderId}
+                onChange={(e) => setDischargeDialog((p) => ({ ...p, dischargedByProviderId: e.target.value }))}
+              >
+                {providers.map((p) => (
+                  <MenuItem key={p.id} value={String(p.id)}>
+                    {p.name || p.email || `Provider ${p.id}`}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                label="Discharge Diagnosis"
+                fullWidth
+                multiline
+                rows={2}
+                placeholder="Final diagnosis at discharge…"
+                value={dischargeDialog.dischargeDiagnosis}
+                onChange={(e) => setDischargeDialog((p) => ({ ...p, dischargeDiagnosis: e.target.value }))}
+              />
+              <TextField
+                label="Discharge Notes"
+                fullWidth
+                multiline
+                rows={2}
+                placeholder="Clinical summary, observations…"
+                value={dischargeDialog.dischargeNotes}
+                onChange={(e) => setDischargeDialog((p) => ({ ...p, dischargeNotes: e.target.value }))}
+              />
+              <TextField
+                label="Discharge Instructions"
+                fullWidth
+                multiline
+                rows={2}
+                placeholder="Medications, activity restrictions, diet, wound care…"
+                value={dischargeDialog.dischargeInstructions}
+                onChange={(e) => setDischargeDialog((p) => ({ ...p, dischargeInstructions: e.target.value }))}
+              />
+              <TextField
+                label="Follow-up Date"
+                type="date"
+                fullWidth
+                size="small"
+                InputLabelProps={{ shrink: true }}
+                value={dischargeDialog.followUpDate}
+                onChange={(e) => setDischargeDialog((p) => ({ ...p, followUpDate: e.target.value }))}
+              />
+              {dischargeDialog.followUpDate && (
+                <>
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={dischargeDialog.bookFollowUp}
+                        onChange={(e) => setDischargeDialog((p) => ({ ...p, bookFollowUp: e.target.checked }))}
+                        size="small"
+                      />
+                    }
+                    label="Auto-book follow-up appointment for this date"
+                  />
+                  {dischargeDialog.bookFollowUp && (
+                    <TextField
+                      label="Follow-up Time"
+                      type="time"
+                      fullWidth
+                      size="small"
+                      InputLabelProps={{ shrink: true }}
+                      value={dischargeDialog.followUpTime}
+                      onChange={(e) => setDischargeDialog((p) => ({ ...p, followUpTime: e.target.value }))}
+                    />
+                  )}
+                </>
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setDischargeDialog((p) => ({ ...p, open: false }))} disabled={dischargeLoading}>Cancel</Button>
+            <Button
+              variant="contained"
+              color="warning"
+              disabled={dischargeLoading || !dischargeDialog.dischargedByProviderId}
+              onClick={handleDischarge}
+            >
+              {dischargeLoading ? 'Discharging…' : 'Confirm Discharge'}
+            </Button>
+          </DialogActions>
+        </Dialog>
 
         {/* Book Appointment Dialog */}
         <Dialog key={bookKey} open={bookOpen} onClose={() => setBookOpen(false)} maxWidth="sm" fullWidth>
@@ -1182,7 +1468,25 @@ const DepartmentAppointments = () => {
             </Grid>
 
             <Divider />
-            <Typography variant="subtitle1" fontWeight={600}>Doctor Notes</Typography>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Typography variant="subtitle1" fontWeight={600}>Doctor Notes</Typography>
+              <Tooltip title="Ask Dr Om for AI clinical suggestions">
+                <IconButton
+                  size="small"
+                  color="primary"
+                  onClick={() => {
+                    setDrOmAppt(visitAppt);
+                    const cached = drOmSessionPlans[visitAppt.id];
+                    setDrOmFields(cached?.fields || { symptoms: visitAppt.reason || '', history: '', medications: '' });
+                    setDrOmSuggestion(cached?.plan || '');
+                    setDrOmOpen(true);
+                  }}
+                  disabled={visitAppt.status === 'served' || visitAppt.status === 'cancelled' || visitAppt.status === 'discharged'}
+                >
+                  <SmartToyIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Stack>
             <TextField
               fullWidth
               multiline
@@ -1284,6 +1588,52 @@ const DepartmentAppointments = () => {
         )}
       </Box>
     </Drawer>
+
+    {/* Dr Om AI Dialog */}
+    <Dialog open={drOmOpen} onClose={() => setDrOmOpen(false)} fullWidth maxWidth="md">
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <SmartToyIcon color="primary" />
+          <span>Dr Om · AI Clinical Assistant</span>
+        </Stack>
+        <IconButton size="small" onClick={() => setDrOmOpen(false)}><CloseIcon /></IconButton>
+      </DialogTitle>
+      <DialogContent>
+        <DoctorAIAgent
+          doctorName={`Dr ${drOmAppt?.doctor_name || drOmAppt?.provider_name || ''}`}
+          initialSymptoms={drOmAppt?.reason || ''}
+          onSuggestion={(text) => {
+            setDrOmSuggestion(text);
+            if (drOmAppt) {
+              setDrOmSessionPlans((prev) => ({ ...prev, [drOmAppt.id]: { plan: text, fields: drOmFields } }));
+            }
+          }}
+          onFieldsChange={(fields) => {
+            setDrOmFields(fields);
+            if (drOmAppt) {
+              setDrOmSessionPlans((prev) => ({ ...prev, [drOmAppt.id]: { plan: drOmSuggestion, fields } }));
+            }
+          }}
+        />
+        {drOmSuggestion && visitAppt?.id === drOmAppt?.id && (
+          <Box sx={{ mt: 2 }}>
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={() => {
+                setVisitNotes((prev) => {
+                  const prefix = prev ? `${prev}\n\n--- Dr Om suggestion ---\n` : '--- Dr Om suggestion ---\n';
+                  return `${prefix}${drOmSuggestion}`;
+                });
+                setDrOmOpen(false);
+              }}
+            >
+              Copy suggestion to Doctor Notes
+            </Button>
+          </Box>
+        )}
+      </DialogContent>
+    </Dialog>
     </>
   );
 };

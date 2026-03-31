@@ -15,15 +15,15 @@ router.post(
     body('email').isEmail().normalizeEmail(),
     body('password').isLength({ min: 8 }),
     body('firstName')
-      .if((value, { req }) => req.body.role !== 'hospital')
+      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
       .trim()
       .notEmpty(),
     body('lastName')
-      .if((value, { req }) => req.body.role !== 'hospital')
+      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
       .trim()
       .notEmpty(),
-    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse']),
-    body('dateOfBirth').optional().isISO8601(),
+    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'virtualcare_admin', 'virtualhome_admin']),
+    body('dateOfBirth').optional({ checkFalsy: true }).isISO8601(),
     body('gender').optional().isLength({ max: 10 }).trim(),
     body('bloodGroup').optional().isLength({ max: 5 }).trim(),
     body('abhaNumber').optional().isLength({ max: 14 }).trim(),
@@ -75,6 +75,7 @@ router.post(
         phone,
         dateOfBirth,
         address,
+        approvalStatus: 'pending',
       });
 
       const normalizedRole = role || 'patient';
@@ -135,6 +136,15 @@ router.post(
         timestamp: new Date().toISOString(),
       }).catch(err => console.error('Failed to publish event:', err));
 
+      // Pending users do not get a session token — they must wait for admin approval
+      if (user.approval_status === 'pending') {
+        return res.status(201).json({
+          message: 'Registration submitted. Your account is awaiting admin approval before you can log in.',
+          pending: true,
+          user: { id: user.id, email: user.email, role: user.role },
+        });
+      }
+
       const token = jwt.sign(
         { userId: user.id, email: user.email, role: user.role },
         process.env.JWT_SECRET,
@@ -172,6 +182,13 @@ router.post(
 
       if (!user.is_active) {
         return res.status(403).json({ error: 'Account is disabled' });
+      }
+
+      if (user.approval_status === 'pending') {
+        return res.status(403).json({ error: 'Your account is awaiting admin approval. You will be notified once approved.' });
+      }
+      if (user.approval_status === 'rejected') {
+        return res.status(403).json({ error: 'Your registration was rejected. Please contact support.' });
       }
 
       const isValidPassword = await UserModel.verifyPassword(user, password);

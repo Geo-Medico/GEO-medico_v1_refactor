@@ -82,16 +82,18 @@ router.post('/configure', authMiddleware, requireRole('admin', 'hospital'), asyn
 // ── GET /api/beds/admissions  ──────────────────────────────────────────────
 // NOTE: Must be registered BEFORE /:bedId routes to avoid Express treating
 // 'admissions' as a bedId parameter.
-// ?departmentId&hospitalProviderId&status&patientId
+// ?departmentId&hospitalProviderId&status&patientId&appointmentId&patientUserId
+// patientUserId: integer users.id — resolved to UUID via subquery (avoids UUID/int mismatch)
 router.get('/admissions', authMiddleware, async (req, res, next) => {
   try {
-    const { departmentId, hospitalProviderId, status, patientId, appointmentId } = req.query;
+    const { departmentId, hospitalProviderId, status, patientId, appointmentId, patientUserId } = req.query;
     const conds = []; const params = []; let i = 1;
     if (departmentId)       { conds.push(`a.department_id = $${i++}`);        params.push(departmentId); }
     if (hospitalProviderId) { conds.push(`a.hospital_provider_id = $${i++}`); params.push(hospitalProviderId); }
     if (status)             { conds.push(`a.status = $${i++}`);               params.push(status.toUpperCase()); }
     if (patientId)          { conds.push(`a.patient_id = $${i++}`);           params.push(patientId); }
     if (appointmentId)      { conds.push(`a.appointment_id = $${i++}`);       params.push(parseInt(appointmentId)); }
+    if (patientUserId)      { conds.push(`a.patient_id = (SELECT user_id FROM users WHERE id = $${i++})`); params.push(parseInt(patientUserId)); }
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
     const result = await pool.query(
       `SELECT a.*,
@@ -128,42 +130,45 @@ router.post('/admissions/:id/discharge', authMiddleware, requireRole('admin', 'h
     } = req.body;
     if (!dischargedByProviderId) return res.status(400).json({ error: 'dischargedByProviderId required' });
 
-    // Fetch the active admission
+    // Fetch the admission — accept ADMITTED or already-DISCHARGED (idempotent on retry after partial failure)
     const admRes = await pool.query(
       `SELECT a.*, b.bed_number, ap.name AS admitting_doctor_name
        FROM   patient_admissions a
        JOIN   department_beds b  ON a.bed_id = b.id
        LEFT JOIN providers ap   ON ap.id = a.admitting_provider_id
-       WHERE  a.id = $1 AND a.status = 'ADMITTED'`,
+       WHERE  a.id = $1 AND a.status IN ('ADMITTED','DISCHARGED')`,
       [id]
     );
-    if (!admRes.rows[0]) return res.status(404).json({ error: 'Active admission not found' });
+    if (!admRes.rows[0]) return res.status(404).json({ error: 'Admission not found' });
     const adm = admRes.rows[0];
 
-    // Update admission → DISCHARGED
-    const updRes = await pool.query(
-      `UPDATE patient_admissions SET
-         status                    = 'DISCHARGED',
-         discharged_at             = NOW(),
-         discharged_by_provider_id = $1,
-         discharge_diagnosis       = $2,
-         discharge_notes           = $3,
-         discharge_medications     = $4,
-         discharge_instructions    = $5,
-         follow_up_date            = $6,
-         updated_at                = NOW()
-       WHERE id = $7 RETURNING *`,
-      [
-        dischargedByProviderId,
-        dischargeDiagnosis    || null,
-        dischargeNotes        || null,
-        dischargeMedications  ? JSON.stringify(dischargeMedications) : null,
-        dischargeInstructions || null,
-        followUpDate          || null,
-        id,
-      ]
-    );
-    const discharged = updRes.rows[0];
+    // Update admission → DISCHARGED (skip if already discharged — idempotent retry)
+    let discharged = adm;
+    if (adm.status === 'ADMITTED') {
+      const updRes = await pool.query(
+        `UPDATE patient_admissions SET
+           status                    = 'DISCHARGED',
+           discharged_at             = NOW(),
+           discharged_by_provider_id = $1,
+           discharge_diagnosis       = $2,
+           discharge_notes           = $3,
+           discharge_medications     = $4,
+           discharge_instructions    = $5,
+           follow_up_date            = $6,
+           updated_at                = NOW()
+         WHERE id = $7 RETURNING *`,
+        [
+          dischargedByProviderId,
+          dischargeDiagnosis    || null,
+          dischargeNotes        || null,
+          dischargeMedications  ? JSON.stringify(dischargeMedications) : null,
+          dischargeInstructions || null,
+          followUpDate          || null,
+          id,
+        ]
+      );
+      discharged = updRes.rows[0];
+    }
 
     // Fetch discharging doctor name for the summary
     const docRes = await pool.query(`SELECT name FROM providers WHERE id = $1`, [dischargedByProviderId]);
@@ -183,12 +188,17 @@ router.post('/admissions/:id/discharge', authMiddleware, requireRole('admin', 'h
       followUpDate          ? `Follow-up Date: ${followUpDate}` : null,
     ].filter(Boolean).join('\n');
 
-    // Insert discharge summary into medical_records (shared PostgreSQL instance)
+    // Insert discharge summary into medical_records (shared PostgreSQL instance).
+    // patient_admissions.patient_id is a UUID; medical_records.patient_id is INTEGER (users.id).
+    // Resolve via subquery. provider_id is the correct column name (doctor_id doesn't exist).
     await pool.query(
       `INSERT INTO medical_records
-         (patient_id, doctor_id, record_type, title, description, diagnosis, medications,
+         (patient_id, provider_id, record_type, title, description, diagnosis, medications,
           visit_date, is_sensitive, ai_suggested)
-       VALUES ($1, $2, 'DISCHARGE_SUMMARY', $3, $4, $5, $6, NOW(), false, false)`,
+       VALUES (
+         (SELECT id FROM users WHERE user_id = $1),
+         $2, 'DISCHARGE_SUMMARY', $3, $4, $5, $6, CURRENT_DATE, false, NULL
+       )`,
       [
         adm.patient_id,
         dischargedByProviderId,

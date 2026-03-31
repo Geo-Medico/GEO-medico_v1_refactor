@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Container,
@@ -10,6 +10,7 @@ import {
   CardContent,
   Alert,
   Button,
+  Chip,
 } from '@mui/material';
 import deptApi from '../utils/deptApi';
 import SymptomBookingBot from '../components/SymptomBookingBot';
@@ -17,8 +18,13 @@ import SymptomBookingBot from '../components/SymptomBookingBot';
 const DepartmentDashboard = () => {
   const { departmentId } = useParams();
   const navigate = useNavigate();
-  const [stats, setStats] = useState({ beds: 0, appointments: 0, doctors: 0 });
+  const [stats, setStats] = useState({
+    beds: 0, bedsOccupied: 0, bedsAvailable: 0,
+    appointments: 0, appointmentsActive: 0, appointmentsCompleted: 0, appointmentsDischarged: 0,
+    doctors: 0,
+  });
   const [status, setStatus] = useState({ type: '', message: '' });
+  const tokenRef = useRef(null);
 
   useEffect(() => {
     const token = localStorage.getItem('deptToken');
@@ -30,18 +36,31 @@ const DepartmentDashboard = () => {
       navigate(`/department/${departmentId}/login`);
       return;
     }
+    tokenRef.current = token;
     loadStats(token);
+
+    // Auto-refresh every 30s + on tab focus
+    const interval = setInterval(() => loadStats(tokenRef.current), 30000);
+    const onVisible = () => { if (document.visibilityState === 'visible') loadStats(tokenRef.current); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
   }, [departmentId, navigate]);
 
   const loadStats = async (token) => {
+    if (!token) return;
     try {
       const res = await deptApi.get(`/department-dashboard/${departmentId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setStats({
-        beds: res.data?.beds ?? 0,
-        appointments: res.data?.appointments ?? 0,
-        doctors: res.data?.doctors ?? 0,
+        beds:                   res.data?.bedsTotal          ?? res.data?.beds ?? 0,
+        bedsOccupied:           res.data?.bedsOccupied       ?? 0,
+        bedsAvailable:          res.data?.bedsAvailable      ?? 0,
+        appointments:           res.data?.appointments       ?? 0,
+        appointmentsActive:     res.data?.appointmentsActive ?? 0,
+        appointmentsCompleted:  res.data?.appointmentsCompleted ?? 0,
+        appointmentsDischarged: res.data?.appointmentsDischarged ?? 0,
+        doctors:                res.data?.doctors ?? 0,
       });
     } catch (err) {
       const message = err.response?.data?.error || 'Failed to load department dashboard';
@@ -49,10 +68,25 @@ const DepartmentDashboard = () => {
     }
   };
 
-  const cards = [
-    { label: 'Beds', value: stats.beds },
-    { label: 'Appointments', value: stats.appointments },
-    { label: 'Doctors', value: stats.doctors },
+  const statCards = [
+    {
+      label: 'Beds',
+      value: stats.beds,
+      chips: [
+        { label: `${stats.bedsOccupied} Occupied`, color: 'error' },
+        { label: `${stats.bedsAvailable} Available`, color: 'success' },
+      ],
+    },
+    {
+      label: "Today's Appointments",
+      value: stats.appointments,
+      chips: [
+        { label: `${stats.appointmentsActive} Active`, color: 'primary' },
+        { label: `${stats.appointmentsCompleted} Done`, color: 'success' },
+        { label: `${stats.appointmentsDischarged} Discharged`, color: 'default' },
+      ],
+    },
+    { label: 'Doctors', value: stats.doctors, chips: [] },
   ];
 
   return (
@@ -91,14 +125,21 @@ const DepartmentDashboard = () => {
         {status.message && <Alert severity={status.type === 'error' ? 'error' : 'success'}>{status.message}</Alert>}
 
         <Grid container spacing={2}>
-          {cards.map((c) => (
+          {statCards.map((c) => (
             <Grid item xs={12} sm={4} key={c.label}>
               <Card>
                 <CardContent>
                   <Typography variant="subtitle2" color="text.secondary">
                     {c.label}
                   </Typography>
-                  <Typography variant="h5">{c.value}</Typography>
+                  <Typography variant="h4" sx={{ my: 0.5 }}>{c.value}</Typography>
+                  {c.chips && c.chips.length > 0 && (
+                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                      {c.chips.map((chip) => (
+                        <Chip key={chip.label} label={chip.label} size="small" color={chip.color} variant="outlined" />
+                      ))}
+                    </Stack>
+                  )}
                 </CardContent>
               </Card>
             </Grid>
@@ -110,7 +151,7 @@ const DepartmentDashboard = () => {
             Notes
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Appointment counts are 0 until appointments are tracked by department. Beds are 0 until a beds data source is added.
+            Stats refresh automatically every 30 seconds and when you switch back to this tab.
           </Typography>
         </Paper>
       </Stack>

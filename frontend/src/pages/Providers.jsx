@@ -15,6 +15,7 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Alert,
 } from '@mui/material';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +43,7 @@ const Providers = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState(BLANK_FORM);
   const [formSubmitting, setFormSubmitting] = useState(false);
+  const [profilePending, setProfilePending] = useState(false);
   const { user } = useAuth();
 
   const canCreateProfile = user?.role === 'doctor' || user?.role === 'hospital';
@@ -105,10 +107,15 @@ const Providers = () => {
       if (payload.consultationFee) payload.consultationFee = Number(payload.consultationFee);
       // Remove empty strings so DB uses defaults
       Object.keys(payload).forEach((k) => { if (payload[k] === '') delete payload[k]; });
-      await api.post('/providers', payload);
-      setStatus({ type: 'success', message: 'Provider profile created successfully!' });
+      const res = await api.post('/providers', payload);
+      if (res.data.pending) {
+        setProfilePending(true);
+        setStatus({ type: 'success', message: 'Your provider profile has been submitted and is awaiting admin approval. You will be notified once approved.' });
+      } else {
+        setStatus({ type: 'success', message: 'Provider profile created successfully!' });
+        fetchProviders();
+      }
       setCreateOpen(false);
-      fetchProviders();
     } catch (err) {
       const msg = err.response?.data?.errors?.[0]?.msg || err.response?.data?.error || 'Failed to create provider profile.';
       setStatus({ type: 'error', message: msg });
@@ -148,6 +155,11 @@ const Providers = () => {
             </Typography>
           </Paper>
         )}
+        {profilePending && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Your provider profile has been submitted and is awaiting admin approval. You will be able to see your profile once an admin approves it.
+          </Alert>
+        )}
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
           <TextField
             select
@@ -162,7 +174,7 @@ const Providers = () => {
             <MenuItem value="lab">Lab</MenuItem>
             <MenuItem value="pharmacy">Pharmacy</MenuItem>
           </TextField>
-          {canCreateProfile && !hasOwnProfile && (
+          {canCreateProfile && !hasOwnProfile && !profilePending && (
             <Button variant="contained" color="primary" onClick={openCreate}>
               Create My Provider Profile
             </Button>

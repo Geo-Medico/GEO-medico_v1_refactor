@@ -30,6 +30,7 @@ import {
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import CloseIcon from '@mui/icons-material/Close';
 import api from '../utils/api';
 import deptApi from '../utils/deptApi';
 import { useAuth } from '../context/AuthContext';
@@ -44,6 +45,7 @@ const SHIFT_PRESETS = {
 };
 const SHIFT_LABELS = { MORNING: 'Morning', AFTERNOON: 'Afternoon', EVENING: 'Evening', NIGHT: 'Night', CUSTOM: 'Custom' };
 const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const BED_TYPE_COLORS = { GENERAL: 'default', ICU: 'error', HDU: 'warning', ISOLATION: 'secondary', PAEDIATRIC: 'info' };
 const calcHours = (start, end) => {
   if (!start || !end) return null;
   const [sh, sm] = start.split(':').map(Number);
@@ -71,7 +73,8 @@ const HospitalAdmin = () => {
     shift: 'MORNING', startTime: '08:00', endTime: '16:00', days: ['MON', 'TUE', 'WED', 'THU', 'FRI'],
   });
   const [bedConfigDialog, setBedConfigDialog] = useState({
-    open: false, departmentId: null, departmentName: '', count: 10, prefix: 'BED', bedType: 'GENERAL', existingBeds: [],
+    open: false, departmentId: null, departmentName: '', existingBeds: [],
+    groups: [{ count: 10, prefix: 'BED', bedType: 'GENERAL' }],
   });
   const [bedConfigStatus, setBedConfigStatus] = useState({ type: '', message: '' });
   const BED_TYPES = ['GENERAL', 'ICU', 'HDU', 'ISOLATION', 'PAEDIATRIC'];
@@ -181,22 +184,41 @@ const HospitalAdmin = () => {
   const openBedConfig = async (dept) => {
     try {
       const res = await api.get('/beds', { params: { departmentId: dept.id, hospitalProviderId } });
-      setBedConfigDialog({ open: true, departmentId: dept.id, departmentName: dept.name, count: res.data.total || 10, prefix: 'BED', bedType: 'GENERAL', existingBeds: res.data.beds || [] });
+      const existing = res.data.beds || [];
+      let groups;
+      if (existing.length > 0) {
+        const byType = {};
+        existing.forEach((b) => {
+          const t = b.bed_type || 'GENERAL';
+          if (!byType[t]) byType[t] = [];
+          byType[t].push(b);
+        });
+        groups = Object.entries(byType).map(([bedType, beds]) => {
+          const prefix = (beds[0].bed_number || '').replace(/-\d+$/, '').toUpperCase() || bedType.slice(0, 3);
+          return { count: beds.length, prefix, bedType };
+        });
+      } else {
+        groups = [{ count: 10, prefix: 'BED', bedType: 'GENERAL' }];
+      }
+      setBedConfigDialog({ open: true, departmentId: dept.id, departmentName: dept.name, existingBeds: existing, groups });
     } catch {
-      setBedConfigDialog({ open: true, departmentId: dept.id, departmentName: dept.name, count: 10, prefix: 'BED', bedType: 'GENERAL', existingBeds: [] });
+      setBedConfigDialog({ open: true, departmentId: dept.id, departmentName: dept.name, existingBeds: [], groups: [{ count: 10, prefix: 'BED', bedType: 'GENERAL' }] });
     }
   };
 
   const saveBedConfig = async () => {
-    const { departmentId, count, prefix, bedType } = bedConfigDialog;
-    const beds = Array.from({ length: count }, (_, i) => ({
-      bedNumber: `${prefix}-${String(i + 1).padStart(2, '0')}`,
-      bedType,
-    }));
+    const { departmentId, groups } = bedConfigDialog;
+    const beds = groups.flatMap(({ count, prefix, bedType }) =>
+      Array.from({ length: count }, (_, i) => ({
+        bedNumber: `${prefix}-${String(i + 1).padStart(2, '0')}`,
+        bedType,
+      }))
+    );
+    const totalCount = beds.length;
     try {
       await api.post('/beds/configure', { departmentId, hospitalProviderId, beds });
       setBedConfigDialog((d) => ({ ...d, open: false }));
-      setBedConfigStatus({ type: 'success', message: `${count} beds configured for ${bedConfigDialog.departmentName}.` });
+      setBedConfigStatus({ type: 'success', message: `${totalCount} beds configured for ${bedConfigDialog.departmentName}.` });
     } catch (err) {
       setBedConfigStatus({ type: 'error', message: err.response?.data?.error || 'Failed to configure beds.' });
     }
@@ -728,7 +750,7 @@ const HospitalAdmin = () => {
       </Dialog>
 
       {/* ── Bed Configuration Dialog ─────────────────────────────────────── */}
-      <Dialog open={bedConfigDialog.open} onClose={() => setBedConfigDialog((d) => ({ ...d, open: false }))} maxWidth="sm" fullWidth>
+      <Dialog open={bedConfigDialog.open} onClose={() => setBedConfigDialog((d) => ({ ...d, open: false }))} maxWidth="md" fullWidth>
         <DialogTitle>Configure Beds — {bedConfigDialog.departmentName}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
@@ -737,47 +759,122 @@ const HospitalAdmin = () => {
             )}
             {bedConfigDialog.existingBeds.length > 0 && (
               <Alert severity="info">
-                {bedConfigDialog.existingBeds.length} bed(s) already configured —
+                {bedConfigDialog.existingBeds.length} bed(s) already configured —{' '}
                 {bedConfigDialog.existingBeds.filter((b) => b.admission_id).length} occupied.
-                Adding beds below will merge with existing ones.
+                Saving will merge with existing beds.
               </Alert>
             )}
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="Number of Beds"
-                type="number"
-                size="small"
-                value={bedConfigDialog.count}
-                onChange={(e) => setBedConfigDialog((d) => ({ ...d, count: Math.max(1, parseInt(e.target.value) || 1) }))}
-                inputProps={{ min: 1, max: 200 }}
-                fullWidth
-              />
-              <TextField
-                label="Bed Number Prefix"
-                size="small"
-                value={bedConfigDialog.prefix}
-                onChange={(e) => setBedConfigDialog((d) => ({ ...d, prefix: e.target.value.toUpperCase() }))}
-                helperText="e.g. BED, ICU, HDU"
-                fullWidth
-              />
-            </Stack>
-            <TextField
-              select
-              label="Bed Type (all)"
-              size="small"
-              value={bedConfigDialog.bedType}
-              onChange={(e) => setBedConfigDialog((d) => ({ ...d, bedType: e.target.value }))}
-            >
-              {BED_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
-            </TextField>
-            <Box>
-              <Typography variant="body2" color="text.secondary" gutterBottom>Preview (first 5)</Typography>
-              <Stack direction="row" flexWrap="wrap" gap={0.5}>
-                {Array.from({ length: Math.min(bedConfigDialog.count, 5) }, (_, i) => (
-                  <Chip key={i} size="small" label={`${bedConfigDialog.prefix}-${String(i + 1).padStart(2, '0')}`} variant="outlined" />
+            <Typography variant="body2" color="text.secondary">
+              Add one row per bed type. Each row generates numbered beds with the given prefix.
+            </Typography>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Count</TableCell>
+                  <TableCell>Prefix</TableCell>
+                  <TableCell>Bed Type</TableCell>
+                  <TableCell>Preview</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {bedConfigDialog.groups.map((g, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell sx={{ width: 90 }}>
+                      <TextField
+                        type="number"
+                        size="small"
+                        value={g.count}
+                        onChange={(e) => {
+                          const groups = bedConfigDialog.groups.map((x, i) =>
+                            i === idx ? { ...x, count: Math.max(1, parseInt(e.target.value) || 1) } : x
+                          );
+                          setBedConfigDialog((d) => ({ ...d, groups }));
+                        }}
+                        inputProps={{ min: 1, max: 200 }}
+                        sx={{ width: 75 }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ width: 110 }}>
+                      <TextField
+                        size="small"
+                        value={g.prefix}
+                        placeholder="BED"
+                        onChange={(e) => {
+                          const groups = bedConfigDialog.groups.map((x, i) =>
+                            i === idx ? { ...x, prefix: e.target.value.toUpperCase() } : x
+                          );
+                          setBedConfigDialog((d) => ({ ...d, groups }));
+                        }}
+                        sx={{ width: 90 }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ width: 150 }}>
+                      <TextField
+                        select
+                        size="small"
+                        value={g.bedType}
+                        onChange={(e) => {
+                          const groups = bedConfigDialog.groups.map((x, i) =>
+                            i === idx ? { ...x, bedType: e.target.value } : x
+                          );
+                          setBedConfigDialog((d) => ({ ...d, groups }));
+                        }}
+                        sx={{ width: 130 }}
+                      >
+                        {BED_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+                      </TextField>
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                        {Array.from({ length: Math.min(g.count, 3) }, (_, i) => (
+                          <Chip
+                            key={i}
+                            size="small"
+                            label={`${g.prefix || '?'}-${String(i + 1).padStart(2, '0')}`}
+                            color={BED_TYPE_COLORS[g.bedType] || 'default'}
+                            variant="outlined"
+                          />
+                        ))}
+                        {g.count > 3 && <Chip size="small" label={`+${g.count - 3}`} />}
+                      </Stack>
+                    </TableCell>
+                    <TableCell sx={{ width: 48 }}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        disabled={bedConfigDialog.groups.length === 1}
+                        onClick={() =>
+                          setBedConfigDialog((d) => ({
+                            ...d,
+                            groups: d.groups.filter((_, i) => i !== idx),
+                          }))
+                        }
+                      >
+                        <CloseIcon fontSize="small" />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
                 ))}
-                {bedConfigDialog.count > 5 && <Chip size="small" label={`+${bedConfigDialog.count - 5} more`} />}
-              </Stack>
+              </TableBody>
+            </Table>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() =>
+                setBedConfigDialog((d) => ({
+                  ...d,
+                  groups: [...d.groups, { count: 5, prefix: '', bedType: 'GENERAL' }],
+                }))
+              }
+            >
+              + Add bed type
+            </Button>
+            <Box>
+              <Typography variant="body2" color="text.secondary" gutterBottom>
+                Total: <strong>{bedConfigDialog.groups.reduce((s, g) => s + g.count, 0)}</strong> beds across{' '}
+                <strong>{bedConfigDialog.groups.length}</strong> type(s)
+              </Typography>
             </Box>
           </Stack>
         </DialogContent>

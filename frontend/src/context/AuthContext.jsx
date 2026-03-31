@@ -48,12 +48,17 @@ export const AuthProvider = ({ children }) => {
     try {
       const authBase = import.meta.env.VITE_AUTH_API_URL || import.meta.env.VITE_USER_API_URL || '/api';
       const response = await api.post('/auth/register', userData, { baseURL: authBase });
-      const { token, user: newUser } = response.data;
-      
+      const { token, user: newUser, pending } = response.data;
+
+      // If the server did not issue a token the user is pending admin approval
+      if (pending || !token) {
+        return { success: true, pending: true, message: response.data.message };
+      }
+
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(newUser));
       setUser(newUser);
-      
+
       return { success: true };
     } catch (error) {
       console.error('Registration error:', error);

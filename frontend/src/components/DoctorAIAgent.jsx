@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Paper,
   Box,
@@ -23,22 +23,6 @@ const DoctorAIAgent = ({ doctorName, initialSymptoms = '', onSuggestion, onField
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
-  const ollamaUrl = import.meta.env.VITE_OLLAMA_URL || 'http://localhost:11434';
-  // Default to a lighter model if env is missing
-  const ollamaModel = import.meta.env.VITE_OLLAMA_MODEL || 'gemma:2b';
-
-  const prompt = useMemo(() => {
-    const clinician = doctorName || 'Doctor';
-    return [
-      `You are Dr Om, an AI co-pilot for licensed clinicians like ${clinician}.`,
-      'Use concise bullets. Focus on safety and clinical reasoning. Do not give exact dosing.',
-      'Always add red flags and when to escalate. Keep within 200 words.',
-      `Symptoms: ${symptoms || 'n/a'}.`,
-      `Past history and findings: ${history || 'n/a'}.`,
-      `Current meds/allergies: ${medications || 'n/a'}.`,
-      'Respond with: \n1) Summary \n2) Differentials \n3) Suggested tests \n4) Medication considerations (include interactions/contraindications, no dosing) \n5) Safety and follow-up.\nEnd with a brief reminder that the clinician must validate the plan.',
-    ].join('\n');
-  }, [doctorName, symptoms, history, medications]);
 
   // Keep symptoms in sync when opened from different appointments
   React.useEffect(() => {
@@ -67,20 +51,21 @@ const DoctorAIAgent = ({ doctorName, initialSymptoms = '', onSuggestion, onField
     setError('');
     setAnswer('');
     try {
-      const res = await fetch(`${ollamaUrl}/api/generate`, {
+      const res = await fetch('/api/llm/clinical', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: ollamaModel, prompt, stream: false }),
+        body: JSON.stringify({ symptoms, history, medications, doctorName }),
       });
       if (!res.ok) {
-        throw new Error('Ollama request failed');
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || 'Request failed');
       }
       const data = await res.json();
-      const text = (data?.response || '').trim() || 'No recommendation generated.';
+      const text = (data?.plan || '').trim() || 'No recommendation generated.';
       setAnswer(text);
       if (onSuggestion) onSuggestion(text);
     } catch (err) {
-      setError('Could not reach the Ollama model. Ensure it is running and VITE_OLLAMA_URL is set.');
+      setError(`Dr Om unavailable: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -160,7 +145,7 @@ const DoctorAIAgent = ({ doctorName, initialSymptoms = '', onSuggestion, onField
             {loading ? 'Thinking...' : 'Generate plan'}
           </Button>
           <Typography variant="caption" color="text.secondary">
-            Model: {ollamaModel} @ {ollamaUrl}
+            Powered by Dr Om · AI clinical assistant
           </Typography>
         </Stack>
 

@@ -20,6 +20,8 @@ import DepartmentDashboard from './pages/DepartmentDashboard';
 import DepartmentAccess from './pages/DepartmentAccess';
 import DepartmentAppointments from './pages/DepartmentAppointments';
 import NurseDashboard from './pages/NurseDashboard';
+import VirtualCareAdmin from './pages/VirtualCareAdmin';
+import VirtualCareCenter from './pages/VirtualCareCenter';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +78,14 @@ function App() {
           <Route
             path="/nurse/dashboard"
             element={user ? (user.role === 'nurse' ? <NurseDashboard /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />}
+          />
+          <Route
+            path="/virtual-care/admin"
+            element={user ? (['admin','virtualcare_admin','virtualhome_admin'].includes(user.role) ? <VirtualCareAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
+          />
+          <Route
+            path="/virtual-care/center/:id"
+            element={user ? <VirtualCareCenter /> : <Navigate to="/login" />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

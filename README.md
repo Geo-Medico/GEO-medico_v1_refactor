@@ -25,7 +25,7 @@ A full-featured, production-grade healthcare platform built with a microservices
 
 ## Architecture Overview
 
-- **User Service**: Authentication, user management, nurse & geo-admin management
+- **User Service**: Authentication, user management, nurse & geo-admin management, **Virtual Care system**
 - **Provider Service**: Hospitals, doctors, departments, beds, and patient admissions
 - **Appointment Service**: Scheduling, admission guard, status lifecycle management
 - **Medical Records Service**: Patient records, diagnoses, consultations, discharge summaries
@@ -33,9 +33,10 @@ A full-featured, production-grade healthcare platform built with a microservices
 - **Billing & Subscription Service**: Billing, payments, and subscriptions
 - **Analytics & Usage Service**: Usage tracking and analytics
 - **API Gateway**: Request routing and load balancing
-- **Frontend**: React 18 + MUI — role-based portals for patients, doctors, nurses, hospital admins, and geo-admins
+- **Frontend**: React 18 + MUI — role-based portals for patients, doctors, nurses, hospital admins, geo-admins, and virtual care admins
 - **HL7 Ingester**: Bridges HL7 v2 feeds into the managed FHIR store
 - **FHIR Sync Worker**: Mirrors FHIR resources to Postgres via Pub/Sub
+- **Virtual Care & Home Based Care**: AI-managed chronic disease programs, virtual homes, care centers, home registrations, and cross-center referrals
 
 ## Tech Stack
 
@@ -71,6 +72,8 @@ A full-featured, production-grade healthcare platform built with a microservices
 │       │   ├── NurseDashboard.jsx      # Nurse patient queue
 │       │   ├── GeoAdmin.jsx            # Platform super-admin
 │       │   ├── HospitalAdmin.jsx       # Hospital admin dashboard
+│       │   ├── VirtualCareAdmin.jsx    # Virtual Home/Care center management
+│       │   ├── VirtualCareCenter.jsx   # Individual care center dashboard
 │       │   └── ...
 │       └── components/
 │           ├── DeptRoleMatrix.jsx      # Department role permission matrix
@@ -155,6 +158,21 @@ kubectl apply -f k8s/        # Deploy to Kubernetes
 | Analytics Service | 3007 | http://localhost:3007/health |
 | HL7 Ingester | 3010 | http://localhost:3010/health |
 | FHIR Sync Worker | 3011 | http://localhost:3011/health |
+
+## 👥 User Roles
+
+| Role | Access |
+|------|--------|
+| `patient` | Book appointments, view records, consent management, home registration |
+| `doctor` | Appointment calendar, diagnose patients, prescriptions, voice notes |
+| `nurse` | Patient queue, vitals, ward assignments |
+| `hospital` | Bed management, departments, billing, staff roster |
+| `staff` | Department-level scheduling and patient lookup |
+| `admin` | Full platform access — users, roles, geo-admin panel |
+| `virtualcare_admin` | Create & manage virtual care centers, enroll patients, send referrals |
+| `virtualhome_admin` | Manage virtual home networks, assign homes to patients, oversee multiple care centers |
+
+> **Note:** `admin` accounts are created by an existing admin via `/admin/users`. All other roles are self-registerable.
 
 ## 🔒 Security Features
 
@@ -275,6 +293,8 @@ Once running, test the application:
    - **Appointments** - Schedule appointments
    - **Medical Records** - View records
    - **Billing** - Manage subscriptions
+   - **Virtual Care Admin** (`/virtual-care/admin`) - Manage virtual homes, care templates, care centers, home registrations
+   - **Virtual Care Center** (`/virtual-care/center/:id`) - Center dashboard with team members, enrolled patients, and referrals
 
 ## 🔧 Troubleshooting
 
