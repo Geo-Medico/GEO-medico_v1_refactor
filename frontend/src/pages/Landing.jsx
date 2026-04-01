@@ -166,7 +166,7 @@ const Landing = () => {
       desc:  t('landing.audience.hospital.desc'),
       icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: CORAL }} />,
       chips: t('landing.audience.hospital.chips', { returnObjects: true }) || [],
-      loginPath: '/register?role=hospital',
+      loginPath: '/request-demo',
       bg: '#FFF3E0', accent: CORAL,
       cta: t('landing.audience.hospital.cta'),
     },
@@ -176,7 +176,7 @@ const Landing = () => {
       desc:  t('landing.audience.partner.desc'),
       icon:  <ScienceIcon sx={{ fontSize: 32, color: '#6A1B9A' }} />,
       chips: t('landing.audience.partner.chips', { returnObjects: true }) || [],
-      loginPath: '/register',
+      loginPath: '/lab-partner',
       bg: '#F3E5F5', accent: '#6A1B9A',
       cta: t('landing.audience.partner.cta'),
     },
@@ -213,7 +213,7 @@ const Landing = () => {
       title: t('landing.feature.beds.title'),
       desc:  t('landing.feature.beds.desc'),
       cta:   t('landing.feature.beds.cta'),
-      ctaPath: '/register?role=hospital',
+      ctaPath: '/request-demo',
       image: 'https://images.unsplash.com/photo-1504439468489-c8920d796a29?auto=format&fit=crop&w=900&q=80',
       flip: false,
     },
@@ -437,9 +437,15 @@ const Landing = () => {
         <Grid container spacing={2.5}>
           {allSections.map((sec) => (
             <Grid item xs={12} sm={6} md={3} key={sec.key}>
-              <Paper elevation={0} sx={{ borderRadius: 3, overflow: 'hidden', border: '1px solid #E8ECF0',
-                transition: 'transform 0.2s, box-shadow 0.2s',
-                '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 28px rgba(0,0,0,0.10)' } }}>
+              <Paper
+                elevation={0}
+                onClick={sec.key === 'lab' ? () => navigate('/lab-partner') : undefined}
+                sx={{
+                  borderRadius: 3, overflow: 'hidden', border: '1px solid #E8ECF0',
+                  transition: 'transform 0.2s, box-shadow 0.2s',
+                  cursor: sec.key === 'lab' ? 'pointer' : 'default',
+                  '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 28px rgba(0,0,0,0.10)' },
+                }}>
                 <Box sx={{ height: 120,
                   backgroundImage: `linear-gradient(180deg,rgba(0,0,0,0.2),rgba(0,0,0,0.5)),url(${sec.image})`,
                   backgroundSize: 'cover', backgroundPosition: 'center',
@@ -504,7 +510,7 @@ const Landing = () => {
             {t('landing.footer.desc')}
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="center">
-            <Button variant="contained" size="large" onClick={() => navigate('/register?role=hospital')}
+            <Button variant="contained" size="large" onClick={() => navigate('/request-demo')}
               sx={{ bgcolor: CORAL, color: '#fff', fontWeight: 700, px: 4, py: 1.4, borderRadius: 2,
                 '&:hover': { bgcolor: '#e05555' }, boxShadow: '0 4px 20px rgba(255,107,107,0.4)' }}>
               {t('landing.footer.demo')}

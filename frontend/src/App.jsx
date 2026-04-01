@@ -22,6 +22,9 @@ import DepartmentAppointments from './pages/DepartmentAppointments';
 import NurseDashboard from './pages/NurseDashboard';
 import VirtualCareAdmin from './pages/VirtualCareAdmin';
 import VirtualCareCenter from './pages/VirtualCareCenter';
+import RequestDemo from './pages/RequestDemo';
+import LabPartner from './pages/LabPartner';
+import Labs from './pages/Labs';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +46,9 @@ function App() {
           <Route path="/" element={user ? <Navigate to="/dashboard" /> : <Landing />} />
           <Route path="/login" element={user ? <Navigate to="/dashboard" /> : <Login />} />
           <Route path="/register" element={user ? <Navigate to="/dashboard" /> : <Register />} />
+          <Route path="/request-demo" element={<RequestDemo />} />
+          <Route path="/lab-partner" element={<LabPartner />} />
+          <Route path="/labs" element={user ? <Labs /> : <Navigate to="/login" />} />
           <Route path="/dashboard" element={user ? <Dashboard /> : <Navigate to="/login" />} />
           <Route path="/providers" element={user ? <Providers /> : <Navigate to="/login" />} />
           <Route path="/appointments" element={user ? <Appointments /> : <Navigate to="/login" />} />

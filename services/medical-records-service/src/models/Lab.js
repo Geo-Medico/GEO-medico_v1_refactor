@@ -140,6 +140,35 @@ class LabModel {
     );
     return normalizeLabRow(res.rows[0]) || null;
   }
+
+  static async create({ medicalRecordId, patientId, providerId, appointmentId, visitDate, name, result, units, normalRange, status, notes }) {
+    const res = await pool.query(
+      `INSERT INTO labs
+         (medical_record_id, patient_id, doctor_id, appointment_id, visit_date,
+          name, result, units, normal_range, status, notes, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+       RETURNING *`,
+      [
+        medicalRecordId || null,
+        patientId,
+        providerId || null,
+        appointmentId || null,
+        visitDate || null,
+        name,
+        result || null,
+        units || null,
+        normalRange || null,
+        status || 'ordered',
+        notes || null,
+      ]
+    );
+    return normalizeLabRow(res.rows[0]);
+  }
+
+  static async delete(id) {
+    const res = await pool.query('DELETE FROM labs WHERE id = $1 RETURNING *', [id]);
+    return res.rows[0] ? normalizeLabRow(res.rows[0]) : null;
+  }
 }
 
 module.exports = LabModel;

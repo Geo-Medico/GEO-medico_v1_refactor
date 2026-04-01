@@ -68,6 +68,8 @@ services:
       - DB_NAME=${POSTGRES_DB:-healthcare}
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - DEPARTMENT_JWT_SECRET=${DEPARTMENT_JWT_SECRET:-dept-secret-change-in-production}
     depends_on:
       - postgres
     networks:
@@ -88,6 +90,7 @@ services:
       - DB_NAME=${POSTGRES_DB:-healthcare}
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
       - VOICE_SERVICE_URL=http://voice-transcriber:9100
     depends_on:
       - postgres
@@ -110,6 +113,7 @@ services:
       - DB_NAME=${POSTGRES_DB:-healthcare}
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
       - GCS_BUCKET=healthcare-records
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongoadmin:changeme_mongo_dev@mongodb:27017/healthcare?authSource=admin}
       - MONGODB_DB=${MONGODB_DB:-healthcare}
@@ -134,6 +138,7 @@ services:
       - DB_NAME=${POSTGRES_DB:-healthcare}
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
     depends_on:
       - postgres
     networks:
@@ -154,6 +159,7 @@ services:
       - DB_NAME=${POSTGRES_DB:-healthcare}
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
     depends_on:
       - postgres
     networks:

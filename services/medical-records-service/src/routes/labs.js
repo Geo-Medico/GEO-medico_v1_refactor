@@ -64,4 +64,50 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
+// Create a single lab test order
+router.post(
+  '/',
+  [
+    body('patientId').isInt({ min: 1 }),
+    body('name').trim().notEmpty(),
+    body('providerId').optional().isInt(),
+    body('appointmentId').optional().isInt(),
+    body('status').optional().isIn(['ordered', 'in_progress', 'completed', 'delivered']),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+      const record = await LabModel.create({
+        medicalRecordId: req.body.medicalRecordId ? parseInt(req.body.medicalRecordId, 10) : null,
+        patientId: parseInt(req.body.patientId, 10),
+        providerId: req.body.providerId ? parseInt(req.body.providerId, 10) : null,
+        appointmentId: req.body.appointmentId ? parseInt(req.body.appointmentId, 10) : null,
+        visitDate: req.body.visitDate || null,
+        name: req.body.name,
+        result: req.body.result || null,
+        units: req.body.units || null,
+        normalRange: req.body.normalRange || null,
+        status: req.body.status || 'ordered',
+        notes: req.body.notes || null,
+      });
+      res.status(201).json({ message: 'Lab created', record });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// Delete a lab test order
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const record = await LabModel.delete(req.params.id);
+    if (!record) return res.status(404).json({ error: 'Lab not found' });
+    res.json({ message: 'Lab deleted', record });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

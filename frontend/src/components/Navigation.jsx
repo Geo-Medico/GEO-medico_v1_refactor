@@ -19,6 +19,8 @@ import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import { useTranslation } from 'react-i18next';
 
+import ScienceIcon from '@mui/icons-material/Science';
+
 // Convert ISO 3166-1 alpha-2 country code → flag emoji (works for all countries)
 const toFlagEmoji = (code) =>
   code.length === 2
@@ -105,6 +107,7 @@ const Navigation = () => {
         { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
         { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
         { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
+        { to: '/labs', label: 'Labs', icon: <ScienceIcon /> },
         ...(user?.role === 'patient'
           ? [
               { to: '/profile', label: t('nav.profile'), icon: <AccountCircleIcon /> },
