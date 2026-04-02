@@ -29,12 +29,8 @@ const theme = createTheme({
     MuiContainer: { defaultProps: { maxWidth: 'xl' } },
     MuiSelect: {
       defaultProps: {
-        onOpen: () => { document.activeElement?.blur(); },
-        MenuProps: {
-          TransitionProps: {
-            onExit: () => { document.activeElement?.blur(); },
-          },
-        },
+        onOpen:  () => { document.activeElement?.blur(); },
+        onClose: () => { document.activeElement?.blur(); },
       },
     },
   },
