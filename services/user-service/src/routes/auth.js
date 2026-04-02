@@ -15,14 +15,14 @@ router.post(
     body('email').isEmail().normalizeEmail(),
     body('password').isLength({ min: 8 }),
     body('firstName')
-      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
+      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
       .trim()
       .notEmpty(),
     body('lastName')
-      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
+      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
       .trim()
       .notEmpty(),
-    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'virtualcare_admin', 'virtualhome_admin']),
+    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'lab', 'virtualcare_admin', 'virtualhome_admin']),
     body('dateOfBirth').optional({ checkFalsy: true }).isISO8601(),
     body('gender').optional().isLength({ max: 10 }).trim(),
     body('bloodGroup').optional().isLength({ max: 5 }).trim(),

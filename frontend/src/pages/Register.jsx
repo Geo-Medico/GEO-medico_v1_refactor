@@ -48,6 +48,8 @@ const Register = () => {
     licenseValidUntil: '',
     employmentType: '',
     preferredShift: '',
+    // Lab-specific
+    labName: '',
   });
   const [error, setError] = useState('');
   const [pendingMessage, setPendingMessage] = useState('');
@@ -100,6 +102,11 @@ const Register = () => {
       if (formData.role === 'hospital') {
         payload.firstName = formData.name || 'Hospital';
         payload.lastName = '';
+      }
+      if (formData.role === 'lab') {
+        payload.firstName = formData.labName || formData.name || 'Lab';
+        payload.lastName = '';
+        delete payload.labName;
       }
       if (formData.role !== 'patient') {
         delete payload.dateOfBirth;
@@ -239,6 +246,7 @@ const Register = () => {
               <MenuItem value="nurse">Nurse</MenuItem>
               <MenuItem value="hospital">{t('roles.hospital')}</MenuItem>
               <MenuItem value="staff">{t('roles.staff')}</MenuItem>
+              <MenuItem value="lab">Diagnostic Lab</MenuItem>
               <MenuItem value="virtualcare_admin">Virtual Care Admin</MenuItem>
               <MenuItem value="virtualhome_admin">Virtual Home Admin</MenuItem>
             </TextField>
@@ -424,6 +432,54 @@ const Register = () => {
                   label={t('auth.register.abhaNumber')}
                   name="abhaNumber"
                   value={formData.abhaNumber}
+                  onChange={handleChange}
+                />
+              </>
+            )}
+            {formData.role === 'lab' && (
+              <>
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  label="Lab / Diagnostic Centre Name"
+                  name="labName"
+                  value={formData.labName || ''}
+                  onChange={handleChange}
+                  placeholder="e.g. City Diagnostics Pvt. Ltd."
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="License / Registration Number"
+                  name="registrationNumber"
+                  value={formData.registrationNumber}
+                  onChange={handleChange}
+                  placeholder="e.g. PCPNDT-2021-XXXX"
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Specialization / Test Types Offered"
+                  name="specialization"
+                  value={formData.specialization || ''}
+                  onChange={handleChange}
+                  placeholder="e.g. Pathology, Radiology, Blood Tests, Imaging"
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Address"
+                  name="address"
+                  value={formData.address}
+                  onChange={handleChange}
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Phone"
+                  name="phone"
+                  value={formData.phone}
                   onChange={handleChange}
                 />
               </>

@@ -50,7 +50,7 @@ const statusChip = (status) => {
   );
 };
 
-const DOCTOR_ROLES = ['doctor', 'provider', 'admin', 'hospital'];
+const DOCTOR_ROLES = ['doctor', 'provider', 'admin', 'hospital', 'lab'];
 
 // ── empty order form state ─────────────────────────────────────────────────
 const EMPTY_ORDER = {

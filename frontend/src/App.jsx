@@ -25,6 +25,7 @@ import VirtualCareCenter from './pages/VirtualCareCenter';
 import RequestDemo from './pages/RequestDemo';
 import LabPartner from './pages/LabPartner';
 import Labs from './pages/Labs';
+import LabPortal from './pages/LabPortal';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import { useTranslation } from 'react-i18next';
@@ -84,6 +85,10 @@ function App() {
           <Route
             path="/nurse/dashboard"
             element={user ? (user.role === 'nurse' ? <NurseDashboard /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />}
+          />
+          <Route
+            path="/lab/portal"
+            element={user ? (user.role === 'lab' ? <LabPortal /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />}
           />
           <Route
             path="/virtual-care/admin"

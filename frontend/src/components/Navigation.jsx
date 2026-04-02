@@ -82,6 +82,7 @@ const Navigation = () => {
     if (user.role === 'nurse') return 'GEO-Medico Nurse';
     if (user.role === 'patient') return 'GEO-Medico Patient';
     if (user.role === 'admin') return 'GEOMEDICO Admin';
+    if (user.role === 'lab') return 'GEO-Lab Portal';
     if (user.role === 'virtualcare_admin') return 'GEO-VirtualCare Admin';
     if (user.role === 'virtualhome_admin') return 'GEO-VirtualHome Admin';
     return 'GEO-Medico';
@@ -121,6 +122,7 @@ const Navigation = () => {
         ] : []),
         ...(user?.role === 'hospital' ? [{ to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> }] : []),
         ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),
+        ...(user?.role === 'lab' ? [{ to: '/lab/portal', label: 'Lab Portal', icon: <ScienceIcon /> }] : []),
         ...(['virtualcare_admin', 'virtualhome_admin'].includes(user?.role) ? [{ to: '/virtual-care/admin', label: 'Virtual Admin', icon: <AdminPanelSettingsIcon /> }] : []),
       ]
     : [
