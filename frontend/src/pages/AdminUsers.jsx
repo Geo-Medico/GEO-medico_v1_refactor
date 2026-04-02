@@ -1221,7 +1221,7 @@ const AdminUsers = () => {
                         {syncingId === u.id ? 'Creating…' : 'Create Provider'}
                       </Button>
                     )}
-                    {u.approval_status !== 'approved' && (
+                    {(u.approval_status === 'pending' || u.approval_status === 'rejected') && (
                       <Button
                         size="small"
                         variant="contained"
@@ -1231,7 +1231,7 @@ const AdminUsers = () => {
                         Approve
                       </Button>
                     )}
-                    {u.approval_status !== 'rejected' && (
+                    {u.approval_status === 'pending' && (
                       <Button
                         size="small"
                         variant="outlined"
