@@ -100,7 +100,7 @@ export default function LabPortal() {
           // flip is_verified to true now (user can only be here if approved).
           if (!match.is_verified) {
             try {
-              await api.patch(`/providers/${match.id}`, { isVerified: true, is_active: true });
+              await api.put(`/providers/${match.id}`, { isVerified: true, is_active: true });
               setLabProvider({ ...match, is_verified: true });
             } catch (_) {
               setLabProvider(match);
