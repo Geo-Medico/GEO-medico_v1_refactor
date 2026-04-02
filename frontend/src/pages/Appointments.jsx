@@ -982,7 +982,13 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         });
         const labs = res.data.providers || [];
         if (!labs.length) {
-          setNearbyLabsError('No registered labs found within 50 km. Try a broader address or use Auto-assign.');
+          // No labs have coordinates stored yet — fall back to full registered list
+          if (labProviders.length) {
+            setNearbyLabsResults(labProviders);
+            setNearbyLabsError('No labs with location data found nearby. Showing all registered labs — select one below.');
+          } else {
+            setNearbyLabsError('No registered labs found. Please ask your administrator to add lab providers.');
+          }
         } else {
           setNearbyLabsResults(labs);
         }
@@ -1010,7 +1016,13 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             });
             const labs = res.data.providers || [];
             if (!labs.length) {
-              setNearbyLabsError('No registered labs found within 50 km of your location.');
+              // No labs have coordinates stored yet — fall back to full registered list
+              if (labProviders.length) {
+                setNearbyLabsResults(labProviders);
+                setNearbyLabsError('No labs with location data found nearby. Showing all registered labs — select one below.');
+              } else {
+                setNearbyLabsError('No registered labs found. Please ask your administrator to add lab providers.');
+              }
             } else {
               setNearbyLabsResults(labs);
             }
@@ -2489,13 +2501,15 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                               primary={
                                 <Stack direction="row" justifyContent="space-between" alignItems="center">
                                   <Typography variant="body2" fontWeight={600}>{lab.name}</Typography>
-                                  <Chip
-                                    label={`${Number(lab.distance).toFixed(1)} km`}
-                                    size="small"
-                                    color="primary"
-                                    variant="outlined"
-                                    sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
-                                  />
+                                  {lab.distance != null && (
+                                    <Chip
+                                      label={`${Number(lab.distance).toFixed(1)} km`}
+                                      size="small"
+                                      color="primary"
+                                      variant="outlined"
+                                      sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
+                                    />
+                                  )}
                                 </Stack>
                               }
                               secondary={[lab.address, lab.city, lab.state].filter(Boolean).join(', ') || undefined}
