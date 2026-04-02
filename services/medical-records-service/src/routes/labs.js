@@ -30,6 +30,7 @@ router.post(
     body('providerId').isInt(),
     body('labs').isArray(),
     body('appointmentId').optional().isInt(),
+    body('labProviderId').optional().isInt(),
   ],
   async (req, res, next) => {
     try {
@@ -45,6 +46,7 @@ router.post(
         appointmentId: req.body.appointmentId ? parseInt(req.body.appointmentId, 10) : null,
         visitDate: req.body.visitDate,
         labs: req.body.labs,
+        labProviderId: req.body.labProviderId ? parseInt(req.body.labProviderId, 10) : null,
       });
 
       res.status(201).json({ message: 'Labs synced', records: labs });

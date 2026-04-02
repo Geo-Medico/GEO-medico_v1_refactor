@@ -71,6 +71,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const [selectedLabs, setSelectedLabs] = useState([]);
     const [labChoice, setLabChoice] = useState('');
     const [templateChoice, setTemplateChoice] = useState('');
+    const [labProviders, setLabProviders] = useState([]);
+    const [selectedLabProviderId, setSelectedLabProviderId] = useState('');
     const [editDateTime, setEditDateTime] = useState('');
     const [recordStatus, setRecordStatus] = useState({ type: '', message: '' });
     const [doctorNotes, setDoctorNotes] = useState('');
@@ -479,6 +481,12 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           .filter((p) => p.type === 'hospital')
           .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || ''));
         setBookHospitals(hospitals);
+
+        // Populate lab provider list for the scheduled-visit labs section
+        const labs = all
+          .filter((p) => p.type === 'lab' && p.is_active !== false)
+          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setLabProviders(labs);
       } catch (error) {
         console.error('Error fetching providers:', error);
       }
@@ -902,6 +910,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       setSelectedLabs([]);
       setLabChoice('');
       setTemplateChoice('');
+      setSelectedLabProviderId('');
       setDoctorNotes('');
       setPrescriptionText('');
       resetVoiceNoteState();
@@ -1031,6 +1040,10 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         const labs = res.data?.records || [];
         if (labs.length) {
           setSelectedLabs(labs.map((l) => l.name || l.test || l.lab || 'Lab/Imaging'));
+          const firstLab = labs[0];
+          if (firstLab?.assigned_lab_provider_id) {
+            setSelectedLabProviderId(String(firstLab.assigned_lab_provider_id));
+          }
         }
       } catch (err) {
         // ignore
@@ -1221,6 +1234,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             appointmentId: selectedAppointment.id,
             visitDate: visitDateStr,
             labs: selectedLabs.map((name) => ({ name })),
+          ...(selectedLabProviderId ? { labProviderId: parseInt(selectedLabProviderId, 10) } : {}),
           });
         } catch (err) {
           console.warn('Could not sync labs', err?.response?.status);
@@ -2303,6 +2317,29 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     ))}
                   </TextField>
 
+                  {labProviders.length > 0 && (
+                    <TextField
+                      select
+                      fullWidth
+                      label="Assign to Lab Provider"
+                      value={selectedLabProviderId}
+                      onChange={(e) => setSelectedLabProviderId(e.target.value)}
+                      disabled={!canEditVisit}
+                      helperText={
+                        selectedLabProviderId
+                          ? `Tests will be sent to: ${labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || 'Selected lab'}`
+                          : 'Optional — auto-assign if not selected'
+                      }
+                    >
+                      <MenuItem value="">Auto-assign</MenuItem>
+                      {labProviders.map((lp) => (
+                        <MenuItem key={lp.id} value={String(lp.id)}>
+                          {lp.name}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+
                   <TextField
                     select
                     fullWidth
@@ -2333,7 +2370,15 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           </Button>
                         }
                       >
-                        <ListItemText primary={lab} />
+                        <ListItemText
+                          primary={lab}
+                          secondary={
+                            selectedLabProviderId
+                              ? labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || null
+                              : null
+                          }
+                          secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
+                        />
                       </ListItem>
                     ))}
                   </List>

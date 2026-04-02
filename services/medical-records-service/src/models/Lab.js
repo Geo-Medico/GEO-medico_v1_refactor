@@ -62,7 +62,7 @@ class LabModel {
     return res.rows.map((row) => normalizeLabRow(row));
   }
 
-  static async syncForRecord({ medicalRecordId, patientId, providerId, appointmentId, visitDate, labs }) {
+  static async syncForRecord({ medicalRecordId, patientId, providerId, appointmentId, visitDate, labs, labProviderId }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -84,11 +84,14 @@ class LabModel {
       }
 
       if (Array.isArray(labs) && labs.length) {
-        // Auto-assign to an available lab provider (same provider for all tests in this batch)
-        const labProviderRes = await client.query(
-          `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
-        );
-        const assignedLabProviderId = labProviderRes.rows[0]?.id || null;
+        // Use the caller-supplied lab provider; fall back to random auto-assign.
+        let assignedLabProviderId = labProviderId || null;
+        if (!assignedLabProviderId) {
+          const labProviderRes = await client.query(
+            `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
+          );
+          assignedLabProviderId = labProviderRes.rows[0]?.id || null;
+        }
 
         const insertValues = [];
         const placeholders = labs.map((lab, i) => {
