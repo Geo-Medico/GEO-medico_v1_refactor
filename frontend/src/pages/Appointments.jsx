@@ -298,7 +298,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       } else {
         fetchAppointments();
       }
-      if (canCreate) {
+      if (canCreate || isDoctor || isHospital) {
         fetchProviders();
       }
       if (isDoctor) {
