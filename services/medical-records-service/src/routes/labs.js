@@ -73,10 +73,10 @@ router.post(
   [
     body('patientId').isInt({ min: 1 }),
     body('name').trim().notEmpty(),
-    body('providerId').optional().isInt(),
-    body('appointmentId').optional().isInt(),
-    body('assignedLabProviderId').optional().isInt(),
-    body('status').optional().isIn(['ordered', 'in_progress', 'completed', 'delivered']),
+    body('providerId').optional({ nullable: true }).isInt(),
+    body('appointmentId').optional({ nullable: true }).isInt(),
+    body('assignedLabProviderId').optional({ nullable: true }).isInt(),
+    body('status').optional({ nullable: true }).isIn(['ordered', 'in_progress', 'completed', 'delivered']),
   ],
   async (req, res, next) => {
     try {

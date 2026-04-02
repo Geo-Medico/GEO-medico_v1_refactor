@@ -188,7 +188,7 @@ export default function Labs() {
     try {
       await api.post('/labs', {
         patientId: parseInt(orderForm.patientId, 10),
-        providerId: user?.providerId || null,
+        ...(user?.providerId ? { providerId: user.providerId } : {}),
         name: orderForm.name,
         visitDate: orderForm.visitDate || null,
         notes: orderForm.notes || null,
