@@ -950,7 +950,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       setNearbyLabsError('');
       setNearbyLabsResults([]);
 
-      // Helper: name-based filter used when geo-search yields nothing
+      // Always filter registered labs by name/city/specialization matching the search term.
+      // These are merged with geo results so labs without coordinates but matching the
+      // city/name are never silently dropped.
       const filterByName = (term) => {
         const q = term.trim().toLowerCase();
         return labProviders.filter(
@@ -961,8 +963,15 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         );
       };
 
+      // Merge geo results (have distance) with name-matched ones (no distance).
+      // Geo results come first; name-matched that weren't already found geo are appended.
+      const mergeResults = (geoLabs, namedLabs) => {
+        const geoIds = new Set(geoLabs.map((l) => l.id));
+        return [...geoLabs, ...namedLabs.filter((l) => !geoIds.has(l.id))];
+      };
+
       try {
-        let lat, lng;
+        let lat = null, lng = null;
         const googleKey = import.meta.env.VITE_GOOGLE_MAPS_KEY;
         if (googleKey) {
           // Google Maps Geocoding API
@@ -970,18 +979,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(labAddressSearch)}&key=${googleKey}`
           );
           const geoData = await geoRes.json();
-          if (geoData.status !== 'OK' || !geoData.results?.length) {
-            // Not a valid address — try name search instead
-            const named = filterByName(labAddressSearch);
-            if (named.length) {
-              setNearbyLabsResults(named);
-              setNearbyLabsError(`Address not found. Showing ${named.length} lab(s) matching "${labAddressSearch}".`);
-            } else {
-              setNearbyLabsError('No address or lab name matched. Try a city, postcode, or part of a lab name.');
-            }
-            return;
+          if (geoData.status === 'OK' && geoData.results?.length) {
+            ({ lat, lng } = geoData.results[0].geometry.location);
           }
-          ({ lat, lng } = geoData.results[0].geometry.location);
         } else {
           // Nominatim fallback — no API key required
           const geoRes = await fetch(
@@ -989,38 +989,42 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             { headers: { 'Accept-Language': 'en', 'User-Agent': 'GeoMedico/1.0' } }
           );
           const geoData = await geoRes.json();
-          if (!geoData?.length) {
-            // Not a valid address — try name search instead
-            const named = filterByName(labAddressSearch);
-            if (named.length) {
-              setNearbyLabsResults(named);
-              setNearbyLabsError(`Address not found. Showing ${named.length} lab(s) matching "${labAddressSearch}".`);
-            } else {
-              setNearbyLabsError('No address or lab name matched. Try a city, postcode, or part of a lab name.');
-            }
-            return;
+          if (geoData?.length) {
+            lat = parseFloat(geoData[0].lat);
+            lng = parseFloat(geoData[0].lon);
           }
-          lat = parseFloat(geoData[0].lat);
-          lng = parseFloat(geoData[0].lon);
         }
-        const res = await api.get('/providers/nearby', {
-          params: { latitude: lat, longitude: lng, type: 'lab', radius: 50 },
-        });
-        const labs = res.data.providers || [];
-        if (!labs.length) {
-          // No labs have coordinates stored — try name match first, then show all
-          const named = filterByName(labAddressSearch);
-          if (named.length) {
-            setNearbyLabsResults(named);
-            setNearbyLabsError(`No nearby labs with location data. Showing ${named.length} lab(s) matching "${labAddressSearch}".`);
+
+        // Always collect name/city matches
+        const named = filterByName(labAddressSearch);
+
+        if (lat !== null && lng !== null) {
+          // Geocoding succeeded — run geo search AND merge with name matches
+          const res = await api.get('/providers/nearby', {
+            params: { latitude: lat, longitude: lng, type: 'lab', radius: 50 },
+          });
+          const geoLabs = res.data.providers || [];
+          const merged = mergeResults(geoLabs, named);
+
+          if (merged.length) {
+            setNearbyLabsResults(merged);
+            if (geoLabs.length === 0 && named.length > 0) {
+              setNearbyLabsError(`No labs with GPS data found nearby. Showing ${named.length} registered lab(s) matching "${labAddressSearch}".`);
+            }
           } else if (labProviders.length) {
             setNearbyLabsResults(labProviders);
-            setNearbyLabsError('No labs with location data found nearby. Showing all registered labs — select one below.');
+            setNearbyLabsError('No matching labs found. Showing all registered labs — select one below.');
           } else {
             setNearbyLabsError('No registered labs found. Please ask your administrator to add lab providers.');
           }
         } else {
-          setNearbyLabsResults(labs);
+          // Geocoding failed — rely entirely on name/city match
+          if (named.length) {
+            setNearbyLabsResults(named);
+            setNearbyLabsError(`Address not recognised as a location. Showing ${named.length} lab(s) matching "${labAddressSearch}".`);
+          } else {
+            setNearbyLabsError('No address or lab name matched. Try a city, postcode, or part of a lab name.');
+          }
         }
       } catch {
         setNearbyLabsError('Search failed. Please try again.');
