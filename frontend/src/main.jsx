@@ -27,6 +27,11 @@ const theme = createTheme({
   },
   components: {
     MuiContainer: { defaultProps: { maxWidth: 'xl' } },
+    MuiSelect: {
+      defaultProps: {
+        onOpen: () => { document.activeElement?.blur(); },
+      },
+    },
   },
 });
 
