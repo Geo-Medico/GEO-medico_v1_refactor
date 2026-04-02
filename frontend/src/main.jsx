@@ -30,6 +30,11 @@ const theme = createTheme({
     MuiSelect: {
       defaultProps: {
         onOpen: () => { document.activeElement?.blur(); },
+        MenuProps: {
+          TransitionProps: {
+            onExit: () => { document.activeElement?.blur(); },
+          },
+        },
       },
     },
   },
