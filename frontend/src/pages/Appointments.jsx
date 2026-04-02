@@ -42,6 +42,7 @@ import SmartToyIcon from '@mui/icons-material/SmartToy';
 import CancelIcon from '@mui/icons-material/Cancel';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, isSameDay, isSameMonth, addDays, parseISO } from 'date-fns';
 import api from '../utils/api';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import DoctorAIAgent from '../components/DoctorAIAgent';
 import BookAppointmentDialog from '../components/BookAppointmentDialog';
@@ -1289,7 +1290,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       ];
     }, [appointments, isDoctor]);
 
-    const pageTitle = isDoctor ? 'My Schedule' : 'Appointments';
+    const { t } = useTranslation();
+    const pageTitle = isDoctor ? t('appt.mySchedule') : t('appt.title');
     const selectMenuProps = useMemo(() => ({ MenuProps: { keepMounted: false } }), []);
 
     // Build calendar: map date-string -> appointments on that day
@@ -1326,8 +1328,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                 </Typography>
               </Box>
               {canCreate && (
-                <Button variant="contained" size="large" onClick={() => setBookOpen(true)} sx={{ alignSelf: 'flex-start' }}>
-                  + Book Appointment
+                <Button variant="contained" size="large" onClick={() => { document.activeElement?.blur(); setBookOpen(true); }} sx={{ alignSelf: 'flex-start' }}>
+                  {t('appt.bookBtn')}
                 </Button>
               )}
             </Stack>
@@ -1341,7 +1343,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           {isDoctor && aiSuggestions.length > 0 && (
             <Paper sx={{ p: 3, mb: 3 }}>
               <Typography variant="h6" gutterBottom>
-                AI Suggestions
+                {t('appt.aiSuggestions')}
               </Typography>
               <Grid container spacing={2}>
                 {aiSuggestions.map((item, idx) => (
@@ -1364,12 +1366,12 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           {isDoctor && (
             <Paper sx={{ p: 2, mb: 3 }}>
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1} sx={{ mb: 1.5 }}>
-                <Typography variant="h6">My Schedule</Typography>
+                <Typography variant="h6">{t('appt.mySchedule')}</Typography>
                 <Tabs value={calView} onChange={(_, v) => setCalView(v)} variant="scrollable" scrollButtons="auto" sx={{ minHeight: 36 }}>
-                  <Tab label="Month" value="month" sx={{ minHeight: 36, py: 0.5 }} />
-                  <Tab label="Day" value="day" sx={{ minHeight: 36, py: 0.5 }} />
-                  <Tab label="Appointments" value="appointments" sx={{ minHeight: 36, py: 0.5 }} />
-                  <Tab label="Duty" value="duty" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label={t('appt.cal.month')} value="month" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label={t('appt.cal.day')} value="day" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label={t('appt.cal.appointments')} value="appointments" sx={{ minHeight: 36, py: 0.5 }} />
+                  <Tab label={t('appt.cal.duty')} value="duty" sx={{ minHeight: 36, py: 0.5 }} />
                 </Tabs>
               </Stack>
 
@@ -1436,7 +1438,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           {format(calSelectedDay, 'EEEE, dd MMMM yyyy')} — {calDayAppts.length} appointment{calDayAppts.length !== 1 ? 's' : ''}
                         </Typography>
                         {calDayAppts.length === 0 ? (
-                          <Typography variant="body2" color="text.secondary">No appointments on this day.</Typography>
+                          <Typography variant="body2" color="text.secondary">{t('appt.noApptDay')}</Typography>
                         ) : (
                           <Stack spacing={1}>
                             {calDayAppts.map((a) => (
@@ -1529,7 +1531,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                         {/* Appointment blocks */}
                         {positioned.length === 0 && (
                           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: SLOT_H * 4 }}>
-                            <Typography variant="body2" color="text.secondary">No appointments on this day.</Typography>
+                            <Typography variant="body2" color="text.secondary">{t('appt.noApptDay')}</Typography>
                           </Box>
                         )}
                         {positioned.map((a) => (
@@ -1609,7 +1611,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     </Typography>
                     <Stack spacing={0.75}>
                       {sorted.length === 0 && (
-                        <Typography variant="body2" color="text.secondary">No appointments match the selected filters.</Typography>
+                        <Typography variant="body2" color="text.secondary">{t('appt.noApptFilter')}</Typography>
                       )}
                       {sorted.map((a) => (
                         <Stack key={a.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}
@@ -1741,14 +1743,14 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
               <Paper sx={{ p: 3 }}>
                 <Typography variant="h6" gutterBottom>
                   {isDoctor
-                    ? 'Scheduled appointments'
+                    ? t('appt.head.scheduled')
                     : statusFilter === 'all'
-                    ? 'All appointments'
+                    ? t('appt.head.all')
                     : statusFilter === 'served'
-                    ? 'Past / Served appointments'
+                    ? t('appt.head.served')
                     : statusFilter === 'cancelled'
-                    ? 'Cancelled appointments'
-                    : 'Upcoming appointments'}
+                    ? t('appt.head.cancelled')
+                    : t('appt.head.upcoming')}
                 </Typography>
                 {consentStatus.message && (
                   <Alert severity={consentStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 1 }}>
@@ -1881,7 +1883,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     ))}
                     {filteredAppointments.length === 0 && (
                       <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ py: 3 }}>
-                        No appointments found.
+                        {t('appt.noAppts')}
                       </Typography>
                     )}
                   </Stack>
@@ -1890,15 +1892,15 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                   <Table sx={{ '& th, & td': { whiteSpace: 'normal', wordBreak: 'break-word' } }}>
                     <TableHead>
                       <TableRow>
-                        <TableCell>Date & Time</TableCell>
-                        <TableCell>Type</TableCell>
-                        {isDoctor ? <TableCell>Patient</TableCell> : <TableCell>Provider</TableCell>}
-                        <TableCell>Reason</TableCell>
-                        <TableCell>Status</TableCell>
+                        <TableCell>{t('appt.col.date')}</TableCell>
+                        <TableCell>{t('appt.col.type')}</TableCell>
+                        {isDoctor ? <TableCell>{t('appt.col.patient')}</TableCell> : <TableCell>{t('appt.col.provider')}</TableCell>}
+                        <TableCell>{t('appt.col.reason')}</TableCell>
+                        <TableCell>{t('appt.col.status')}</TableCell>
                         {isDoctor && <TableCell>Dr Om</TableCell>}
-                        {isDoctor && <TableCell>Consent</TableCell>}
-                        {isDoctor && <TableCell>Visit</TableCell>}
-                        <TableCell>Actions</TableCell>
+                        {isDoctor && <TableCell>{t('appt.col.consent')}</TableCell>}
+                        {isDoctor && <TableCell>{t('appt.col.visit')}</TableCell>}
+                        <TableCell>{t('appt.col.actions')}</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -2040,7 +2042,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                 {!isMobile && appointments.length === 0 && (
                   <Paper sx={{ p: 3, textAlign: 'center', mt: 2 }}>
                     <Typography variant="body1" color="text.secondary">
-                      No appointments found.
+                      {t('appt.noAppts')}
                     </Typography>
                   </Paper>
                 )}
