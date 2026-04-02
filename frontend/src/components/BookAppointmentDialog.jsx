@@ -32,11 +32,15 @@ import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay, isBefore, isWeekend, startOfDay } from 'date-fns';
 import api from '../utils/api';
 import PatientLookupField from './PatientLookupField';
+import { useAuth } from '../context/AuthContext';
 
 const APPT_TYPES = ['consultation', 'follow-up', 'telehealth', 'emergency', 'procedure'];
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 export default function BookAppointmentDialog({ open, onClose, patientId, onBooked }) {
+  const { user } = useAuth();
+  const isPatient = user?.role === 'patient';
+
   // ── Mode + step ─────────────────────────────────────────────────────────────
   const [mode, setMode] = useState('direct'); // 'direct' | 'hospital'
   const [step, setStep] = useState(0); // 0=select doctor, 1=pick date+slot, 2=confirm
@@ -253,6 +257,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
         {/* ── STEP 0: Select Doctor ───────────────────────────────────────── */}
         {step === 0 && (
           <Stack spacing={2}>
+{!isPatient && (
             <ToggleButtonGroup
               value={mode}
               exclusive
@@ -267,6 +272,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
                 <LocalHospitalIcon fontSize="small" /> Via Hospital & Department
               </ToggleButton>
             </ToggleButtonGroup>
+            )}
 
             {/* Hospital cascade */}
             {mode === 'hospital' && (
