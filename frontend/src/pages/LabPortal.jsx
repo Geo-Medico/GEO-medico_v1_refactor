@@ -88,7 +88,7 @@ export default function LabPortal() {
     (async () => {
       setProviderLoading(true);
       try {
-        const res = await api.get('/api/providers', { params: { type: 'lab', limit: 100 } });
+        const res = await api.get('/providers', { params: { type: 'lab', limit: 100 } });
         const providers = res.data?.providers || res.data || [];
         const match = providers.find(
           (p) =>
@@ -99,7 +99,7 @@ export default function LabPortal() {
           setLabProvider(match);
         } else {
           // auto-create provider record for this lab user
-          const create = await api.post('/api/providers', {
+          const create = await api.post('/providers', {
             name: user.firstName || user.email,
             type: 'lab',
             email: user.email,
@@ -126,7 +126,7 @@ export default function LabPortal() {
       // each lab only sees the orders routed to them.
       const params = {};
       if (labProvider?.id) params.assignedLabProviderId = labProvider.id;
-      const res = await api.get('/api/labs', { params });
+      const res = await api.get('/labs', { params });
       setAllLabs(res.data?.records || []);
     } catch (e) {
       setError('Failed to load lab orders. Please try again.');
@@ -198,7 +198,7 @@ export default function LabPortal() {
     setSaving(true);
     setSaveError('');
     try {
-      await api.put(`/api/labs/${currentLab.id}`, {
+      await api.put(`/labs/${currentLab.id}`, {
         result:      resultForm.result,
         units:       resultForm.units,
         normalRange: resultForm.normalRange,
