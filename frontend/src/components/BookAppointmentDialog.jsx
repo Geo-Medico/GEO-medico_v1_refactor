@@ -231,7 +231,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
   }, [currentDoctors, doctorSearch]);
 
   const availableSlots = useMemo(() => slots.filter((s) => s.available), [slots]);
-  const canProceedStep0 = !!selectedDoctor && (mode !== 'hospital' || !!walkinPatientId);
+  const canProceedStep0 = !!selectedDoctor && (mode !== 'hospital' || !!walkinPatientId || isPatient);
   const canProceedStep1 = !!selectedSlot;
 
   const steps = ['Select Doctor', 'Pick Date & Time', 'Confirm'];
@@ -257,7 +257,6 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
         {/* ── STEP 0: Select Doctor ───────────────────────────────────────── */}
         {step === 0 && (
           <Stack spacing={2}>
-{!isPatient && (
             <ToggleButtonGroup
               value={mode}
               exclusive
@@ -272,7 +271,6 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
                 <LocalHospitalIcon fontSize="small" /> Via Hospital & Department
               </ToggleButton>
             </ToggleButtonGroup>
-            )}
 
             {/* Hospital cascade */}
             {mode === 'hospital' && (
@@ -301,18 +299,22 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
                   </Grid>
                 </Grid>
 
-                {/* Patient lookup / walk-in registration */}
-                <Divider />
-                <PatientLookupField
-                  onPatientFound={(p) => {
-                    setWalkinPatient(p);
-                    setWalkinPatientId(p.userId);
-                  }}
-                  onClear={() => {
-                    setWalkinPatient(null);
-                    setWalkinPatientId(null);
-                  }}
-                />
+                {/* Patient lookup / walk-in registration — only for staff booking on behalf of others */}
+                {!isPatient && (
+                  <>
+                    <Divider />
+                    <PatientLookupField
+                      onPatientFound={(p) => {
+                        setWalkinPatient(p);
+                        setWalkinPatientId(p.userId);
+                      }}
+                      onClear={() => {
+                        setWalkinPatient(null);
+                        setWalkinPatientId(null);
+                      }}
+                    />
+                  </>
+                )}
 
                 {/* Doctor dropdown — dept doctors as a select */}
                 <Divider />
