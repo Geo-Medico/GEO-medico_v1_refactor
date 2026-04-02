@@ -175,6 +175,8 @@ class ProviderModel {
       services: 'services',
       is_active: 'is_active',
       isActive: 'is_active',
+      is_verified: 'is_verified',
+      isVerified: 'is_verified',
       hospitalId: 'hospital_id',
       hospital_id: 'hospital_id',
       departmentId: 'department_id',

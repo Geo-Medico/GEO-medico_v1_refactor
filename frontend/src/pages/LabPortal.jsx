@@ -96,15 +96,27 @@ export default function LabPortal() {
             p.name?.toLowerCase().includes((user.firstName || '').toLowerCase())
         );
         if (match) {
-          setLabProvider(match);
+          // If the provider record was created before admin approved the user,
+          // flip is_verified to true now (user can only be here if approved).
+          if (!match.is_verified) {
+            try {
+              await api.patch(`/providers/${match.id}`, { isVerified: true, is_active: true });
+              setLabProvider({ ...match, is_verified: true });
+            } catch (_) {
+              setLabProvider(match);
+            }
+          } else {
+            setLabProvider(match);
+          }
         } else {
-          // auto-create provider record for this lab user
+          // auto-create provider record for this lab user.
+          // User is already approved (login blocks pending accounts), so mark verified.
           const create = await api.post('/providers', {
             name: user.firstName || user.email,
             type: 'lab',
             email: user.email,
             phone: user.phone || '',
-            is_verified: false,
+            is_verified: true,
             is_active: true,
           });
           setLabProvider(create.data?.provider || create.data);
