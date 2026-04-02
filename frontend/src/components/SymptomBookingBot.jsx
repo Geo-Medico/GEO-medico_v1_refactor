@@ -1,7 +1,7 @@
 ﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box, Paper, Typography, IconButton, Button, Stack,
-  TextField, Chip, CircularProgress, Divider, Avatar,
+  TextField, Chip, CircularProgress, Divider, Avatar, Portal,
 } from '@mui/material';
 import ChatIcon from '@mui/icons-material/Chat';
 import CloseIcon from '@mui/icons-material/Close';
@@ -755,14 +755,16 @@ const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
   // â”€â”€ closed state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (!open) {
     return (
-      <IconButton
-        color="primary"
-        onClick={() => { setOpen(true); if (phase === 'init') { /* will re-init via useEffect */ } }}
-        sx={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1300, boxShadow: 3, bgcolor: 'white' }}
-        aria-label="Open appointment helper"
-      >
-        <ChatIcon />
-      </IconButton>
+      <Portal>
+        <IconButton
+          color="primary"
+          onClick={() => { setOpen(true); if (phase === 'init') { /* will re-init via useEffect */ } }}
+          sx={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1300, boxShadow: 3, bgcolor: 'white' }}
+          aria-label="Open appointment helper"
+        >
+          <ChatIcon />
+        </IconButton>
+      </Portal>
     );
   }
 
@@ -770,6 +772,7 @@ const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
   const canSend = inputText.trim() && !llmLoading && !creating && phase !== 'done';
 
   return (
+    <Portal>
     <Paper
       elevation={8}
       sx={{
@@ -938,6 +941,7 @@ const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
         </Button>
       </Box>
     </Paper>
+    </Portal>
   );
 };
 
