@@ -11,6 +11,18 @@ import i18n from './i18n';
 
 const queryClient = new QueryClient();
 
+// Global safety net: blur any non-input focused element before a click resolves,
+// so MUI's modal-manager never sets aria-hidden on an ancestor of a focused element.
+document.addEventListener('mousedown', () => {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable) return;
+  el.blur();
+}, true);
+
+const blurActive = () => { document.activeElement?.blur(); };
+
 const theme = createTheme({
   palette: {
     primary: {
@@ -35,15 +47,20 @@ const theme = createTheme({
     },
     MuiDialog: {
       defaultProps: {
+        // onEnter fires synchronously in the effects pass (child before parent),
+        // before MUI's Modal useEffect sets aria-hidden — unlike onEntering which
+        // fires after a setTimeout and is therefore too late.
         TransitionProps: {
-          onEntering: () => { document.activeElement?.blur(); },
+          onEnter:   blurActive,
+          onExiting: blurActive,
         },
       },
     },
     MuiDrawer: {
       defaultProps: {
-        ModalProps: {
-          onTransitionEnter: () => { document.activeElement?.blur(); },
+        TransitionProps: {
+          onEnter: blurActive,
+          onExit:  blurActive,
         },
       },
     },
