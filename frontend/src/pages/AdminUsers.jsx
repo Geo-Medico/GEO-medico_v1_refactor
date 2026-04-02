@@ -125,7 +125,7 @@ const AdminUsers = () => {
     try {
       await api.patch(`/users/${userId}/approve`);
       setApprovalStatus({ type: 'success', message: 'User approved successfully.' });
-      await loadPendingUsers();
+      await Promise.all([loadPendingUsers(), loadDoctorsAndProviders()]);
     } catch (error) {
       setApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to approve user' });
     }
@@ -137,7 +137,7 @@ const AdminUsers = () => {
       await api.patch(`/users/${userId}/reject`, { reason: rejectReason[userId] || '' });
       setApprovalStatus({ type: 'success', message: 'User rejected.' });
       setRejectReason((prev) => { const n = { ...prev }; delete n[userId]; return n; });
-      await loadPendingUsers();
+      await Promise.all([loadPendingUsers(), loadDoctorsAndProviders()]);
     } catch (error) {
       setApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to reject user' });
     }
@@ -1219,6 +1219,26 @@ const AdminUsers = () => {
                         onClick={() => createProviderForDoctor(u)}
                       >
                         {syncingId === u.id ? 'Creating…' : 'Create Provider'}
+                      </Button>
+                    )}
+                    {u.approval_status !== 'approved' && (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="success"
+                        onClick={() => handleApprove(u.id)}
+                      >
+                        Approve
+                      </Button>
+                    )}
+                    {u.approval_status !== 'rejected' && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="warning"
+                        onClick={() => handleReject(u.id)}
+                      >
+                        Reject
                       </Button>
                     )}
                     <Button
