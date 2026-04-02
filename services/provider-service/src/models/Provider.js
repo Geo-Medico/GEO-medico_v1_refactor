@@ -216,29 +216,37 @@ class ProviderModel {
   }
 
   static async searchNearby(latitude, longitude, radiusKm = 10, filters = {}) {
-    let query = `
-      SELECT *, 
-        (6371 * acos(cos(radians($1)) * cos(radians(latitude)) * 
-        cos(radians(longitude) - radians($2)) + sin(radians($1)) * sin(radians(latitude)))) AS distance
-      FROM providers 
-      WHERE is_active = true
-        AND latitude IS NOT NULL 
-        AND longitude IS NOT NULL
-    `;
-    
     const values = [latitude, longitude];
     let paramIndex = 3;
+    let typeFilter = '';
 
     if (filters.type) {
-      query += ` AND type = $${paramIndex}`;
+      typeFilter = ` AND type = $${paramIndex}`;
       values.push(filters.type);
       paramIndex++;
     }
 
-    query += ` HAVING distance < $${paramIndex}`;
     values.push(radiusKm);
 
-    query += ` ORDER BY distance ASC`;
+    // Wrap in subquery so we can filter on the computed `distance` alias.
+    // LEAST(1.0, ...) guards against floating-point values slightly > 1 that
+    // would cause acos() to return NaN for coordinates in close proximity.
+    const query = `
+      SELECT * FROM (
+        SELECT *,
+          (6371 * acos(
+            LEAST(1.0, cos(radians($1)) * cos(radians(latitude)) *
+            cos(radians(longitude) - radians($2)) + sin(radians($1)) * sin(radians(latitude)))
+          )) AS distance
+        FROM providers
+        WHERE is_active = true
+          AND latitude IS NOT NULL
+          AND longitude IS NOT NULL
+          ${typeFilter}
+      ) sub
+      WHERE distance < $${paramIndex}
+      ORDER BY distance ASC
+    `;
 
     const result = await pool.query(query, values);
     return result.rows;

@@ -29,6 +29,7 @@ import {
   ListItemText,
   Tooltip,
   CircularProgress,
+  InputAdornment,
   Dialog,
   DialogContent,
   DialogActions,
@@ -40,6 +41,9 @@ import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import CancelIcon from '@mui/icons-material/Cancel';
+import SearchIcon from '@mui/icons-material/Search';
+import PlaceIcon from '@mui/icons-material/Place';
+import MyLocationIcon from '@mui/icons-material/MyLocation';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, isSameDay, isSameMonth, addDays, parseISO } from 'date-fns';
 import api from '../utils/api';
 import { useTranslation } from 'react-i18next';
@@ -73,6 +77,10 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const [templateChoice, setTemplateChoice] = useState('');
     const [labProviders, setLabProviders] = useState([]);
     const [selectedLabProviderId, setSelectedLabProviderId] = useState('');
+    const [labAddressSearch, setLabAddressSearch] = useState('');
+    const [nearbyLabsLoading, setNearbyLabsLoading] = useState(false);
+    const [nearbyLabsResults, setNearbyLabsResults] = useState([]);
+    const [nearbyLabsError, setNearbyLabsError] = useState('');
     const [editDateTime, setEditDateTime] = useState('');
     const [recordStatus, setRecordStatus] = useState({ type: '', message: '' });
     const [doctorNotes, setDoctorNotes] = useState('');
@@ -911,6 +919,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       setLabChoice('');
       setTemplateChoice('');
       setSelectedLabProviderId('');
+      setLabAddressSearch('');
+      setNearbyLabsResults([]);
+      setNearbyLabsError('');
       setDoctorNotes('');
       setPrescriptionText('');
       resetVoiceNoteState();
@@ -931,6 +942,90 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       setVisitStatus({ type: '', message: '' });
       setRecordStatus({ type: '', message: '' });
       setVisitRecord(null);
+    };
+
+    const handleFindNearbyLabs = async () => {
+      if (!labAddressSearch.trim()) return;
+      setNearbyLabsLoading(true);
+      setNearbyLabsError('');
+      setNearbyLabsResults([]);
+      try {
+        let lat, lng;
+        const googleKey = import.meta.env.VITE_GOOGLE_MAPS_KEY;
+        if (googleKey) {
+          // Google Maps Geocoding API
+          const geoRes = await fetch(
+            `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(labAddressSearch)}&key=${googleKey}`
+          );
+          const geoData = await geoRes.json();
+          if (geoData.status !== 'OK' || !geoData.results?.length) {
+            setNearbyLabsError('Address not found. Try a different search.');
+            return;
+          }
+          ({ lat, lng } = geoData.results[0].geometry.location);
+        } else {
+          // Nominatim fallback — no API key required
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(labAddressSearch)}&format=json&limit=1`,
+            { headers: { 'Accept-Language': 'en', 'User-Agent': 'GeoMedico/1.0' } }
+          );
+          const geoData = await geoRes.json();
+          if (!geoData?.length) {
+            setNearbyLabsError('Address not found. Try a different search.');
+            return;
+          }
+          lat = parseFloat(geoData[0].lat);
+          lng = parseFloat(geoData[0].lon);
+        }
+        const res = await api.get('/providers/nearby', {
+          params: { latitude: lat, longitude: lng, type: 'lab', radius: 50 },
+        });
+        const labs = res.data.providers || [];
+        if (!labs.length) {
+          setNearbyLabsError('No registered labs found within 50 km. Try a broader address or use Auto-assign.');
+        } else {
+          setNearbyLabsResults(labs);
+        }
+      } catch {
+        setNearbyLabsError('Search failed. Please try again.');
+      } finally {
+        setNearbyLabsLoading(false);
+      }
+    };
+
+    const handleUseMyLocation = () => {
+      if (!navigator.geolocation) {
+        setNearbyLabsError('Geolocation is not supported by this browser.');
+        return;
+      }
+      setNearbyLabsLoading(true);
+      setNearbyLabsError('');
+      setNearbyLabsResults([]);
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          try {
+            const { latitude, longitude } = pos.coords;
+            const res = await api.get('/providers/nearby', {
+              params: { latitude, longitude, type: 'lab', radius: 50 },
+            });
+            const labs = res.data.providers || [];
+            if (!labs.length) {
+              setNearbyLabsError('No registered labs found within 50 km of your location.');
+            } else {
+              setNearbyLabsResults(labs);
+            }
+          } catch {
+            setNearbyLabsError('Search failed. Please try again.');
+          } finally {
+            setNearbyLabsLoading(false);
+          }
+        },
+        () => {
+          setNearbyLabsError('Location access denied. Enter an address above instead.');
+          setNearbyLabsLoading(false);
+        },
+        { timeout: 10000 }
+      );
     };
 
     const loadVisitRecord = async (appointment) => {
@@ -2317,28 +2412,132 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     ))}
                   </TextField>
 
-                  {labProviders.length > 0 && (
-                    <TextField
-                      select
-                      fullWidth
-                      label="Assign to Lab Provider"
-                      value={selectedLabProviderId}
-                      onChange={(e) => setSelectedLabProviderId(e.target.value)}
-                      disabled={!canEditVisit}
-                      helperText={
-                        selectedLabProviderId
-                          ? `Tests will be sent to: ${labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || 'Selected lab'}`
-                          : 'Optional — auto-assign if not selected'
-                      }
-                    >
-                      <MenuItem value="">Auto-assign</MenuItem>
-                      {labProviders.map((lp) => (
-                        <MenuItem key={lp.id} value={String(lp.id)}>
-                          {lp.name}
+                  <Box>
+                    <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>
+                      Assign Lab Provider
+                    </Typography>
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        placeholder="Search by address, city or postcode…"
+                        value={labAddressSearch}
+                        onChange={(e) => setLabAddressSearch(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleFindNearbyLabs(); }}
+                        disabled={!canEditVisit}
+                        InputProps={{
+                          startAdornment: (
+                            <InputAdornment position="start">
+                              <PlaceIcon fontSize="small" color="action" />
+                            </InputAdornment>
+                          ),
+                        }}
+                      />
+                      <Tooltip title="Search nearby labs">
+                        <span>
+                          <IconButton
+                            size="small"
+                            onClick={handleFindNearbyLabs}
+                            disabled={!canEditVisit || !labAddressSearch.trim() || nearbyLabsLoading}
+                            color="primary"
+                          >
+                            {nearbyLabsLoading ? <CircularProgress size={18} /> : <SearchIcon />}
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip title="Use my current location">
+                        <span>
+                          <IconButton
+                            size="small"
+                            onClick={handleUseMyLocation}
+                            disabled={!canEditVisit || nearbyLabsLoading}
+                            color="primary"
+                          >
+                            <MyLocationIcon />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    </Stack>
+                    {nearbyLabsError && (
+                      <Alert severity="warning" sx={{ mb: 1 }} onClose={() => setNearbyLabsError('')}>
+                        {nearbyLabsError}
+                      </Alert>
+                    )}
+                    {nearbyLabsResults.length > 0 ? (
+                      <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, maxHeight: 220, overflowY: 'auto' }}>
+                        <MenuItem
+                          dense
+                          selected={!selectedLabProviderId}
+                          onClick={() => setSelectedLabProviderId('')}
+                          disabled={!canEditVisit}
+                          sx={{ borderBottom: 1, borderColor: 'divider' }}
+                        >
+                          <ListItemText
+                            primary="Auto-assign"
+                            primaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
+                          />
                         </MenuItem>
-                      ))}
-                    </TextField>
-                  )}
+                        {nearbyLabsResults.map((lab) => (
+                          <MenuItem
+                            dense
+                            key={lab.id}
+                            selected={selectedLabProviderId === String(lab.id)}
+                            onClick={() => canEditVisit && setSelectedLabProviderId(String(lab.id))}
+                            disabled={!canEditVisit}
+                          >
+                            <ListItemText
+                              primary={
+                                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                                  <Typography variant="body2" fontWeight={600}>{lab.name}</Typography>
+                                  <Chip
+                                    label={`${Number(lab.distance).toFixed(1)} km`}
+                                    size="small"
+                                    color="primary"
+                                    variant="outlined"
+                                    sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
+                                  />
+                                </Stack>
+                              }
+                              secondary={[lab.address, lab.city, lab.state].filter(Boolean).join(', ') || undefined}
+                              secondaryTypographyProps={{ variant: 'caption' }}
+                            />
+                          </MenuItem>
+                        ))}
+                      </Box>
+                    ) : (
+                      labProviders.length > 0 && (
+                        <TextField
+                          select
+                          fullWidth
+                          size="small"
+                          label="Or select from all registered labs"
+                          value={selectedLabProviderId}
+                          onChange={(e) => setSelectedLabProviderId(e.target.value)}
+                          disabled={!canEditVisit}
+                          helperText={
+                            selectedLabProviderId
+                              ? `Tests will be sent to: ${labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || 'Selected lab'}`
+                              : 'Optional — auto-assign if not selected'
+                          }
+                        >
+                          <MenuItem value="">Auto-assign</MenuItem>
+                          {labProviders.map((lp) => (
+                            <MenuItem key={lp.id} value={String(lp.id)}>
+                              {lp.name}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                      )
+                    )}
+                    {selectedLabProviderId && (
+                      <Typography variant="caption" color="primary.main" sx={{ mt: 0.5, display: 'block' }}>
+                        ✓ Tests will be sent to:{' '}
+                        {nearbyLabsResults.find((l) => String(l.id) === selectedLabProviderId)?.name ||
+                          labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name ||
+                          'Selected lab'}
+                      </Typography>
+                    )}
+                  </Box>
 
                   <TextField
                     select
