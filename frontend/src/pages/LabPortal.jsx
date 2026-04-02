@@ -117,23 +117,28 @@ export default function LabPortal() {
     })();
   }, [user]);
 
-  // ── Step 2: load all lab orders ──────────────────────────────────────────
+  // ── Step 2: load all lab orders assigned to this lab ────────────────────
   const loadLabs = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await api.get('/api/labs');
+      // Once the lab provider record is known, filter by assignedLabProviderId so
+      // each lab only sees the orders routed to them.
+      const params = {};
+      if (labProvider?.id) params.assignedLabProviderId = labProvider.id;
+      const res = await api.get('/api/labs', { params });
       setAllLabs(res.data?.records || []);
     } catch (e) {
       setError('Failed to load lab orders. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [labProvider]);
 
   useEffect(() => {
-    loadLabs();
-  }, [loadLabs]);
+    // Load orders once provider is resolved (may be null if no provider yet)
+    if (!providerLoading) loadLabs();
+  }, [loadLabs, providerLoading]);
 
   // ── derived data ─────────────────────────────────────────────────────────
   const pendingStatuses = new Set(['ordered', 'in_progress']);

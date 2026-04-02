@@ -4,6 +4,17 @@ const { aliasProviderId } = require('../utils/providerAlias');
 const normalizeLabRow = (row) => aliasProviderId(row);
 
 class LabModel {
+  /**
+   * Pick a random active lab provider to assign a new order to.
+   * Returns the provider id, or null if no lab providers exist yet.
+   */
+  static async pickLabProvider() {
+    const res = await pool.query(
+      `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
+    );
+    return res.rows[0]?.id || null;
+  }
+
   static async list(filters = {}) {
     let query = 'SELECT * FROM labs WHERE 1=1';
     const values = [];
@@ -39,6 +50,13 @@ class LabModel {
       idx++;
     }
 
+    // Filter by assigned lab provider (used by the Lab Portal)
+    if (filters.assignedLabProviderId) {
+      query += ` AND assigned_lab_provider_id = $${idx}`;
+      values.push(filters.assignedLabProviderId);
+      idx++;
+    }
+
     query += ' ORDER BY visit_date DESC NULLS LAST, created_at DESC';
     const res = await pool.query(query, values);
     return res.rows.map((row) => normalizeLabRow(row));
@@ -66,9 +84,15 @@ class LabModel {
       }
 
       if (Array.isArray(labs) && labs.length) {
+        // Auto-assign to an available lab provider (same provider for all tests in this batch)
+        const labProviderRes = await client.query(
+          `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
+        );
+        const assignedLabProviderId = labProviderRes.rows[0]?.id || null;
+
         const insertValues = [];
         const placeholders = labs.map((lab, i) => {
-          const base = i * 11;
+          const base = i * 12;
           insertValues.push(
             medicalRecordId || null,
             patientId,
@@ -80,14 +104,15 @@ class LabModel {
             lab.units || null,
             lab.normalRange || lab.normal_range || null,
             lab.status || 'ordered',
-            lab.notes || null
+            lab.notes || null,
+            assignedLabProviderId,
           );
-          return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
+          return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}, $${base + 10}, $${base + 11}, $${base + 12}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
         });
 
         const insertQuery = `
           INSERT INTO labs (
-            medical_record_id, patient_id, doctor_id, appointment_id, visit_date, name, result, units, normal_range, status, notes, created_at, updated_at
+            medical_record_id, patient_id, doctor_id, appointment_id, visit_date, name, result, units, normal_range, status, notes, assigned_lab_provider_id, created_at, updated_at
           ) VALUES ${placeholders.join(', ')}
           RETURNING *`;
 
@@ -111,17 +136,18 @@ class LabModel {
     const values = [];
     let idx = 1;
     const map = {
-      medicalRecordId: 'medical_record_id',
-      patientId: 'patient_id',
-      providerId: 'doctor_id',
-      appointmentId: 'appointment_id',
-      visitDate: 'visit_date',
-      name: 'name',
-      result: 'result',
-      units: 'units',
-      normalRange: 'normal_range',
-      status: 'status',
-      notes: 'notes',
+      medicalRecordId:       'medical_record_id',
+      patientId:             'patient_id',
+      providerId:            'doctor_id',
+      appointmentId:         'appointment_id',
+      visitDate:             'visit_date',
+      name:                  'name',
+      result:                'result',
+      units:                 'units',
+      normalRange:           'normal_range',
+      status:                'status',
+      notes:                 'notes',
+      assignedLabProviderId: 'assigned_lab_provider_id',
     };
 
     Object.entries(map).forEach(([key, column]) => {
@@ -141,12 +167,21 @@ class LabModel {
     return normalizeLabRow(res.rows[0]) || null;
   }
 
-  static async create({ medicalRecordId, patientId, providerId, appointmentId, visitDate, name, result, units, normalRange, status, notes }) {
+  static async create({ medicalRecordId, patientId, providerId, appointmentId, visitDate, name, result, units, normalRange, status, notes, assignedLabProviderId }) {
+    // If no specific lab is requested, auto-assign to a random active lab provider
+    let labProviderId = assignedLabProviderId || null;
+    if (!labProviderId) {
+      const lpRes = await pool.query(
+        `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
+      );
+      labProviderId = lpRes.rows[0]?.id || null;
+    }
+
     const res = await pool.query(
       `INSERT INTO labs
          (medical_record_id, patient_id, doctor_id, appointment_id, visit_date,
-          name, result, units, normal_range, status, notes, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+          name, result, units, normal_range, status, notes, assigned_lab_provider_id, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
        RETURNING *`,
       [
         medicalRecordId || null,
@@ -160,6 +195,7 @@ class LabModel {
         normalRange || null,
         status || 'ordered',
         notes || null,
+        labProviderId,
       ]
     );
     return normalizeLabRow(res.rows[0]);

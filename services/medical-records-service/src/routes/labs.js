@@ -7,13 +7,14 @@ const router = express.Router();
 // List labs
 router.get('/', async (req, res, next) => {
   try {
-    const { medicalRecordId, patientId, providerId, appointmentId, visitDate } = req.query;
+    const { medicalRecordId, patientId, providerId, appointmentId, visitDate, assignedLabProviderId } = req.query;
     const records = await LabModel.list({
       medicalRecordId: medicalRecordId ? parseInt(medicalRecordId, 10) : undefined,
       patientId: patientId ? parseInt(patientId, 10) : undefined,
       providerId: providerId ? parseInt(providerId, 10) : undefined,
       appointmentId: appointmentId ? parseInt(appointmentId, 10) : undefined,
       visitDate,
+      assignedLabProviderId: assignedLabProviderId ? parseInt(assignedLabProviderId, 10) : undefined,
     });
     res.json({ records, count: records.length });
   } catch (err) {
@@ -72,6 +73,7 @@ router.post(
     body('name').trim().notEmpty(),
     body('providerId').optional().isInt(),
     body('appointmentId').optional().isInt(),
+    body('assignedLabProviderId').optional().isInt(),
     body('status').optional().isIn(['ordered', 'in_progress', 'completed', 'delivered']),
   ],
   async (req, res, next) => {
@@ -91,6 +93,7 @@ router.post(
         normalRange: req.body.normalRange || null,
         status: req.body.status || 'ordered',
         notes: req.body.notes || null,
+        assignedLabProviderId: req.body.assignedLabProviderId ? parseInt(req.body.assignedLabProviderId, 10) : null,
       });
       res.status(201).json({ message: 'Lab created', record });
     } catch (err) {
