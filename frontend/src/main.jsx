@@ -33,6 +33,20 @@ const theme = createTheme({
         onClose: () => { document.activeElement?.blur(); },
       },
     },
+    MuiDialog: {
+      defaultProps: {
+        TransitionProps: {
+          onEntering: () => { document.activeElement?.blur(); },
+        },
+      },
+    },
+    MuiDrawer: {
+      defaultProps: {
+        ModalProps: {
+          onTransitionEnter: () => { document.activeElement?.blur(); },
+        },
+      },
+    },
   },
 });
 
