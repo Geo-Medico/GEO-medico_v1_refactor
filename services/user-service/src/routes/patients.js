@@ -205,7 +205,7 @@ router.put(
 router.post(
   '/lookup',
   authMiddleware,
-  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin'),
+  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin', 'nurse', 'virtualcare_admin', 'virtualhome_admin'),
   [
     body('phone').optional().matches(/^\+?[\d\s\-().]{6,20}$/).withMessage('Invalid phone number'),
     body('email').optional().isEmail().normalizeEmail(),
@@ -242,7 +242,7 @@ router.post(
 router.post(
   '/walkin',
   authMiddleware,
-  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin'),
+  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin', 'nurse', 'virtualcare_admin', 'virtualhome_admin'),
   [
     body('firstName').trim().notEmpty().withMessage('First name is required'),
     body('lastName').optional().trim(),
