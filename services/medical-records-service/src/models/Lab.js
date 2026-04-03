@@ -16,48 +16,59 @@ class LabModel {
   }
 
   static async list(filters = {}) {
-    let query = 'SELECT * FROM labs WHERE 1=1';
+    let query = `SELECT l.*,
+      COALESCE(
+        NULLIF(TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')), ''),
+        u.email
+      ) AS patient_name,
+      lp.name AS assigned_lab_provider_name,
+      a.appointment_id AS appointment_number
+    FROM labs l
+    LEFT JOIN users u ON u.id = l.patient_id
+    LEFT JOIN providers lp ON lp.id = l.assigned_lab_provider_id
+    LEFT JOIN appointments a ON a.id = l.appointment_id
+    WHERE 1=1`;
     const values = [];
     let idx = 1;
 
     if (filters.appointmentId) {
-      query += ` AND appointment_id = $${idx}`;
+      query += ` AND l.appointment_id = $${idx}`;
       values.push(filters.appointmentId);
       idx++;
     }
 
     if (filters.medicalRecordId) {
-      query += ` AND medical_record_id = $${idx}`;
+      query += ` AND l.medical_record_id = $${idx}`;
       values.push(filters.medicalRecordId);
       idx++;
     }
 
     if (filters.patientId) {
-      query += ` AND patient_id = $${idx}`;
+      query += ` AND l.patient_id = $${idx}`;
       values.push(filters.patientId);
       idx++;
     }
 
     if (filters.providerId) {
-      query += ` AND doctor_id = $${idx}`;
+      query += ` AND l.doctor_id = $${idx}`;
       values.push(filters.providerId);
       idx++;
     }
 
     if (filters.visitDate) {
-      query += ` AND visit_date = $${idx}`;
+      query += ` AND l.visit_date = $${idx}`;
       values.push(filters.visitDate);
       idx++;
     }
 
     // Filter by assigned lab provider (used by the Lab Portal)
     if (filters.assignedLabProviderId) {
-      query += ` AND assigned_lab_provider_id = $${idx}`;
+      query += ` AND l.assigned_lab_provider_id = $${idx}`;
       values.push(filters.assignedLabProviderId);
       idx++;
     }
 
-    query += ' ORDER BY visit_date DESC NULLS LAST, created_at DESC';
+    query += ' ORDER BY l.visit_date DESC NULLS LAST, l.created_at DESC';
     const res = await pool.query(query, values);
     return res.rows.map((row) => normalizeLabRow(row));
   }

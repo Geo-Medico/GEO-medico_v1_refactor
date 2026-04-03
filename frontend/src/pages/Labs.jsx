@@ -152,8 +152,9 @@ export default function Labs() {
       const q = filterSearch.toLowerCase();
       return (
         (lab.name || '').toLowerCase().includes(q) ||
-        String(lab.patient_id || '').includes(q) ||
-        (lab.result || '').toLowerCase().includes(q)
+        (lab.patient_name || String(lab.patient_id || '')).toLowerCase().includes(q) ||
+        (lab.result || '').toLowerCase().includes(q) ||
+        (lab.assigned_lab_provider_name || '').toLowerCase().includes(q)
       );
     }
     return true;
@@ -317,7 +318,7 @@ export default function Labs() {
           <FilterIcon sx={{ color: GRAY }} />
           <TextField
             size="small"
-            placeholder="Search test name, patient ID, result…"
+            placeholder="Search test name, patient, result, diagnostic center…"
             value={filterSearch}
             onChange={(e) => setFilterSearch(e.target.value)}
             sx={{ minWidth: 240 }}
@@ -359,7 +360,9 @@ export default function Labs() {
               <TableHead>
                 <TableRow sx={{ bgcolor: TEAL_LIGHT }}>
                   <TableCell sx={{ fontWeight: 700, color: NAVY }}>Test Name</TableCell>
-                  <TableCell sx={{ fontWeight: 700, color: NAVY }}>Patient ID</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: NAVY }}>Patient</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: NAVY }}>Appt #</TableCell>
+                  <TableCell sx={{ fontWeight: 700, color: NAVY }}>Diagnostic Center</TableCell>
                   <TableCell sx={{ fontWeight: 700, color: NAVY }}>Visit Date</TableCell>
                   <TableCell sx={{ fontWeight: 700, color: NAVY }}>Status</TableCell>
                   <TableCell sx={{ fontWeight: 700, color: NAVY }}>Result</TableCell>
@@ -377,7 +380,9 @@ export default function Labs() {
                         {lab.name}
                       </Box>
                     </TableCell>
-                    <TableCell sx={{ color: GRAY }}>{lab.patient_id}</TableCell>
+                    <TableCell sx={{ color: GRAY }}>{lab.patient_name || lab.patient_id}</TableCell>
+                    <TableCell sx={{ color: GRAY }}>{lab.appointment_number || (lab.appointment_id ? `#${lab.appointment_id}` : '—')}</TableCell>
+                    <TableCell sx={{ color: GRAY }}>{lab.assigned_lab_provider_name || '—'}</TableCell>
                     <TableCell sx={{ color: GRAY }}>{lab.visit_date ? new Date(lab.visit_date).toLocaleDateString() : '—'}</TableCell>
                     <TableCell>{statusChip(lab.status)}</TableCell>
                     <TableCell sx={{ color: lab.result ? NAVY : GRAY }}>{lab.result || '—'}</TableCell>
