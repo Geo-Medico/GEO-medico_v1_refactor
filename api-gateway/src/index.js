@@ -257,6 +257,15 @@ app.use(
 );
 
 app.use(
+  '/api/demo-requests',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/demo-requests': '/api/demo-requests' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
   '/api/providers',
   createProxyMiddleware({
     target: services.provider,
@@ -356,6 +365,15 @@ app.use(
   createProxyMiddleware({
     target: services.medicalRecords,
     pathRewrite: { '^/api/labs': '/api/labs' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/lab-requests',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-requests': '/api/lab-requests' },
     ...proxyOptions,
   })
 );
