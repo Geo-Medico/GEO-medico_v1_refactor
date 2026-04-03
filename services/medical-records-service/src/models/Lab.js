@@ -84,14 +84,10 @@ class LabModel {
       }
 
       if (Array.isArray(labs) && labs.length) {
-        // Use the caller-supplied lab provider; fall back to random auto-assign.
-        let assignedLabProviderId = labProviderId || null;
-        if (!assignedLabProviderId) {
-          const labProviderRes = await client.query(
-            `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
-          );
-          assignedLabProviderId = labProviderRes.rows[0]?.id || null;
-        }
+        // Only assign to a lab when the caller explicitly provides a lab provider ID.
+        // Never auto-assign randomly — tests without a chosen lab stay unassigned (NULL)
+        // so they don't appear in any lab portal until a lab is explicitly selected.
+        const assignedLabProviderId = labProviderId || null;
 
         const insertValues = [];
         const placeholders = labs.map((lab, i) => {
@@ -171,14 +167,8 @@ class LabModel {
   }
 
   static async create({ medicalRecordId, patientId, providerId, appointmentId, visitDate, name, result, units, normalRange, status, notes, assignedLabProviderId }) {
-    // If no specific lab is requested, auto-assign to a random active lab provider
-    let labProviderId = assignedLabProviderId || null;
-    if (!labProviderId) {
-      const lpRes = await pool.query(
-        `SELECT id FROM providers WHERE type = 'lab' AND is_active = TRUE ORDER BY RANDOM() LIMIT 1`
-      );
-      labProviderId = lpRes.rows[0]?.id || null;
-    }
+    // Only assign to a lab when explicitly requested; null means unassigned (no random pick).
+    const labProviderId = assignedLabProviderId || null;
 
     const res = await pool.query(
       `INSERT INTO labs

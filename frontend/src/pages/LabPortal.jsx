@@ -148,9 +148,12 @@ export default function LabPortal() {
   }, [labProvider]);
 
   useEffect(() => {
-    // Load orders once provider is resolved (may be null if no provider yet)
-    if (!providerLoading) loadLabs();
-  }, [loadLabs, providerLoading]);
+    // Only load lab orders once we have a verified provider record.
+    // Without labProvider?.id the query would have no assignedLabProviderId filter
+    // and would return every lab order in the system.
+    if (!providerLoading && labProvider?.id) loadLabs();
+    if (!providerLoading && !labProvider) setError('Lab provider profile not found. Please contact the administrator.');
+  }, [loadLabs, providerLoading, labProvider]);
 
   // ── derived data ─────────────────────────────────────────────────────────
   const pendingStatuses = new Set(['ordered', 'in_progress']);

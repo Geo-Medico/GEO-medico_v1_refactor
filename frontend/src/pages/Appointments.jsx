@@ -1371,7 +1371,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           await api.post('/labs/sync', {
             medicalRecordId: savedRecord?.id || existing?.id || null,
             patientId: selectedAppointment.patient_id,
-            providerId: selectedAppointment.doctor_id,
+            providerId: selectedAppointment.doctor_id || selectedAppointment.provider_id,
             appointmentId: selectedAppointment.id,
             visitDate: visitDateStr,
             labs: selectedLabs.map((name) => ({ name })),
