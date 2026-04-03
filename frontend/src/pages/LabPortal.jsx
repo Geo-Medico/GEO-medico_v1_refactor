@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box, Container, Typography, Grid, Paper, Button, Chip,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, MenuItem, IconButton, Tooltip, CircularProgress, Alert,
-  Divider, Stack, Card, CardContent, Tabs, Tab, InputAdornment,
+  Divider, Stack, Card, CardContent, Tabs, Tab, InputAdornment, Badge,
 } from '@mui/material';
 import {
   Science as ScienceIcon,
@@ -16,6 +16,8 @@ import {
   Search as SearchIcon,
   Business as BusinessIcon,
   FilterList as FilterIcon,
+  NotificationsActive as BroadcastIcon,
+  CheckCircleOutline as AcceptIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
@@ -81,6 +83,13 @@ export default function LabPortal() {
   const [resultForm, setResultForm]   = useState(EMPTY_RESULT);
   const [saving, setSaving]           = useState(false);
   const [saveError, setSaveError]     = useState('');
+
+  // ── incoming broadcast requests state ────────────────────────────────────
+  const [labRequests, setLabRequests]       = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [acceptingId, setAcceptingId]       = useState(null);
+  const [acceptFeedback, setAcceptFeedback] = useState({ id: null, type: '', message: '' });
+  const pollRef = useRef(null);
 
   // ── Step 1: find or create the lab's provider record ─────────────────────
   useEffect(() => {
@@ -154,6 +163,50 @@ export default function LabPortal() {
     if (!providerLoading && labProvider?.id) loadLabs();
     if (!providerLoading && !labProvider) setError('Lab provider profile not found. Please contact the administrator.');
   }, [loadLabs, providerLoading, labProvider]);
+
+  // ── Step 3: poll for incoming broadcast lab requests every 5 s ──────────
+  const loadLabRequests = useCallback(async () => {
+    if (!labProvider?.id) return;
+    setRequestsLoading(true);
+    try {
+      const res = await api.get('/lab-requests/pending');
+      setLabRequests(res.data?.requests || []);
+    } catch (e) {
+      // Silently ignore — don't disrupt the rest of the portal
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, [labProvider]);
+
+  useEffect(() => {
+    if (!labProvider?.id) return;
+    loadLabRequests(); // initial load
+    pollRef.current = setInterval(loadLabRequests, 5000);
+    return () => clearInterval(pollRef.current);
+  }, [loadLabRequests, labProvider]);
+
+  const handleAcceptRequest = async (requestId) => {
+    if (!labProvider?.id) return;
+    setAcceptingId(requestId);
+    setAcceptFeedback({ id: null, type: '', message: '' });
+    try {
+      await api.post(`/lab-requests/${requestId}/accept`, { labProviderId: labProvider.id });
+      setAcceptFeedback({ id: requestId, type: 'success', message: 'Accepted! The test has been assigned to your lab.' });
+      // Remove from pending list immediately
+      setLabRequests((prev) => prev.filter((r) => r.id !== requestId));
+      // Refresh lab orders so the new entry shows in the queue
+      loadLabs();
+    } catch (err) {
+      if (err.response?.status === 409) {
+        setAcceptFeedback({ id: requestId, type: 'warning', message: 'Already claimed by another lab.' });
+        setLabRequests((prev) => prev.filter((r) => r.id !== requestId));
+      } else {
+        setAcceptFeedback({ id: requestId, type: 'error', message: 'Failed to accept. Please try again.' });
+      }
+    } finally {
+      setAcceptingId(null);
+    }
+  };
 
   // ── derived data ─────────────────────────────────────────────────────────
   const pendingStatuses = new Set(['ordered', 'in_progress']);
@@ -354,13 +407,122 @@ export default function LabPortal() {
         >
           <Tab label={`Pending Queue (${pendingLabs.length})`} sx={{ fontWeight: 700 }} />
           <Tab label={`All Orders (${allLabs.length})`} sx={{ fontWeight: 700 }} />
+          <Tab
+            label={
+              <Badge badgeContent={labRequests.length} color="error" max={99}>
+                <Box sx={{ pr: labRequests.length > 0 ? 1.5 : 0 }}>
+                  Incoming Requests
+                </Box>
+              </Badge>
+            }
+            sx={{ fontWeight: 700 }}
+          />
         </Tabs>
 
         {/* ── Error ── */}
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {error && tab !== 2 && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-        {/* ── Table (grouped by appointment) ── */}
-        {loading ? (
+        {/* ── Incoming Requests panel (tab 2) ── */}
+        {tab === 2 && (
+          <Box>
+            {acceptFeedback.message && (
+              <Alert severity={acceptFeedback.type} sx={{ mb: 2 }} onClose={() => setAcceptFeedback({ id: null, type: '', message: '' })}>
+                {acceptFeedback.message}
+              </Alert>
+            )}
+            {requestsLoading && labRequests.length === 0 ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
+                <CircularProgress sx={{ color: TEAL }} />
+              </Box>
+            ) : labRequests.length === 0 ? (
+              <Paper elevation={0} sx={{ p: 6, textAlign: 'center', bgcolor: 'white', borderRadius: 3 }}>
+                <BroadcastIcon sx={{ fontSize: 56, color: '#ccc', mb: 1 }} />
+                <Typography variant="h6" color="text.secondary">
+                  No incoming requests right now.
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  This panel auto-refreshes every 5 seconds.
+                </Typography>
+              </Paper>
+            ) : (
+              <Stack spacing={2}>
+                {labRequests.map((req) => (
+                  <Paper key={req.id} elevation={2} sx={{ borderRadius: 3, overflow: 'hidden' }}>
+                    <Box
+                      sx={{
+                        bgcolor: '#E65100',
+                        color: 'white',
+                        px: 2.5,
+                        py: 1.25,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 2,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <BroadcastIcon sx={{ fontSize: 20, opacity: 0.9 }} />
+                      <Typography variant="subtitle2" fontWeight={700}>
+                        Broadcast Request #{req.id}
+                      </Typography>
+                      {req.appointment_number && (
+                        <Chip
+                          label={`Appt #${req.appointment_number}`}
+                          size="small"
+                          sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white', fontWeight: 600 }}
+                        />
+                      )}
+                      <Chip
+                        label="OPEN — First to accept wins"
+                        size="small"
+                        sx={{ bgcolor: 'rgba(255,255,255,0.15)', color: 'white', fontWeight: 700, ml: 'auto' }}
+                      />
+                    </Box>
+                    <Box sx={{ p: 2.5 }}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+                        <Box flexGrow={1}>
+                          <Typography variant="h6" fontWeight={700} color={NAVY}>
+                            {req.test_name}
+                          </Typography>
+                          <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 0.5 }}>
+                            <Typography variant="body2" color="text.secondary">
+                              Patient: <strong>{req.patient_name || `ID ${req.patient_id}`}</strong>
+                            </Typography>
+                            {req.visit_date && (
+                              <Typography variant="body2" color="text.secondary">
+                                · Visit: <strong>{String(req.visit_date).slice(0, 10)}</strong>
+                              </Typography>
+                            )}
+                            <Typography variant="body2" color="text.secondary">
+                              · Requested: <strong>{new Date(req.created_at).toLocaleString()}</strong>
+                            </Typography>
+                          </Stack>
+                          {req.notes && (
+                            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                              Notes: {req.notes}
+                            </Typography>
+                          )}
+                        </Box>
+                        <Button
+                          variant="contained"
+                          size="large"
+                          startIcon={acceptingId === req.id ? <CircularProgress size={16} color="inherit" /> : <AcceptIcon />}
+                          disabled={!!acceptingId}
+                          onClick={() => handleAcceptRequest(req.id)}
+                          sx={{ bgcolor: TEAL, '&:hover': { bgcolor: '#00695C' }, minWidth: 140, fontWeight: 700 }}
+                        >
+                          {acceptingId === req.id ? 'Accepting…' : 'Accept'}
+                        </Button>
+                      </Stack>
+                    </Box>
+                  </Paper>
+                ))}
+              </Stack>
+            )}
+          </Box>
+        )}
+
+        {/* ── Table (grouped by appointment) — tabs 0 & 1 ── */}
+        {tab !== 2 && (loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
             <CircularProgress sx={{ color: TEAL }} />
           </Box>
@@ -462,7 +624,7 @@ export default function LabPortal() {
               );
             })}
           </Stack>
-        )}
+        ))}
       </Container>
 
       {/* ── Result Entry Dialog ── */}

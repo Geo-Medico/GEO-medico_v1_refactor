@@ -146,6 +146,26 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_vitals_appointment_id ON vitals(appointment_id);
       CREATE INDEX IF NOT EXISTS idx_vitals_patient_id ON vitals(patient_id);
       CREATE INDEX IF NOT EXISTS idx_vitals_provider_id ON vitals(doctor_id);
+
+      CREATE TABLE IF NOT EXISTS lab_requests (
+        id SERIAL PRIMARY KEY,
+        patient_id INTEGER NOT NULL,
+        doctor_id INTEGER,
+        appointment_id INTEGER,
+        medical_record_id INTEGER,
+        test_name VARCHAR(255) NOT NULL,
+        visit_date DATE,
+        notes TEXT,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        accepted_lab_id INTEGER,
+        accepted_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_lab_requests_status ON lab_requests(status);
+      CREATE INDEX IF NOT EXISTS idx_lab_requests_patient ON lab_requests(patient_id);
+      CREATE INDEX IF NOT EXISTS idx_lab_requests_appointment ON lab_requests(appointment_id);
     `);
     console.log('Medical Records Service database initialized');
   } finally {

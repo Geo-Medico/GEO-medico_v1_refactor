@@ -1368,15 +1368,43 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         }
 
         try {
-          await api.post('/labs/sync', {
-            medicalRecordId: savedRecord?.id || existing?.id || null,
-            patientId: selectedAppointment.patient_id,
-            providerId: selectedAppointment.doctor_id || selectedAppointment.provider_id,
-            appointmentId: selectedAppointment.id,
-            visitDate: visitDateStr,
-            labs: selectedLabs.map((name) => ({ name })),
-          ...(selectedLabProviderId ? { labProviderId: parseInt(selectedLabProviderId, 10) } : {}),
-          });
+          if (selectedLabs.length > 0 && selectedLabProviderId) {
+            // Direct assign to the chosen lab provider
+            await api.post('/labs/sync', {
+              medicalRecordId: savedRecord?.id || existing?.id || null,
+              patientId: selectedAppointment.patient_id,
+              providerId: selectedAppointment.doctor_id || selectedAppointment.provider_id,
+              appointmentId: selectedAppointment.id,
+              visitDate: visitDateStr,
+              labs: selectedLabs.map((name) => ({ name })),
+              labProviderId: parseInt(selectedLabProviderId, 10),
+            });
+          } else if (selectedLabs.length > 0 && !selectedLabProviderId) {
+            // Broadcast to all available labs — first to accept wins
+            const medicalRecordId = savedRecord?.id || existing?.id || null;
+            await Promise.all(
+              selectedLabs.map((name) =>
+                api.post('/lab-requests', {
+                  patientId:       selectedAppointment.patient_id,
+                  doctorId:        selectedAppointment.doctor_id || selectedAppointment.provider_id,
+                  appointmentId:   selectedAppointment.id,
+                  medicalRecordId,
+                  testName:        name,
+                  visitDate:       visitDateStr,
+                }).catch((err) => console.warn('Could not broadcast lab request', err?.response?.status))
+              )
+            );
+          } else {
+            // No labs — sync empty array to keep record consistent
+            await api.post('/labs/sync', {
+              medicalRecordId: savedRecord?.id || existing?.id || null,
+              patientId: selectedAppointment.patient_id,
+              providerId: selectedAppointment.doctor_id || selectedAppointment.provider_id,
+              appointmentId: selectedAppointment.id,
+              visitDate: visitDateStr,
+              labs: [],
+            });
+          }
         } catch (err) {
           console.warn('Could not sync labs', err?.response?.status);
         }
@@ -2519,7 +2547,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           sx={{ borderBottom: 1, borderColor: 'divider' }}
                         >
                           <ListItemText
-                            primary="Auto-assign"
+                            primary="Broadcast to all labs"
                             primaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
                           />
                         </MenuItem>
@@ -2565,10 +2593,10 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           helperText={
                             selectedLabProviderId
                               ? `Tests will be sent to: ${labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || 'Selected lab'}`
-                              : 'Optional — auto-assign if not selected'
+                              : 'Leave empty to broadcast to all available labs'
                           }
                         >
-                          <MenuItem value="">Auto-assign</MenuItem>
+                          <MenuItem value="">Broadcast to all labs</MenuItem>
                           {labProviders.map((lp) => (
                             <MenuItem key={lp.id} value={String(lp.id)}>
                               {lp.name}
@@ -2622,7 +2650,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           secondary={
                             selectedLabProviderId
                               ? labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || null
-                              : null
+                              : 'Will be broadcast to all available labs'
                           }
                           secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
                         />

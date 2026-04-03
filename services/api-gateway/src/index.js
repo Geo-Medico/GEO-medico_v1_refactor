@@ -383,6 +383,7 @@ app.use(
   createProxy(services['medical-records'], { '^/api/prescriptions': '/api/prescriptions' })
 );
 app.use('/api/labs', createProxy(services['medical-records'], { '^/api/labs': '/api/labs' }));
+app.use('/api/lab-requests', createProxy(services['medical-records'], { '^/api/lab-requests': '/api/lab-requests' }));
 app.use('/api/vitals', createProxy(services['medical-records'], { '^/api/vitals': '/api/vitals' }));
 app.use('/api/consents', createProxy(services.consent));
 app.use('/api/billing', createProxy(services.billing));

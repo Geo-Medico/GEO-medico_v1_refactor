@@ -7,6 +7,7 @@ const recordsRoutes = require('./routes/records');
 const prescriptionsRoutes = require('./routes/prescriptions');
 const labsRoutes = require('./routes/labs');
 const vitalsRoutes = require('./routes/vitals');
+const labRequestsRoutes = require('./routes/labRequests');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -30,6 +31,7 @@ app.use('/api/records', authMiddleware, recordsRoutes);
 app.use('/api/prescriptions', authMiddleware, prescriptionsRoutes);
 app.use('/api/labs', authMiddleware, labsRoutes);
 app.use('/api/vitals', authMiddleware, vitalsRoutes);
+app.use('/api/lab-requests', authMiddleware, labRequestsRoutes);
 app.use(errorHandler);
 
 Promise.all([initDatabase(), connectMongo()])
