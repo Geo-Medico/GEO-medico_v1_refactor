@@ -1374,6 +1374,72 @@ ON CONFLICT DO NOTHING;
 
 
 -- =============================================================================
+-- SECTION 14 — LAB BROADCAST & DEMO REQUESTS
+-- =============================================================================
+
+-- ---------------------------------------------------------------------------
+-- lab_requests
+-- Uber-style "broadcast" table: a doctor posts a lab test request and the
+-- first lab to claim it wins (first-come-first-served, atomic accept).
+-- Real-time notifications are pushed via GCP Pub/Sub → SSE (lab-events topic,
+-- per-instance subscriptions in medical-records-service).
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lab_requests (
+    id               SERIAL        PRIMARY KEY,
+    patient_id       INTEGER       NOT NULL REFERENCES users(id)     ON DELETE CASCADE,
+    doctor_id        INTEGER                REFERENCES providers(id) ON DELETE SET NULL,
+    appointment_id   INTEGER                REFERENCES appointments(id) ON DELETE SET NULL,
+    medical_record_id INTEGER               REFERENCES medical_records(id) ON DELETE SET NULL,
+    test_name        VARCHAR(255)  NOT NULL,
+    visit_date       DATE,
+    notes            TEXT,
+    status           VARCHAR(30)   NOT NULL DEFAULT 'pending',
+    -- pending | accepted | cancelled
+    accepted_lab_id  INTEGER                REFERENCES providers(id) ON DELETE SET NULL,
+    accepted_at      TIMESTAMP,
+    created_at       TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+    updated_at       TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_lab_requests_status      ON lab_requests(status);
+CREATE INDEX IF NOT EXISTS idx_lab_requests_patient     ON lab_requests(patient_id);
+CREATE INDEX IF NOT EXISTS idx_lab_requests_doctor      ON lab_requests(doctor_id);
+CREATE INDEX IF NOT EXISTS idx_lab_requests_accepted    ON lab_requests(accepted_lab_id);
+
+CREATE TRIGGER update_lab_requests_updated_at
+    BEFORE UPDATE ON lab_requests
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+
+-- ---------------------------------------------------------------------------
+-- demo_requests
+-- "Request a Demo" leads captured from the public landing page.
+-- Managed by GeoAdmin users; status lifecycle: new → reviewed → contacted → closed.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS demo_requests (
+    id           SERIAL        PRIMARY KEY,
+    full_name    VARCHAR(200)  NOT NULL,
+    email        VARCHAR(255)  NOT NULL,
+    phone        VARCHAR(20),
+    organization VARCHAR(200),
+    role         VARCHAR(100),
+    message      TEXT,
+    status       VARCHAR(30)   NOT NULL DEFAULT 'new',
+    -- new | reviewed | contacted | closed
+    admin_notes  TEXT,
+    created_at   TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_demo_requests_email  ON demo_requests(email);
+CREATE INDEX IF NOT EXISTS idx_demo_requests_status ON demo_requests(status);
+
+CREATE TRIGGER update_demo_requests_updated_at
+    BEFORE UPDATE ON demo_requests
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+
+-- =============================================================================
 -- DONE
 -- =============================================================================
 
@@ -1382,7 +1448,7 @@ BEGIN
     RAISE NOTICE '=============================================================';
     RAISE NOTICE 'GEOMEDICO Healthcare Platform — DDL applied successfully';
     RAISE NOTICE '';
-    RAISE NOTICE 'Tables created (37 total):';
+    RAISE NOTICE 'Tables created (39 total):';
     RAISE NOTICE '  Core        : users, providers, departments, hospital_departments,';
     RAISE NOTICE '                department_users, department_role_policy_assignments';
     RAISE NOTICE '  Profiles    : patients, nurses';
@@ -1397,6 +1463,7 @@ BEGIN
     RAISE NOTICE '  Nurse Mgmt  : nurse_patient_assignments, nurse_tasks, nurse_shifts,';
     RAISE NOTICE '                nurse_leave_requests, nurse_skills, nurse_training,';
     RAISE NOTICE '                nurse_performance, nurse_patient_communication, nurse_notes';
+    RAISE NOTICE '  Lab/Demo    : lab_requests, demo_requests';
     RAISE NOTICE '';
     RAISE NOTICE 'Views (4): active_subscriptions, upcoming_appointments,';
     RAISE NOTICE '           nurse_caseload, nurse_daily_activity';
