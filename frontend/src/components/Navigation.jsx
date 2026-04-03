@@ -163,9 +163,11 @@ const Navigation = () => {
           <ListItemButton component={Link} to="/" onClick={() => setDrawerOpen(false)}>
             <ListItemText primary={t('nav.home')} />
           </ListItemButton>
-          <ListItemButton component={Link} to="/department/access" onClick={() => setDrawerOpen(false)}>
-            <ListItemText primary={t('nav.departmentAccess')} />
-          </ListItemButton>
+          {!user && (
+            <ListItemButton component={Link} to="/department/access" onClick={() => setDrawerOpen(false)}>
+              <ListItemText primary={t('nav.departmentAccess')} />
+            </ListItemButton>
+          )}
           {navLinks.map((link) => (
             <ListItemButton key={link.to} component={Link} to={link.to} onClick={() => setDrawerOpen(false)}
               selected={location.pathname === link.to}>
@@ -230,7 +232,7 @@ const Navigation = () => {
               </Select>
             </FormControl>
             <Button color="inherit" component={Link} to="/" size="small">{t('nav.home')}</Button>
-            <Button color="inherit" component={Link} to="/department/access" size="small">{t('nav.departmentAccess')}</Button>
+            {!user && <Button color="inherit" component={Link} to="/department/access" size="small">{t('nav.departmentAccess')}</Button>}
             {user ? (
               <>
                 {navLinks.map((link) => (
