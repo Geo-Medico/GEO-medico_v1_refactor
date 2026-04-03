@@ -8,6 +8,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const UserModel = require('../models/User');
+const { pool } = require('../config/database');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
@@ -60,10 +61,18 @@ router.get('/stats', async (req, res) => {
       UserModel.list({ role: 'patient' }),
     ]);
 
+    // Demo requests count (from local DB)
+    let demoRequestsCount = 0;
+    try {
+      const demoRes = await pool.query('SELECT COUNT(*) FROM demo_requests');
+      demoRequestsCount = parseInt(demoRes.rows[0].count, 10);
+    } catch (_) { /* table may not exist yet on old DBs */ }
+
     // Provider counts (hospitals + doctors registered as providers)
     let providerHospitals = 0;
     let providerDoctors = 0;
     let totalAppointments = 0;
+    let appointmentsServed = 0;
 
     try {
       const auth = req.headers.authorization;
@@ -74,11 +83,15 @@ router.get('/stats', async (req, res) => {
       providerHospitals = hospData?.providers?.length ?? hospData?.count ?? 0;
       providerDoctors   = docData?.providers?.length  ?? docData?.count  ?? 0;
 
-      // Sum appointments across all providers (best-effort)
+      // Sum appointments directly from the shared database
       try {
-        const apptData = await providerFetch('GET', '/appointments', auth);
-        totalAppointments = apptData?.count ?? apptData?.appointments?.length ?? 0;
-      } catch (_) { /* appointments service may not be reachable */ }
+        const [totalRes, servedRes] = await Promise.all([
+          pool.query('SELECT COUNT(*) AS cnt FROM appointments'),
+          pool.query("SELECT COUNT(*) AS cnt FROM appointments WHERE status IN ('served', 'completed')"),
+        ]);
+        totalAppointments  = parseInt(totalRes.rows[0].cnt, 10);
+        appointmentsServed = parseInt(servedRes.rows[0].cnt, 10);
+      } catch (_) { /* appointments table not accessible */ }
     } catch (_) { /* provider service offline — use user counts */ }
 
     res.json({
@@ -86,6 +99,8 @@ router.get('/stats', async (req, res) => {
       doctorsOnboarded:   providerDoctors  || doctors.length,
       patientsServed:     patients.length,
       totalAppointments,
+      appointmentsServed,
+      demoRequestsCount,
     });
   } catch (err) {
     console.error('[GeoAdmin] stats error', err);
