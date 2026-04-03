@@ -108,7 +108,9 @@ const Navigation = () => {
         { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
         { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
         { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
-        { to: '/labs', label: 'Labs', icon: <ScienceIcon /> },
+        ...(['patient', 'doctor', 'staff', 'hospital', 'provider'].includes(user?.role)
+          ? [{ to: '/labs', label: 'Labs', icon: <ScienceIcon /> }]
+          : []),
         ...(user?.role === 'patient'
           ? [
               { to: '/profile', label: t('nav.profile'), icon: <AccountCircleIcon /> },
