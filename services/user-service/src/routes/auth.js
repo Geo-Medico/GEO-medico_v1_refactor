@@ -59,6 +59,8 @@ router.post(
         licenseValidUntil,
         employmentType,
         preferredShift,
+        // Subscription
+        subscriptionTier,
       } = req.body;
 
       const existingUser = await UserModel.findByEmail(email);
@@ -76,6 +78,7 @@ router.post(
         dateOfBirth,
         address,
         approvalStatus: 'pending',
+        subscriptionTier: subscriptionTier || 'silver',
       });
 
       const normalizedRole = role || 'patient';
@@ -141,12 +144,12 @@ router.post(
         return res.status(201).json({
           message: 'Registration submitted. Your account is awaiting admin approval before you can log in.',
           pending: true,
-          user: { id: user.id, email: user.email, role: user.role },
+          user: { id: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
         });
       }
 
       const token = jwt.sign(
-        { userId: user.id, email: user.email, role: user.role },
+        { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
         process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
       );
@@ -205,7 +208,7 @@ router.post(
       }).catch(err => console.error('Failed to publish event:', err));
 
       const token = jwt.sign(
-        { userId: user.id, email: user.email, role: user.role },
+        { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
         process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
       );
@@ -218,6 +221,7 @@ router.post(
           firstName: user.first_name,
           lastName: user.last_name,
           role: user.role,
+          subscriptionTier: user.subscription_tier,
         },
         token,
       });

@@ -27,17 +27,18 @@ async function removeFromMongo(id) {
 
 class UserModel {
   static async create(userData) {
-    const { email, password, firstName, lastName, role, phone, dateOfBirth, address } = userData;
+    const { email, password, firstName, lastName, role, phone, dateOfBirth, address, subscriptionTier } = userData;
     const passwordHash = await bcrypt.hash(password, 10);
     // admins & existing-role staff registered by another admin are auto-approved;
     // all self-registered users start as 'pending'
     const approvalStatus = userData.approvalStatus || 'pending';
+    const tierValue = subscriptionTier || 'silver';
 
     const result = await pool.query(
-      `INSERT INTO users (email, password_hash, first_name, last_name, role, phone, date_of_birth, address, approval_status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING id, email, first_name, last_name, role, phone, date_of_birth, address, is_active, email_verified, approval_status, created_at`,
-      [email, passwordHash, firstName, lastName, role || 'patient', phone, dateOfBirth, address, approvalStatus]
+      `INSERT INTO users (email, password_hash, first_name, last_name, role, phone, date_of_birth, address, approval_status, subscription_tier)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id, email, first_name, last_name, role, phone, date_of_birth, address, is_active, email_verified, approval_status, subscription_tier, created_at`,
+      [email, passwordHash, firstName, lastName, role || 'patient', phone, dateOfBirth, address, approvalStatus, tierValue]
     );
     const user = result.rows[0];
     await syncToMongo(user);

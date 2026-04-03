@@ -160,9 +160,11 @@ const Navigation = () => {
         </Box>
         <Divider />
         <List dense>
-          <ListItemButton component={Link} to="/" onClick={() => setDrawerOpen(false)}>
-            <ListItemText primary={t('nav.home')} />
-          </ListItemButton>
+          {(!user || user.subscriptionTier === 'gold') && (
+            <ListItemButton component={Link} to="/" onClick={() => setDrawerOpen(false)}>
+              <ListItemText primary={t('nav.home')} />
+            </ListItemButton>
+          )}
           {!user && (
             <ListItemButton component={Link} to="/department/access" onClick={() => setDrawerOpen(false)}>
               <ListItemText primary={t('nav.departmentAccess')} />
@@ -231,7 +233,9 @@ const Navigation = () => {
                 <MenuItem value="or">ଓଡିଆ</MenuItem>
               </Select>
             </FormControl>
-            <Button color="inherit" component={Link} to="/" size="small">{t('nav.home')}</Button>
+            {(!user || user.subscriptionTier === 'gold') && (
+              <Button color="inherit" component={Link} to="/" size="small">{t('nav.home')}</Button>
+            )}
             {!user && <Button color="inherit" component={Link} to="/department/access" size="small">{t('nav.departmentAccess')}</Button>}
             {user ? (
               <>

@@ -50,6 +50,8 @@ const Register = () => {
     preferredShift: '',
     // Lab-specific
     labName: '',
+    // Subscription
+    subscriptionTier: 'silver',
   });
   const [error, setError] = useState('');
   const [pendingMessage, setPendingMessage] = useState('');
@@ -560,6 +562,22 @@ const Register = () => {
                   onChange={handleChange}
                 />
               </>
+            )}
+            {formData.role !== 'admin' && (
+              <TextField
+                margin="normal"
+                required
+                fullWidth
+                select
+                label="Subscription Plan"
+                name="subscriptionTier"
+                value={formData.subscriptionTier}
+                onChange={handleChange}
+                helperText="Silver: Dashboard & portal only. Gold: includes Home page."
+              >
+                <MenuItem value="silver">Silver — Basic Access</MenuItem>
+                <MenuItem value="gold">Gold — Full Access (includes Home)</MenuItem>
+              </TextField>
             )}
             <Button
               type="submit"
