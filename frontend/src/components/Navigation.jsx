@@ -102,13 +102,19 @@ const Navigation = () => {
     }
   };
 
+  const CLINICAL_ROLES = ['patient', 'doctor', 'staff', 'hospital', 'provider'];
+
   const navLinks = user
     ? [
         { to: '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> },
-        { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
-        { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
-        { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
-        ...(['patient', 'doctor', 'staff', 'hospital', 'provider'].includes(user?.role)
+        ...(CLINICAL_ROLES.includes(user?.role)
+          ? [
+              { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
+              { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
+              { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
+            ]
+          : []),
+        ...(CLINICAL_ROLES.includes(user?.role)
           ? [{ to: '/labs', label: 'Labs', icon: <ScienceIcon /> }]
           : []),
         ...(user?.role === 'patient'
@@ -117,7 +123,9 @@ const Navigation = () => {
               { to: '/consents', label: t('nav.consents'), icon: <VerifiedUserIcon /> },
             ]
           : []),
-        { to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> },
+        ...(CLINICAL_ROLES.includes(user?.role)
+          ? [{ to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> }]
+          : []),
         ...(user?.role === 'admin' ? [
           { to: '/geo-admin', label: 'GEO Admin', icon: <AdminPanelSettingsIcon /> },
           { to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> },
