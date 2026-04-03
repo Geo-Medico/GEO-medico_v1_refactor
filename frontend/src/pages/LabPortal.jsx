@@ -190,12 +190,13 @@ export default function LabPortal() {
 
   // ── metrics ──────────────────────────────────────────────────────────────
   const today = new Date().toISOString().slice(0, 10);
+  const DONE_STATUSES = new Set(['completed', 'delivered', 'resulted', 'reviewed']);
   const metrics = {
     total:        allLabs.length,
     pending:      pendingLabs.length,
-    resulted:     allLabs.filter((l) => l.status === 'resulted' || l.status === 'reviewed').length,
+    resulted:     allLabs.filter((l) => DONE_STATUSES.has(l.status)).length,
     todayResulted: allLabs.filter(
-      (l) => (l.status === 'resulted' || l.status === 'reviewed') &&
+      (l) => DONE_STATUSES.has(l.status) &&
              (l.updated_at || l.created_at || '').slice(0, 10) === today
     ).length,
   };
@@ -281,7 +282,7 @@ export default function LabPortal() {
           {[
             { label: 'Total Orders',       value: metrics.total,        icon: <AssignIcon />,       color: NAVY },
             { label: 'Pending / In-Progress', value: metrics.pending,   icon: <PendingIcon />,      color: '#E65100' },
-            { label: 'Resulted / Reviewed',  value: metrics.resulted,   icon: <CheckCircleIcon />,  color: '#2E7D32' },
+            { label: 'Completed / Reviewed',    value: metrics.resulted,   icon: <CheckCircleIcon />,  color: '#2E7D32' },
             { label: "Resulted Today",        value: metrics.todayResulted, icon: <ScienceIcon />,  color: TEAL },
           ].map((m) => (
             <Grid item xs={6} md={3} key={m.label}>
