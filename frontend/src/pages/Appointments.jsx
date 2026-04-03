@@ -44,6 +44,7 @@ import CancelIcon from '@mui/icons-material/Cancel';
 import SearchIcon from '@mui/icons-material/Search';
 import PlaceIcon from '@mui/icons-material/Place';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
+import ScienceIcon from '@mui/icons-material/Science';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, isSameDay, isSameMonth, addDays, parseISO } from 'date-fns';
 import api from '../utils/api';
 import { useTranslation } from 'react-i18next';
@@ -83,6 +84,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const [nearbyLabsError, setNearbyLabsError] = useState('');
     const [editDateTime, setEditDateTime] = useState('');
     const [recordStatus, setRecordStatus] = useState({ type: '', message: '' });
+    // Real-time lab acceptance notifications (SSE-driven)
+    const [labNotifications, setLabNotifications] = useState([]);
+    const labSseRef = useRef(null);
     const [doctorNotes, setDoctorNotes] = useState('');
     const [prescriptionText, setPrescriptionText] = useState('');
     const [drOmOpen, setDrOmOpen] = useState(false);
@@ -311,6 +315,35 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         fetchAppointments(doctorProviderId);
       }
     }, [doctorProviderId]);
+
+    // ── SSE: real-time lab acceptance notifications for doctors ──────────────
+    useEffect(() => {
+      if (!isDoctor || !doctorProviderId) return;
+
+      const token = localStorage.getItem('token') || '';
+      const es = new EventSource(`/api/lab-requests/stream?token=${encodeURIComponent(token)}`);
+      labSseRef.current = es;
+
+      es.addEventListener('request_accepted', (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          // Only show notifications for this doctor's requests
+          if (data.doctorId !== doctorProviderId) return;
+          setLabNotifications((prev) => {
+            // Deduplicate by requestId
+            if (prev.find((n) => n.requestId === data.requestId)) return prev;
+            return [data, ...prev];
+          });
+        } catch (_) {}
+      });
+
+      es.onerror = () => { /* auto-reconnect handled by browser */ };
+
+      return () => {
+        es.close();
+        labSseRef.current = null;
+      };
+    }, [isDoctor, doctorProviderId]);
 
     useEffect(() => {
       if (isHospital && hospitalProviderId !== null) {
@@ -1520,6 +1553,27 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
               <Alert severity="warning" sx={{ mt: 2 }}>
                 We could not find a provider listing matching your email ({user?.email}). Ask an admin to create a provider record so your appointments show up.
               </Alert>
+            )}
+
+            {/* ── Real-time lab acceptance notifications ── */}
+            {isDoctor && labNotifications.length > 0 && (
+              <Stack spacing={1} sx={{ mt: 2 }}>
+                {labNotifications.map((n) => (
+                  <Alert
+                    key={n.requestId}
+                    severity="success"
+                    icon={<ScienceIcon fontSize="inherit" />}
+                    onClose={() => setLabNotifications((prev) => prev.filter((x) => x.requestId !== n.requestId))}
+                    sx={{ alignItems: 'flex-start' }}
+                  >
+                    <strong>{n.labName}</strong> has accepted your <strong>{n.testName}</strong> lab request and will serve the patient.
+                    {n.acceptedAt && (
+                      <> &nbsp;·&nbsp; Confirmed {new Date(n.acceptedAt).toLocaleTimeString()}.</>
+                    )}
+                    {' '}The test has been added to the patient's medical record.
+                  </Alert>
+                ))}
+              </Stack>
             )}
           </Box>
 

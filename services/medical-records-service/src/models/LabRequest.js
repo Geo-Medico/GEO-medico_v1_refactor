@@ -52,6 +52,13 @@ class LabRequestModel {
 
       const req = claimRes.rows[0];
 
+      // Fetch lab provider name for real-time notifications
+      const provRes = await client.query(
+        'SELECT name FROM providers WHERE id = $1',
+        [labProviderId]
+      );
+      const labName = provRes.rows[0]?.name || `Lab #${labProviderId}`;
+
       // Create a labs row assigned to the accepting lab provider
       const labRes = await client.query(
         `INSERT INTO labs
@@ -64,7 +71,7 @@ class LabRequestModel {
       );
 
       await client.query('COMMIT');
-      return { request: req, lab: labRes.rows[0] };
+      return { request: req, lab: labRes.rows[0], labName };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

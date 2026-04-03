@@ -10,6 +10,7 @@ const vitalsRoutes = require('./routes/vitals');
 const labRequestsRoutes = require('./routes/labRequests');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
+const { initPubSub } = require('./config/pubsub');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
 const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
@@ -35,7 +36,9 @@ app.use('/api/lab-requests', authMiddleware, labRequestsRoutes);
 app.use(errorHandler);
 
 Promise.all([initDatabase(), connectMongo()])
-  .then(() => {
+  .then(async () => {
+    // Initialize GCP Pub/Sub fan-out bus (non-fatal — degrades to in-process mode)
+    await initPubSub();
     app.listen(PORT, () => {
       console.log(`Medical Records Service running on port ${PORT}`);
     });

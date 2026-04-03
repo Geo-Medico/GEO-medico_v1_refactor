@@ -1,16 +1,52 @@
 const express = require('express');
 const { body, query, param, validationResult } = require('express-validator');
 const LabRequestModel = require('../models/LabRequest');
+const { publishLabEvent, localBus } = require('../config/pubsub');
 
 const router = express.Router();
 
+// ── SSE stream endpoint ───────────────────────────────────────────────────────
+// Lab portals and doctor pages connect here.  Events are fed by GCP Pub/Sub
+// (all instances receive every event) or the in-process localBus in dev mode.
+//
+// Auth: EventSource cannot set Authorization headers, so the JWT is passed
+// via ?token= query param — accepted by authMiddleware.
+router.get('/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // disable nginx / proxy buffering
+
+  if (res.flushHeaders) res.flushHeaders();
+  res.write(': connected\n\n');
+
+  // Forward every lab_event from Pub/Sub pull → this SSE client
+  const handler = (payload) => {
+    try {
+      res.write(`event: ${payload.event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    } catch (_) { /* client disconnected mid-write */ }
+  };
+  localBus.on('lab_event', handler);
+
+  // Keep-alive comment every 25 s to prevent idle-timeout disconnects
+  const keepAlive = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch (_) {}
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    localBus.off('lab_event', handler);
+  });
+});
+
+// ── Validation helper ─────────────────────────────────────────────────────────
 const validate = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   next();
 };
 
-// Doctor: broadcast a lab test request to all registered labs
+// ── Doctor: broadcast a lab test request to all registered labs ───────────────
 router.post(
   '/',
   [
@@ -29,6 +65,10 @@ router.post(
         visitDate:       req.body.visitDate || null,
         notes:           req.body.notes     || null,
       });
+
+      // Publish to GCP Pub/Sub → all instances → all connected lab portals
+      await publishLabEvent('new_request', { request });
+
       res.status(201).json({ message: 'Lab request broadcast successfully', request });
     } catch (err) {
       next(err);
@@ -36,7 +76,7 @@ router.post(
   }
 );
 
-// Lab portal: poll for all pending requests
+// ── Lab portal: poll for all pending requests (initial load / SSE fallback) ───
 router.get('/pending', async (req, res, next) => {
   try {
     const requests = await LabRequestModel.listPending();
@@ -46,7 +86,7 @@ router.get('/pending', async (req, res, next) => {
   }
 });
 
-// Lab portal: accept a request (first-come-first-served, atomic)
+// ── Lab portal: accept a request (first-come-first-served, atomic) ────────────
 router.post(
   '/:id/accept',
   [
@@ -63,14 +103,31 @@ router.post(
       if (!result) {
         return res.status(409).json({ error: 'This request has already been accepted by another lab' });
       }
-      res.json({ message: 'Request accepted successfully', ...result });
+
+      const { request, lab, labName } = result;
+
+      // Publish to GCP Pub/Sub → all instances receive it:
+      //   • lab portals   → remove this card from the Incoming Requests list
+      //   • doctor portal → show consent notification (which lab accepted)
+      await publishLabEvent('request_accepted', {
+        requestId:     request.id,
+        labProviderId: request.accepted_lab_id,
+        labName,
+        testName:      request.test_name,
+        patientId:     request.patient_id,
+        doctorId:      request.doctor_id,
+        appointmentId: request.appointment_id,
+        acceptedAt:    request.accepted_at,
+      });
+
+      res.json({ message: 'Request accepted successfully', request, lab, labName });
     } catch (err) {
       next(err);
     }
   }
 );
 
-// Lab portal: list requests accepted by a specific lab
+// ── Lab portal: list requests accepted by a specific lab ──────────────────────
 router.get(
   '/mine',
   [query('labProviderId').isInt({ min: 1 }).withMessage('labProviderId query param required')],

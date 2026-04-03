@@ -369,6 +369,27 @@ app.use(
   })
 );
 
+// SSE stream — long-lived connection; no timeout, no response buffering
+app.use(
+  '/api/lab-requests/stream',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-requests/stream': '/api/lab-requests/stream' },
+    changeOrigin: true,
+    proxyTimeout: 0,
+    timeout: 0,
+    onProxyReq: (proxyReq, req) => {
+      if (req.headers.authorization) {
+        proxyReq.setHeader('Authorization', req.headers.authorization);
+      }
+    },
+    onError: (err, req, res) => {
+      console.error('SSE proxy error:', err.message);
+      if (!res.headersSent) res.status(503).end();
+    },
+  })
+);
+
 app.use(
   '/api/lab-requests',
   createProxyMiddleware({

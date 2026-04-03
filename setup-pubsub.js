@@ -14,6 +14,10 @@ const TOPICS = [
   'data-access-logs',
   'consent-events',
   'billing-events',
+  // Lab broadcast events — real-time SSE fan-out across all medical-records-service instances.
+  // Per-instance subscriptions (lab-events-<uuid>) are created dynamically at service startup;
+  // only the topic itself needs to exist beforehand.
+  'lab-events',
 ];
 
 const SUBSCRIPTIONS = [
@@ -23,6 +27,8 @@ const SUBSCRIPTIONS = [
   { sub: 'data-access-logs-analytics',   topic: 'data-access-logs' },
   { sub: 'consent-events-analytics',     topic: 'consent-events' },
   { sub: 'billing-events-analytics',     topic: 'billing-events' },
+  // Note: lab-events subscriptions are per-instance (lab-events-<uuid>) and created
+  // dynamically by medical-records-service on startup. No static subscription needed here.
 ];
 
 async function ensureTopic(name) {

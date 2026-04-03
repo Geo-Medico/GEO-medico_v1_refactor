@@ -164,7 +164,7 @@ export default function LabPortal() {
     if (!providerLoading && !labProvider) setError('Lab provider profile not found. Please contact the administrator.');
   }, [loadLabs, providerLoading, labProvider]);
 
-  // ── Step 3: poll for incoming broadcast lab requests every 5 s ──────────
+  // ── Step 3: real-time incoming broadcast lab requests via SSE ───────────
   const loadLabRequests = useCallback(async () => {
     if (!labProvider?.id) return;
     setRequestsLoading(true);
@@ -180,10 +180,43 @@ export default function LabPortal() {
 
   useEffect(() => {
     if (!labProvider?.id) return;
-    loadLabRequests(); // initial load
-    pollRef.current = setInterval(loadLabRequests, 5000);
-    return () => clearInterval(pollRef.current);
-  }, [loadLabRequests, labProvider]);
+
+    // Initial fetch so the list is populated immediately
+    loadLabRequests();
+
+    const token = localStorage.getItem('token') || '';
+    const es = new EventSource(`/api/lab-requests/stream?token=${encodeURIComponent(token)}`);
+
+    es.addEventListener('new_request', (e) => {
+      try {
+        const { request } = JSON.parse(e.data);
+        setLabRequests((prev) => {
+          // Deduplicate in case an initial HTTP fetch already added it
+          if (prev.find((r) => r.id === request.id)) return prev;
+          return [request, ...prev];
+        });
+      } catch (_) {}
+    });
+
+    es.addEventListener('request_accepted', (e) => {
+      try {
+        const { requestId } = JSON.parse(e.data);
+        // Instantly remove from all lab portals — including the one that accepted it
+        setLabRequests((prev) => prev.filter((r) => r.id !== requestId));
+      } catch (_) {}
+    });
+
+    es.onerror = () => {
+      // SSE connection lost — fall back to 5 s polling as a safety net
+      es.close();
+      pollRef.current = setInterval(loadLabRequests, 5000);
+    };
+
+    return () => {
+      es.close();
+      clearInterval(pollRef.current);
+    };
+  }, [labProvider?.id, loadLabRequests]);
 
   const handleAcceptRequest = async (requestId) => {
     if (!labProvider?.id) return;
@@ -441,7 +474,7 @@ export default function LabPortal() {
                   No incoming requests right now.
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  This panel auto-refreshes every 5 seconds.
+                  New requests appear instantly — no refresh needed.
                 </Typography>
               </Paper>
             ) : (
