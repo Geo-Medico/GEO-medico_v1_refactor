@@ -155,7 +155,6 @@ export default function LabPortal() {
   // ── derived data ─────────────────────────────────────────────────────────
   const pendingStatuses = new Set(['ordered', 'in_progress']);
   const pendingLabs = allLabs.filter((l) => pendingStatuses.has(l.status));
-  const completedLabs = allLabs.filter((l) => !pendingStatuses.has(l.status));
 
   const applyFilters = (list) => {
     let out = list;
@@ -174,6 +173,17 @@ export default function LabPortal() {
   };
 
   const displayList = applyFilters(tab === 0 ? pendingLabs : allLabs);
+
+  // Group tests by appointment_id so the lab sees exactly what was ordered
+  // per appointment visit, in the order they were created.
+  const groupedByAppointment = displayList.reduce((acc, lab) => {
+    const key = lab.appointment_id != null ? String(lab.appointment_id) : '__unlinked__';
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(lab);
+    return acc;
+  }, {});
+  // Preserve insertion order (JS object keys preserve insertion order for string keys)
+  const appointmentGroups = Object.entries(groupedByAppointment);
 
   // ── metrics ──────────────────────────────────────────────────────────────
   const today = new Date().toISOString().slice(0, 10);
@@ -345,7 +355,7 @@ export default function LabPortal() {
         {/* ── Error ── */}
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-        {/* ── Table ── */}
+        {/* ── Table (grouped by appointment) ── */}
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
             <CircularProgress sx={{ color: TEAL }} />
@@ -358,47 +368,96 @@ export default function LabPortal() {
             </Typography>
           </Paper>
         ) : (
-          <TableContainer component={Paper} elevation={2} sx={{ borderRadius: 3 }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: NAVY }}>
-                  {['ID', 'Test Name', 'Patient ID', 'Visit Date', 'Status', 'Result', 'Units', 'Normal Range', 'Notes', 'Actions'].map((h) => (
-                    <TableCell key={h} sx={{ color: 'white', fontWeight: 700, whiteSpace: 'nowrap' }}>{h}</TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {displayList.map((lab, idx) => (
-                  <TableRow
-                    key={lab.id}
-                    hover
-                    sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}
+          <Stack spacing={3}>
+            {appointmentGroups.map(([apptKey, labs]) => {
+              const isUnlinked = apptKey === '__unlinked__';
+              // Use the first lab in the group for visit metadata
+              const sample = labs[0];
+              const visitDate = sample?.visit_date ? sample.visit_date.slice(0, 10) : null;
+              const patientId = sample?.patient_id;
+
+              return (
+                <Paper key={apptKey} elevation={2} sx={{ borderRadius: 3, overflow: 'hidden' }}>
+                  {/* ── Appointment group header ── */}
+                  <Box
+                    sx={{
+                      bgcolor: isUnlinked ? '#546E7A' : NAVY,
+                      color: 'white',
+                      px: 2.5,
+                      py: 1.25,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 2,
+                      flexWrap: 'wrap',
+                    }}
                   >
-                    <TableCell sx={{ color: '#888', fontFamily: 'monospace', fontSize: '0.75rem' }}>#{lab.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{lab.name}</TableCell>
-                    <TableCell>{lab.patient_id}</TableCell>
-                    <TableCell>{lab.visit_date ? lab.visit_date.slice(0, 10) : '—'}</TableCell>
-                    <TableCell>{statusChip(lab.status)}</TableCell>
-                    <TableCell sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {lab.result || <span style={{ color: '#bbb' }}>—</span>}
-                    </TableCell>
-                    <TableCell>{lab.units || '—'}</TableCell>
-                    <TableCell>{lab.normalRange || lab.normal_range || '—'}</TableCell>
-                    <TableCell sx={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {lab.notes || '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Tooltip title="Enter / Update Result">
-                        <IconButton size="small" onClick={() => openResultDialog(lab)} sx={{ color: TEAL }}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                    <AssignIcon sx={{ fontSize: 20, opacity: 0.85 }} />
+                    <Typography variant="subtitle2" fontWeight={700} sx={{ mr: 1 }}>
+                      {isUnlinked ? 'Tests (no appointment linked)' : `Appointment #${apptKey}`}
+                    </Typography>
+                    {visitDate && (
+                      <Chip
+                        label={`Visit: ${visitDate}`}
+                        size="small"
+                        sx={{ bgcolor: 'rgba(255,255,255,0.15)', color: 'white', fontWeight: 600 }}
+                      />
+                    )}
+                    {patientId && (
+                      <Chip
+                        label={`Patient ID: ${patientId}`}
+                        size="small"
+                        sx={{ bgcolor: 'rgba(255,255,255,0.12)', color: 'white' }}
+                      />
+                    )}
+                    <Chip
+                      label={`${labs.length} test${labs.length !== 1 ? 's' : ''} ordered`}
+                      size="small"
+                      sx={{ bgcolor: 'rgba(77,208,225,0.25)', color: '#4DD0E1', fontWeight: 700, ml: 'auto' }}
+                    />
+                  </Box>
+
+                  {/* ── Tests table for this appointment ── */}
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow sx={{ bgcolor: '#F5F5F5' }}>
+                        {['#', 'Test Name', 'Status', 'Result', 'Units', 'Normal Range', 'Notes', 'Action'].map((h) => (
+                          <TableCell key={h} sx={{ fontWeight: 700, fontSize: '0.75rem', color: '#555', whiteSpace: 'nowrap' }}>{h}</TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {labs.map((lab, idx) => (
+                        <TableRow
+                          key={lab.id}
+                          hover
+                          sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}
+                        >
+                          <TableCell sx={{ color: '#888', fontFamily: 'monospace', fontSize: '0.75rem' }}>#{lab.id}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{lab.name}</TableCell>
+                          <TableCell>{statusChip(lab.status)}</TableCell>
+                          <TableCell sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {lab.result || <span style={{ color: '#bbb' }}>—</span>}
+                          </TableCell>
+                          <TableCell>{lab.units || '—'}</TableCell>
+                          <TableCell>{lab.normalRange || lab.normal_range || '—'}</TableCell>
+                          <TableCell sx={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {lab.notes || '—'}
+                          </TableCell>
+                          <TableCell>
+                            <Tooltip title="Enter / Update Result">
+                              <IconButton size="small" onClick={() => openResultDialog(lab)} sx={{ color: TEAL }}>
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Paper>
+              );
+            })}
+          </Stack>
         )}
       </Container>
 
