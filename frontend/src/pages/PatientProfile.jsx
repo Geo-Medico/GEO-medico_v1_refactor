@@ -20,6 +20,7 @@ import SaveIcon from '@mui/icons-material/Save';
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const userApiBase = import.meta.env.VITE_USER_API_URL || 'http://localhost:3001/api';
 
@@ -74,6 +75,7 @@ const mapProfileToForm = (profile) => ({
 });
 
 const PatientProfile = () => {
+  const { t } = useTranslation();
   const { user, updateUser } = useAuth();
   const queryClient = useQueryClient();
   const [formState, setFormState] = useState(defaultFormState);
@@ -170,10 +172,10 @@ const PatientProfile = () => {
         <Card sx={{ mt: 4 }}>
           <CardContent>
             <Typography variant="h6" gutterBottom>
-              Patient profile unavailable
+              {t('profile.unavailable')}
             </Typography>
             <Typography color="text.secondary">
-              This section is only available for patient accounts.
+              {t('profile.unavailableDesc')}
             </Typography>
           </CardContent>
         </Card>
@@ -195,7 +197,7 @@ const PatientProfile = () => {
         <Card sx={{ mt: 4 }}>
           <CardContent>
             <Typography variant="h6" gutterBottom>
-              Unable to load profile
+              {t('profile.loadError')}
             </Typography>
             <Typography color="text.secondary">
               Please try again later.
@@ -255,7 +257,7 @@ const PatientProfile = () => {
                   handleSubmit(e);
                 }}
               >
-                {mutation.isLoading ? 'Saving...' : 'Save Changes'}
+                {mutation.isLoading ? '...' : t('profile.save')}
               </Button>
             </Box>
           </Stack>
@@ -275,18 +277,18 @@ const PatientProfile = () => {
             <Stack spacing={3}>
               <Paper sx={{ p: 3, borderRadius: 3, backgroundColor: 'white' }}>
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
-                  Personal Details
+                  {t('profile.section.personal')}
                 </Typography>
                 <Grid container spacing={2}>
                   <Grid item xs={12} sm={6}>
-                    <TextField label="First Name" name="firstName" value={formState.firstName} onChange={handleChange} fullWidth />
+                    <TextField label={t('profile.firstName')} name="firstName" value={formState.firstName} onChange={handleChange} fullWidth />
                   </Grid>
                   <Grid item xs={12} sm={6}>
-                    <TextField label="Last Name" name="lastName" value={formState.lastName} onChange={handleChange} fullWidth />
+                    <TextField label={t('profile.lastName')} name="lastName" value={formState.lastName} onChange={handleChange} fullWidth />
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <TextField
-                      label="Date of Birth"
+                      label={t('profile.dob')}
                       name="dateOfBirth"
                       type="date"
                       value={formState.dateOfBirth}
@@ -296,20 +298,20 @@ const PatientProfile = () => {
                     />
                   </Grid>
                   <Grid item xs={12} sm={6}>
-                    <TextField label="Gender" name="gender" value={formState.gender} onChange={handleChange} fullWidth />
+                    <TextField label={t('profile.gender')} name="gender" value={formState.gender} onChange={handleChange} fullWidth />
                   </Grid>
                   <Grid item xs={12} sm={6}>
-                    <TextField label="Blood Group" name="bloodGroup" value={formState.bloodGroup} onChange={handleChange} fullWidth />
+                    <TextField label={t('profile.bloodGroup')} name="bloodGroup" value={formState.bloodGroup} onChange={handleChange} fullWidth />
                   </Grid>
                   <Grid item xs={12} sm={6}>
-                    <TextField label="ABHA Number" name="abhaNumber" value={formState.abhaNumber} onChange={handleChange} fullWidth />
+                    <TextField label={t('profile.abha')} name="abhaNumber" value={formState.abhaNumber} onChange={handleChange} fullWidth />
                   </Grid>
                   <Grid item xs={12} sm={6}>
-                    <TextField label="Phone Number" name="phoneNumber" value={formState.phoneNumber} onChange={handleChange} fullWidth />
+                    <TextField label={t('profile.phone')} name="phoneNumber" value={formState.phoneNumber} onChange={handleChange} fullWidth />
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <TextField
-                      label="Baseline Height (cm)"
+                      label={t('profile.height')}
                       name="baselineHeightCm"
                       value={formState.baselineHeightCm}
                       onChange={handleChange}
@@ -318,7 +320,7 @@ const PatientProfile = () => {
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <TextField
-                      label="Baseline Weight (kg)"
+                      label={t('profile.weight')}
                       name="baselineWeightKg"
                       value={formState.baselineWeightKg}
                       onChange={handleChange}
@@ -327,7 +329,7 @@ const PatientProfile = () => {
                   </Grid>
                   <Grid item xs={12}>
                     <TextField
-                      label="Address"
+                      label={t('profile.address')}
                       name="address"
                       value={formState.address}
                       onChange={handleChange}
@@ -341,12 +343,12 @@ const PatientProfile = () => {
 
               <Paper sx={{ p: 3, borderRadius: 3 }}>
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
-                  Emergency Contact
+                  {t('profile.section.emergency')}
                 </Typography>
                 <Grid container spacing={2}>
                   <Grid item xs={12} sm={4}>
                     <TextField
-                      label="Contact Name"
+                      label={t('profile.emergencyName')}
                       name="emergencyContactName"
                       value={formState.emergencyContactName}
                       onChange={handleChange}
@@ -355,7 +357,7 @@ const PatientProfile = () => {
                   </Grid>
                   <Grid item xs={12} sm={4}>
                     <TextField
-                      label="Relationship"
+                      label={t('profile.emergencyRelation')}
                       name="emergencyContactRelationship"
                       value={formState.emergencyContactRelationship}
                       onChange={handleChange}
@@ -364,7 +366,7 @@ const PatientProfile = () => {
                   </Grid>
                   <Grid item xs={12} sm={4}>
                     <TextField
-                      label="Contact Phone"
+                      label={t('profile.emergencyPhone')}
                       name="emergencyContactPhone"
                       value={formState.emergencyContactPhone}
                       onChange={handleChange}

@@ -16,8 +16,10 @@ import {
 import { format } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const Billing = () => {
+  const { t } = useTranslation();
   const [subscriptions, setSubscriptions] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const { user } = useAuth();
@@ -43,7 +45,7 @@ const Billing = () => {
     <Container maxWidth="lg">
       <Box sx={{ mb: 4 }}>
         <Typography variant="h4" gutterBottom>
-          Billing & Subscriptions
+          {t('billing.title')}
         </Typography>
       </Box>
 
@@ -51,7 +53,7 @@ const Billing = () => {
         <Grid item xs={12} md={6}>
           <Paper sx={{ p: 3 }}>
             <Typography variant="h6" gutterBottom>
-              Active Subscriptions
+              {t('billing.subscriptions')}
             </Typography>
             {subscriptions.length > 0 ? (
               subscriptions.map((sub) => (
@@ -68,7 +70,7 @@ const Billing = () => {
               ))
             ) : (
               <Typography variant="body2" color="text.secondary">
-                No active subscriptions.
+                {t('billing.noSubscriptions')}
               </Typography>
             )}
           </Paper>
@@ -76,17 +78,17 @@ const Billing = () => {
 
         <Grid item xs={12}>
           <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>
-            Transaction History
+            {t('billing.transactions')}
           </Typography>
           <TableContainer component={Paper}>
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Type</TableCell>
-                  <TableCell>Amount</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell>Reference</TableCell>
+                  <TableCell>{t('billing.col.date')}</TableCell>
+                  <TableCell>{t('billing.col.type')}</TableCell>
+                  <TableCell>{t('billing.col.amount')}</TableCell>
+                  <TableCell>{t('billing.col.status')}</TableCell>
+                  <TableCell>{t('billing.col.reference')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>

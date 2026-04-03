@@ -72,7 +72,7 @@ Write-Host ""
 Write-Host "▶  Uploading files to VM..." -ForegroundColor Yellow
 
 foreach ($f in $FilesToUpload) {
-    Write-Host "   $($f.Local | Split-Path -Leaf) → /tmp/$($f.Remote)" -ForegroundColor Gray
+    Write-Host "   $($f.Local | Split-Path -Leaf) -> /tmp/$($f.Remote)" -ForegroundColor Gray
     gcloud compute scp $f.Local "${VmName}:/tmp/$($f.Remote)" --zone $Zone
     if ($LASTEXITCODE -ne 0) {
         Write-Error "SCP failed for $($f.Local)"

@@ -16,8 +16,10 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import PaymentIcon from '@mui/icons-material/Payment';
 import LocalPharmacyIcon from '@mui/icons-material/LocalPharmacy';
 import SymptomBookingBot from '../components/SymptomBookingBot';
+import { useTranslation } from 'react-i18next';
 
 const Dashboard = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [stats, setStats] = useState({ patients: 0, doctors: 0, providers: 0 });
   const [doctorStats, setDoctorStats] = useState({
@@ -261,7 +263,7 @@ const Dashboard = () => {
 
   const dashboardCards = [
     {
-      title: 'Appointments',
+      title: t('dashboard.stat.appointments'),
       icon: <EventIcon sx={{ fontSize: 40 }} />,
       color: '#1976d2',
       description:
@@ -274,7 +276,7 @@ const Dashboard = () => {
           : 'Manage your appointments',
     },
     {
-      title: 'Providers',
+      title: t('dashboard.stat.providers'),
       icon: <LocalHospitalIcon sx={{ fontSize: 40 }} />,
       color: '#388e3c',
       description:
@@ -285,7 +287,7 @@ const Dashboard = () => {
           : 'Find healthcare providers',
     },
     {
-      title: 'Medical Records',
+      title: t('dashboard.stat.records'),
       icon: <DescriptionIcon sx={{ fontSize: 40 }} />,
       color: '#f57c00',
       description:
@@ -296,7 +298,7 @@ const Dashboard = () => {
           : 'View your medical records',
     },
     {
-      title: 'Billing',
+      title: t('dashboard.stat.billing'),
       icon: <PaymentIcon sx={{ fontSize: 40 }} />,
       color: '#d32f2f',
       description:
@@ -310,7 +312,7 @@ const Dashboard = () => {
 
   if (user?.role === 'doctor') {
     dashboardCards.push({
-      title: 'Prescriptions',
+      title: t('dashboard.stat.prescriptions'),
       icon: <LocalPharmacyIcon sx={{ fontSize: 40 }} />,
       color: '#7b1fa2',
       description: `${doctorStats.prescriptions} prescriptions`,
@@ -319,17 +321,17 @@ const Dashboard = () => {
 
   const adminCards = [
     {
-      title: 'Patients',
+      title: t('dashboard.stat.patients'),
       value: stats.patients,
       color: '#1976d2',
     },
     {
-      title: 'Doctors',
+      title: t('dashboard.stat.doctors'),
       value: stats.doctors,
       color: '#388e3c',
     },
     {
-      title: 'Providers',
+      title: t('dashboard.stat.providers'),
       value: stats.providers,
       color: '#f57c00',
     },
@@ -339,7 +341,7 @@ const Dashboard = () => {
     <Container maxWidth="lg">
       <Box sx={{ mb: 4 }}>
         <Typography variant="h4" gutterBottom>
-          Welcome back, {user?.firstName} {user?.lastName}!
+          {t('dashboard.welcome', { name: `${user?.firstName || ''} ${user?.lastName || ''}`.trim() })}
         </Typography>
         <Typography variant="body1" color="text.secondary">
           Role: {user?.role}

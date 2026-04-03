@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Box, Button, Card, CardContent, Chip, CircularProgress,
   Container, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, Grid, IconButton, InputAdornment, Paper,
+  Divider, Grid, IconButton, InputAdornment, MenuItem, Paper,
   Tab, Table, TableBody, TableCell, TableHead, TableRow,
   Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
@@ -17,7 +17,10 @@ import SaveIcon from '@mui/icons-material/Save';
 import CloseIcon from '@mui/icons-material/Close';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import ContactMailIcon from '@mui/icons-material/ContactMail';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import api from '../utils/api';
+import { useTranslation } from 'react-i18next';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 function StatCard({ icon, label, value, color }) {
@@ -38,6 +41,7 @@ function StatCard({ icon, label, value, color }) {
 
 // ─── Edit Dialog (generic) ────────────────────────────────────────────────────
 function EditDialog({ open, onClose, title, fields, initialValues, onSave, saving }) {
+  const { t } = useTranslation();
   const [values, setValues] = useState(initialValues || {});
   useEffect(() => { setValues(initialValues || {}); }, [initialValues, open]);
 
@@ -65,14 +69,14 @@ function EditDialog({ open, onClose, title, fields, initialValues, onSave, savin
         </Grid>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
         <Button
           variant="contained"
           startIcon={saving ? <CircularProgress size={16} /> : <SaveIcon />}
           disabled={saving}
           onClick={() => onSave(values)}
         >
-          Save
+          {t('common.save')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -81,13 +85,14 @@ function EditDialog({ open, onClose, title, fields, initialValues, onSave, savin
 
 // ─── Reset Password Dialog ────────────────────────────────────────────────────
 function ResetPasswordDialog({ open, onClose, target, onReset }) {
+  const { t } = useTranslation();
   const [pw, setPw] = useState('');
   const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const handleReset = async () => {
-    if (pw.length < 8) { setError('Password must be at least 8 characters'); return; }
+    if (pw.length < 8) { setError(t('geoAdmin.edit.pwdMin8')); return; }
     setSaving(true);
     setError('');
     try {
@@ -105,7 +110,7 @@ function ResetPasswordDialog({ open, onClose, target, onReset }) {
       <DialogContent dividers>
         {error && <Typography color="error" variant="caption" sx={{ display: 'block', mb: 1 }}>{error}</Typography>}
         <TextField
-          label="New Password"
+          label={t('geoAdmin.edit.newPassword')}
           fullWidth size="small"
           type={show ? 'text' : 'password'}
           value={pw}
@@ -122,10 +127,10 @@ function ResetPasswordDialog({ open, onClose, target, onReset }) {
         />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
         <Button variant="contained" color="warning" disabled={saving || pw.length < 8} onClick={handleReset}
           startIcon={saving ? <CircularProgress size={16} /> : <LockResetIcon />}>
-          Reset
+          {t('geoAdmin.edit.reset')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -134,11 +139,13 @@ function ResetPasswordDialog({ open, onClose, target, onReset }) {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function GeoAdmin() {
+  const { t } = useTranslation();
   const [tab, setTab] = useState(0);
   const [stats, setStats] = useState(null);
   const [hospitals, setHospitals] = useState([]);
   const [doctors, setDoctors] = useState([]);
-  const [loading, setLoading] = useState({ stats: true, hospitals: false, doctors: false });
+  const [demoRequests, setDemoRequests] = useState([]);
+  const [loading, setLoading] = useState({ stats: true, hospitals: false, doctors: false, demos: false });
   const [editHospital, setEditHospital] = useState(null);  // { provider }
   const [editDoctor, setEditDoctor] = useState(null);      // { provider }
   const [resetTarget, setResetTarget] = useState(null);    // { userId, name }
@@ -178,9 +185,19 @@ export default function GeoAdmin() {
     finally { setLoading((l) => ({ ...l, doctors: false })); }
   }, []);
 
+  const loadDemoRequests = useCallback(async () => {
+    setLoading((l) => ({ ...l, demos: true }));
+    try {
+      const res = await api.get('/demo-requests');
+      setDemoRequests(res.data?.requests || []);
+    } catch (e) { console.error(e); }
+    finally { setLoading((l) => ({ ...l, demos: false })); }
+  }, []);
+
   useEffect(() => { loadStats(); }, [loadStats]);
   useEffect(() => { if (tab === 1) loadHospitals(); }, [tab, loadHospitals]);
   useEffect(() => { if (tab === 2) loadDoctors(); }, [tab, loadDoctors]);
+  useEffect(() => { if (tab === 3) loadDemoRequests(); }, [tab, loadDemoRequests]);
 
   // Save hospital edit
   const handleSaveHospital = async (values) => {
@@ -208,14 +225,25 @@ export default function GeoAdmin() {
     } finally { setSavingEdit(false); }
   };
 
+  // Update demo request status
+  const handleDemoStatusChange = async (id, status) => {
+    try {
+      await api.patch(`/demo-requests/${id}/status`, { status });
+      setDemoRequests((prev) => prev.map((r) => r.id === id ? { ...r, status } : r));
+      notify(`Demo request marked as "${status}"`);
+    } catch (e) {
+      notify(e.response?.data?.error || 'Failed to update status');
+    }
+  };
+
   return (
     <Container maxWidth="xl">
       {/* Header */}
       <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <LocalHospitalIcon color="primary" sx={{ fontSize: 36 }} />
         <Box>
-          <Typography variant="h4" fontWeight={700}>GEOMEDICO Admin</Typography>
-          <Typography variant="body2" color="text.secondary">Root administrator — full platform control</Typography>
+          <Typography variant="h4" fontWeight={700}>{t('geoAdmin.title')}</Typography>
+          <Typography variant="body2" color="text.secondary">{t('geoAdmin.subtitle')}</Typography>
         </Box>
       </Box>
 
@@ -228,44 +256,52 @@ export default function GeoAdmin() {
 
       {/* Stats row */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard icon={<BusinessIcon fontSize="inherit" />} label="Hospitals Onboarded"
+        <Grid item xs={12} sm={6} md={2}>
+          <StatCard icon={<BusinessIcon fontSize="inherit" />} label={t('geoAdmin.stat.hospitals')}
             value={loading.stats ? undefined : stats?.hospitalsOnboarded} color="#1976d2" />
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard icon={<MedicalServicesIcon fontSize="inherit" />} label="Doctors Onboarded"
+        <Grid item xs={12} sm={6} md={2}>
+          <StatCard icon={<MedicalServicesIcon fontSize="inherit" />} label={t('geoAdmin.stat.doctors')}
             value={loading.stats ? undefined : stats?.doctorsOnboarded} color="#388e3c" />
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard icon={<PeopleIcon fontSize="inherit" />} label="Patients Served"
+        <Grid item xs={12} sm={6} md={2}>
+          <StatCard icon={<PeopleIcon fontSize="inherit" />} label={t('geoAdmin.stat.patients')}
             value={loading.stats ? undefined : stats?.patientsServed} color="#f57c00" />
         </Grid>
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard icon={<EventIcon fontSize="inherit" />} label="Total Appointments"
+        <Grid item xs={12} sm={6} md={2}>
+          <StatCard icon={<EventIcon fontSize="inherit" />} label={t('geoAdmin.stat.totalAppt')}
             value={loading.stats ? undefined : stats?.totalAppointments} color="#7b1fa2" />
+        </Grid>
+        <Grid item xs={12} sm={6} md={2}>
+          <StatCard icon={<AssignmentTurnedInIcon fontSize="inherit" />} label={t('geoAdmin.stat.apptServed')}
+            value={loading.stats ? undefined : stats?.appointmentsServed} color="#00796b" />
+        </Grid>
+        <Grid item xs={12} sm={6} md={2}>
+          <StatCard icon={<ContactMailIcon fontSize="inherit" />} label={t('geoAdmin.stat.demoReqs')}
+            value={loading.stats ? undefined : stats?.demoRequestsCount} color="#c62828" />
         </Grid>
       </Grid>
 
       {/* Tabs */}
       <Paper>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}>
-          <Tab label="Platform Overview" />
-          <Tab label="Hospitals" />
-          <Tab label="Doctors" />
+          <Tab label={t('geoAdmin.tab.overview')} />
+          <Tab label={t('geoAdmin.tab.hospitals')} />
+          <Tab label={t('geoAdmin.tab.doctors')} />
+          <Tab label={t('geoAdmin.tab.demos')} icon={<ContactMailIcon fontSize="small" />} iconPosition="start" />
         </Tabs>
 
         {/* Tab 0 — Overview */}
         {tab === 0 && (
           <Box sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>Platform Summary</Typography>
+            <Typography variant="h6" gutterBottom>{t('geoAdmin.overview.summary')}</Typography>
             <Divider sx={{ mb: 2 }} />
             <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
                 <Paper variant="outlined" sx={{ p: 2 }}>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>GEOMEDICO Overview</Typography>
+                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>{t('geoAdmin.overview.geoTitle')}</Typography>
                   <Typography variant="body2">
-                    GEOMEDICO is a unified healthcare platform connecting hospitals, doctors, and patients.
-                    As the root administrator, you have full control over all modules.
+                    {t('geoAdmin.overview.desc')}
                   </Typography>
                   <Divider sx={{ my: 1.5 }} />
                   {stats && (
@@ -274,13 +310,15 @@ export default function GeoAdmin() {
                       <Typography variant="body2">👨‍⚕️ <strong>{stats.doctorsOnboarded}</strong> doctors registered across all hospitals</Typography>
                       <Typography variant="body2">🧑‍🤝‍🧑 <strong>{stats.patientsServed}</strong> patient accounts across the platform</Typography>
                       <Typography variant="body2">📅 <strong>{stats.totalAppointments}</strong> appointments logged (in-person + virtual)</Typography>
+                      <Typography variant="body2">✅ <strong>{stats.appointmentsServed}</strong> appointments served / completed</Typography>
+                      <Typography variant="body2">📬 <strong>{stats.demoRequestsCount}</strong> demo requests received from prospects</Typography>
                     </Box>
                   )}
                 </Paper>
               </Grid>
               <Grid item xs={12} md={6}>
                 <Paper variant="outlined" sx={{ p: 2 }}>
-                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>Admin Capabilities</Typography>
+                  <Typography variant="subtitle2" color="text.secondary" gutterBottom>{t('geoAdmin.overview.capabilities')}</Typography>
                   <Box component="ul" sx={{ pl: 2, m: 0 }}>
                     {[
                       'Onboard and manage hospitals',
@@ -305,20 +343,20 @@ export default function GeoAdmin() {
           <Box sx={{ p: 0 }}>
             <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button size="small" variant="outlined" onClick={loadHospitals} disabled={loading.hospitals}>
-                {loading.hospitals ? <CircularProgress size={16} /> : 'Refresh'}
+                {loading.hospitals ? <CircularProgress size={16} /> : t('common.refresh')}
               </Button>
             </Box>
             <Box sx={{ overflowX: 'auto' }}>
               <Table size="small">
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'grey.100' }}>
-                    <TableCell sx={{ fontWeight: 700 }}>Hospital</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Email</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Phone</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Address</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>License #</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }} align="right">Actions</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.hospital.col.name')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.hospital.col.email')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.hospital.col.phone')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.hospital.col.address')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.hospital.col.license')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.hospital.col.status')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }} align="right">{t('geoAdmin.hospital.col.actions')}</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -326,7 +364,7 @@ export default function GeoAdmin() {
                     <TableRow><TableCell colSpan={7} align="center"><CircularProgress size={24} /></TableCell></TableRow>
                   )}
                   {!loading.hospitals && hospitals.length === 0 && (
-                    <TableRow><TableCell colSpan={7} align="center">No hospitals found.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={7} align="center">{t('geoAdmin.hospital.none')}</TableCell></TableRow>
                   )}
                   {hospitals.map((h) => (
                     <TableRow key={h.id} hover>
@@ -365,21 +403,21 @@ export default function GeoAdmin() {
           <Box sx={{ p: 0 }}>
             <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button size="small" variant="outlined" onClick={loadDoctors} disabled={loading.doctors}>
-                {loading.doctors ? <CircularProgress size={16} /> : 'Refresh'}
+                {loading.doctors ? <CircularProgress size={16} /> : t('common.refresh')}
               </Button>
             </Box>
             <Box sx={{ overflowX: 'auto' }}>
               <Table size="small">
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'grey.100' }}>
-                    <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Email</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Specialization</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>License #</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Consult Fee</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Address</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }} align="right">Actions</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.name')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.email')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.specialization')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.license')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.fee')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.address')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.status')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }} align="right">{t('geoAdmin.doctor.col.actions')}</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -387,7 +425,7 @@ export default function GeoAdmin() {
                     <TableRow><TableCell colSpan={8} align="center"><CircularProgress size={24} /></TableCell></TableRow>
                   )}
                   {!loading.doctors && doctors.length === 0 && (
-                    <TableRow><TableCell colSpan={8} align="center">No doctors found.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={8} align="center">{t('geoAdmin.doctor.none')}</TableCell></TableRow>
                   )}
                   {doctors.map((d) => (
                     <TableRow key={d.id} hover>
@@ -407,6 +445,76 @@ export default function GeoAdmin() {
                             <EditIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Box>
+          </Box>
+        )}
+
+        {/* Tab 3 — Demo Requests */}
+        {tab === 3 && (
+          <Box sx={{ p: 0 }}>
+            <Box sx={{ p: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                {demoRequests.length} request{demoRequests.length !== 1 ? 's' : ''} total
+              </Typography>
+              <Button size="small" variant="outlined" onClick={loadDemoRequests} disabled={loading.demos}>
+                {loading.demos ? <CircularProgress size={16} /> : t('common.refresh')}
+              </Button>
+            </Box>
+            <Box sx={{ overflowX: 'auto' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow sx={{ bgcolor: 'grey.100' }}>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.name')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.email')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.phone')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.org')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.role')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.message')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.submitted')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.demo.col.status')}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {loading.demos && (
+                    <TableRow><TableCell colSpan={8} align="center"><CircularProgress size={24} /></TableCell></TableRow>
+                  )}
+                  {!loading.demos && demoRequests.length === 0 && (
+                    <TableRow><TableCell colSpan={8} align="center">{t('geoAdmin.demo.none')}</TableCell></TableRow>
+                  )}
+                  {demoRequests.map((r) => (
+                    <TableRow key={r.id} hover>
+                      <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{r.full_name}</TableCell>
+                      <TableCell>{r.email}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.phone || '—'}</TableCell>
+                      <TableCell>{r.organization || '—'}</TableCell>
+                      <TableCell>{r.role || '—'}</TableCell>
+                      <TableCell sx={{ maxWidth: 220 }}>
+                        <Typography variant="caption" sx={{ display: '-webkit-box', WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                          {r.message || '—'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {new Date(r.created_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>
+                        <TextField
+                          select
+                          size="small"
+                          value={r.status}
+                          onChange={(e) => handleDemoStatusChange(r.id, e.target.value)}
+                          sx={{ minWidth: 150 }}
+                        >
+                          <MenuItem value="new"><Chip label="New" size="small" color="info" /></MenuItem>
+                          <MenuItem value="contacted"><Chip label="Contacted" size="small" color="warning" /></MenuItem>
+                          <MenuItem value="demo_scheduled"><Chip label="Demo Scheduled" size="small" color="primary" /></MenuItem>
+                          <MenuItem value="closed"><Chip label="Closed" size="small" color="success" /></MenuItem>
+                        </TextField>
                       </TableCell>
                     </TableRow>
                   ))}

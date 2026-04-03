@@ -14,6 +14,7 @@ import StarIcon from '@mui/icons-material/Star';
 import BadgeIcon from '@mui/icons-material/Badge';
 import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
+import { useTranslation } from 'react-i18next';
 
 // ---- helpers ----------------------------------------------------------------
 const priorityColor = (p) => ({ URGENT: 'error', HIGH: 'warning', MEDIUM: 'info', LOW: 'default' }[p] || 'default');
@@ -35,6 +36,7 @@ const StatCard = ({ icon, label, value, color = 'primary.main' }) => (
 
 // ---- component --------------------------------------------------------------
 const NurseDashboard = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [tab, setTab] = useState(0);
   const [caseload, setCaseload] = useState(null);
@@ -119,7 +121,7 @@ const NurseDashboard = () => {
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 1 }}>
         <Box>
           <Typography variant="h4" fontWeight={700}>
-            Nurse Dashboard
+            {t('nurse.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Welcome, {user?.firstName || profile?.first_name || user?.email}
@@ -141,27 +143,27 @@ const NurseDashboard = () => {
       {/* Summary cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid item xs={6} sm={3}>
-          <StatCard icon={<PeopleIcon fontSize="inherit" />} label="Active Patients" value={assignments.length} color="primary.main" />
+          <StatCard icon={<PeopleIcon fontSize="inherit" />} label={t('nurse.stat.activePatients')} value={assignments.length} color="primary.main" />
         </Grid>
         <Grid item xs={6} sm={3}>
-          <StatCard icon={<AssignmentIcon fontSize="inherit" />} label="Pending Tasks" value={tasks.length} color="info.main" />
+          <StatCard icon={<AssignmentIcon fontSize="inherit" />} label={t('nurse.stat.pendingTasks')} value={tasks.length} color="info.main" />
         </Grid>
         <Grid item xs={6} sm={3}>
-          <StatCard icon={<WarningAmberIcon fontSize="inherit" />} label="Overdue" value={overdueTasks} color={overdueTasks > 0 ? 'error.main' : 'success.main'} />
+          <StatCard icon={<WarningAmberIcon fontSize="inherit" />} label={t('nurse.stat.overdue')} value={overdueTasks} color={overdueTasks > 0 ? 'error.main' : 'success.main'} />
         </Grid>
         <Grid item xs={6} sm={3}>
-          <StatCard icon={<AccessTimeIcon fontSize="inherit" />} label="Upcoming Shifts" value={shifts.length} color="secondary.main" />
+          <StatCard icon={<AccessTimeIcon fontSize="inherit" />} label={t('nurse.stat.upcomingShifts')} value={shifts.length} color="secondary.main" />
         </Grid>
       </Grid>
 
       {/* Tabs */}
       <Paper sx={{ mb: 2 }}>
         <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
-          <Tab label="Tasks" />
-          <Tab label="My Patients" />
-          <Tab label="Shifts" />
-          <Tab label="Performance" />
-          <Tab label="My Profile" />
+          <Tab label={t('nurse.tab.tasks')} />
+          <Tab label={t('nurse.tab.myPatients')} />
+          <Tab label={t('nurse.tab.shifts')} />
+          <Tab label={t('nurse.tab.performance')} />
+          <Tab label={t('nurse.tab.profile')} />
         </Tabs>
       </Paper>
 
@@ -169,13 +171,13 @@ const NurseDashboard = () => {
       {tab === 0 && (
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
-            Active Tasks
+            {t('nurse.tasks.heading')}
             {urgentTasks > 0 && (
-              <Chip size="small" label={`${urgentTasks} URGENT`} color="error" sx={{ ml: 1 }} />
+              <Chip size="small" label={`${urgentTasks} ${t('nurse.tasks.urgent')}`} color="error" sx={{ ml: 1 }} />
             )}
           </Typography>
           {tasks.length === 0 ? (
-            <Typography color="text.secondary">No pending tasks — all clear!</Typography>
+            <Typography color="text.secondary">{t('nurse.tasks.none')}</Typography>
           ) : (
             <Table size="small">
               <TableHead>
@@ -221,9 +223,9 @@ const NurseDashboard = () => {
       {/* ── Tab 1: My Patients ───────────────────────────────────── */}
       {tab === 1 && (
         <Paper sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>Active Patient Assignments</Typography>
+          <Typography variant="h6" gutterBottom>{t('nurse.patients.heading')}</Typography>
           {assignments.length === 0 ? (
-            <Typography color="text.secondary">No active patient assignments.</Typography>
+            <Typography color="text.secondary">{t('nurse.patients.none')}</Typography>
           ) : (
             <Table size="small">
               <TableHead>
@@ -258,9 +260,9 @@ const NurseDashboard = () => {
       {/* ── Tab 2: Shifts ────────────────────────────────────────── */}
       {tab === 2 && (
         <Paper sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>Upcoming Shifts</Typography>
+          <Typography variant="h6" gutterBottom>{t('nurse.shifts.heading')}</Typography>
           {shifts.length === 0 ? (
-            <Typography color="text.secondary">No upcoming shifts scheduled.</Typography>
+            <Typography color="text.secondary">{t('nurse.shifts.none')}</Typography>
           ) : (
             <Table size="small">
               <TableHead>
@@ -291,24 +293,24 @@ const NurseDashboard = () => {
       {/* ── Tab 3: Performance ───────────────────────────────────── */}
       {tab === 3 && (
         <Paper sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>Latest Performance Review</Typography>
+          <Typography variant="h6" gutterBottom>{t('nurse.perf.heading')}</Typography>
           {!perf ? (
-            <Typography color="text.secondary">No performance reviews recorded yet.</Typography>
+            <Typography color="text.secondary">{t('nurse.perf.none')}</Typography>
           ) : (
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
-                <Typography variant="body2" color="text.secondary">Period</Typography>
+                <Typography variant="body2" color="text.secondary">{t('nurse.perf.period')}</Typography>
                 <Typography>
                   {new Date(perf.evaluation_period_start).toLocaleDateString('en-IN')} –{' '}
                   {new Date(perf.evaluation_period_end).toLocaleDateString('en-IN')}
                 </Typography>
               </Grid>
               {[
-                { label: 'Overall Rating', value: perf.overall_rating, max: 5 },
-                { label: 'Patient Care', value: perf.patient_care_rating, max: 5 },
-                { label: 'Patient Satisfaction', value: perf.patient_satisfaction_score, max: 5 },
-              ].map(({ label, value, max }) => (
-                <Grid item xs={12} sm={4} key={label}>
+                { id: 'overall', label: t('nurse.perf.overall'), value: perf.overall_rating, max: 5 },
+                { id: 'care', label: t('nurse.perf.patientCare'), value: perf.patient_care_rating, max: 5 },
+                { id: 'sat', label: t('nurse.perf.satisfaction'), value: perf.patient_satisfaction_score, max: 5 },
+              ].map(({ id, label, value, max }) => (
+                <Grid item xs={12} sm={4} key={id}>
                   <Typography variant="body2" color="text.secondary">{label}</Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <StarIcon fontSize="small" sx={{ color: 'warning.main' }} />
@@ -320,11 +322,11 @@ const NurseDashboard = () => {
                 </Grid>
               ))}
               <Grid item xs={6} sm={3}>
-                <Typography variant="body2" color="text.secondary">Tasks Completed</Typography>
+                <Typography variant="body2" color="text.secondary">{t('nurse.perf.tasksCompleted')}</Typography>
                 <Typography fontWeight={700}>{perf.tasks_completed ?? '—'}</Typography>
               </Grid>
               <Grid item xs={6} sm={3}>
-                <Typography variant="body2" color="text.secondary">On-Time %</Typography>
+                <Typography variant="body2" color="text.secondary">{t('nurse.perf.onTime')}</Typography>
                 <Typography fontWeight={700}>
                   {perf.tasks_completed ? Math.round((perf.tasks_on_time / perf.tasks_completed) * 100) : '—'}%
                 </Typography>
@@ -338,13 +340,13 @@ const NurseDashboard = () => {
       {tab === 4 && profile && (
         <Paper sx={{ p: 3 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-            <Typography variant="h6">My Profile</Typography>
+            <Typography variant="h6">{t('nurse.tab.profile')}</Typography>
             {!editMode ? (
-              <Button variant="outlined" onClick={() => setEditMode(true)}>Edit Profile</Button>
+              <Button variant="outlined" onClick={() => setEditMode(true)}>{t('nurse.editProfile')}</Button>
             ) : (
               <Stack direction="row" spacing={1}>
-                <Button variant="contained" onClick={saveProfile}>Save</Button>
-                <Button variant="text" onClick={() => { setEditMode(false); setSaveStatus({ type: '', message: '' }); }}>Cancel</Button>
+                <Button variant="contained" onClick={saveProfile}>{t('common.save')}</Button>
+                <Button variant="text" onClick={() => { setEditMode(false); setSaveStatus({ type: '', message: '' }); }}>{t('common.cancel')}</Button>
               </Stack>
             )}
           </Box>
@@ -358,19 +360,19 @@ const NurseDashboard = () => {
           {/* Read-only fields */}
           <Grid container spacing={2} sx={{ mb: 2 }}>
             <Grid item xs={12} sm={6}>
-              <Typography variant="body2" color="text.secondary">Registration Number</Typography>
+              <Typography variant="body2" color="text.secondary">{t('nurse.profile.regNum')}</Typography>
               <Typography fontWeight={500}>{profile.registration_number || '—'}</Typography>
             </Grid>
             <Grid item xs={12} sm={6}>
-              <Typography variant="body2" color="text.secondary">Nursing Council</Typography>
+              <Typography variant="body2" color="text.secondary">{t('nurse.profile.council')}</Typography>
               <Typography fontWeight={500}>{profile.nursing_council_registration || '—'}</Typography>
             </Grid>
             <Grid item xs={12} sm={6}>
-              <Typography variant="body2" color="text.secondary">License Verified</Typography>
+              <Typography variant="body2" color="text.secondary">{t('nurse.profile.licVerified')}</Typography>
               <Chip size="small" label={profile.license_verified ? 'Verified' : 'Pending'} color={profile.license_verified ? 'success' : 'warning'} />
             </Grid>
             <Grid item xs={12} sm={6}>
-              <Typography variant="body2" color="text.secondary">Profile Verified</Typography>
+              <Typography variant="body2" color="text.secondary">{t('nurse.profile.profileVerified')}</Typography>
               <Chip size="small" label={profile.is_verified ? 'Verified' : 'Pending'} color={profile.is_verified ? 'success' : 'warning'} />
             </Grid>
           </Grid>
@@ -382,38 +384,38 @@ const NurseDashboard = () => {
             <Stack spacing={2}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
-                  label="Qualification" fullWidth
+                  label={t('nurse.qualification')} fullWidth
                   value={editForm.qualification}
                   onChange={(e) => setEditForm({ ...editForm, qualification: e.target.value })}
                   placeholder="B.Sc Nursing, GNM, ANM"
                 />
                 <TextField
-                  label="Specialization" fullWidth
+                  label={t('nurse.specialization')} fullWidth
                   value={editForm.specialization}
                   onChange={(e) => setEditForm({ ...editForm, specialization: e.target.value })}
                 />
               </Stack>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
-                  label="License Number" fullWidth
+                  label={t('nurse.licenseNumber')} fullWidth
                   value={editForm.licenseNumber}
                   onChange={(e) => setEditForm({ ...editForm, licenseNumber: e.target.value })}
                 />
                 <TextField
-                  label="License Authority" fullWidth
+                  label={t('nurse.profile.authority')} fullWidth
                   value={editForm.licenseIssuingAuthority}
                   onChange={(e) => setEditForm({ ...editForm, licenseIssuingAuthority: e.target.value })}
                 />
               </Stack>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
-                  label="License Valid From" type="date" fullWidth
+                  label={t('nurse.profile.licenseFrom')} type="date" fullWidth
                   value={editForm.licenseValidFrom}
                   onChange={(e) => setEditForm({ ...editForm, licenseValidFrom: e.target.value })}
                   InputLabelProps={{ shrink: true }}
                 />
                 <TextField
-                  label="License Valid Until" type="date" fullWidth
+                  label={t('nurse.profile.licenseUntil')} type="date" fullWidth
                   value={editForm.licenseValidUntil}
                   onChange={(e) => setEditForm({ ...editForm, licenseValidUntil: e.target.value })}
                   InputLabelProps={{ shrink: true }}
@@ -421,28 +423,25 @@ const NurseDashboard = () => {
               </Stack>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
-                  select label="Employment Type" fullWidth
+                  select label={t('nurse.employmentType')} fullWidth
                   value={editForm.employmentType}
-                  onChange={(e) => setEditForm({ ...editForm, employmentType: e.target.value })}
-                >
+                  onChange={(e) => setEditForm({ ...editForm, employmentType: e.target.value })}>
                   {['FULL_TIME','PART_TIME','CONTRACT','VISITING','TRAINEE','VOLUNTEER'].map((v) => (
                     <MenuItem key={v} value={v}>{v.replace('_', ' ')}</MenuItem>
                   ))}
                 </TextField>
                 <TextField
-                  select label="Preferred Shift" fullWidth
+                  select label={t('nurse.shift')} fullWidth
                   value={editForm.preferredShift}
-                  onChange={(e) => setEditForm({ ...editForm, preferredShift: e.target.value })}
-                >
+                  onChange={(e) => setEditForm({ ...editForm, preferredShift: e.target.value })}>
                   {['DAY','NIGHT','ROTATING','FLEXIBLE'].map((v) => (
                     <MenuItem key={v} value={v}>{v}</MenuItem>
                   ))}
                 </TextField>
                 <TextField
-                  select label="Availability" fullWidth
+                  select label={t('nurse.availability')} fullWidth
                   value={editForm.availabilityStatus}
-                  onChange={(e) => setEditForm({ ...editForm, availabilityStatus: e.target.value })}
-                >
+                  onChange={(e) => setEditForm({ ...editForm, availabilityStatus: e.target.value })}>
                   {['AVAILABLE','ON_DUTY','ON_BREAK','OFF_DUTY','ON_LEAVE','UNAVAILABLE'].map((v) => (
                     <MenuItem key={v} value={v}>{v.replace(/_/g, ' ')}</MenuItem>
                   ))}
@@ -452,20 +451,20 @@ const NurseDashboard = () => {
           ) : (
             <Grid container spacing={2}>
               {[
-                { label: 'Qualification', value: profile.qualification },
-                { label: 'Specialization', value: profile.specialization },
-                { label: 'Experience', value: profile.experience_years != null ? `${profile.experience_years} yrs` : null },
-                { label: 'Employment Type', value: profile.employment_type?.replace('_', ' ') },
-                { label: 'Preferred Shift', value: profile.preferred_shift },
-                { label: 'Max Hours/Week', value: profile.max_hours_per_week },
-                { label: 'License Number', value: profile.license_number },
-                { label: 'License Authority', value: profile.license_issuing_authority },
-                { label: 'License Valid From', value: profile.license_valid_from ? new Date(profile.license_valid_from).toLocaleDateString('en-IN') : null },
-                { label: 'License Valid Until', value: profile.license_valid_until ? new Date(profile.license_valid_until).toLocaleDateString('en-IN') : null },
-                { label: 'Telehealth', value: profile.available_for_telehealth ? 'Available' : 'Not available' },
-                { label: 'Home Visits', value: profile.available_for_home_visits ? 'Available' : 'Not available' },
-              ].map(({ label, value }) => (
-                <Grid item xs={12} sm={6} md={4} key={label}>
+                { id: 'qual', label: t('nurse.qualification'), value: profile.qualification },
+                { id: 'spec', label: t('nurse.specialization'), value: profile.specialization },
+                { id: 'exp', label: t('nurse.profile.experience'), value: profile.experience_years != null ? `${profile.experience_years} yrs` : null },
+                { id: 'emp', label: t('nurse.employmentType'), value: profile.employment_type?.replace('_', ' ') },
+                { id: 'shift', label: t('nurse.shift'), value: profile.preferred_shift },
+                { id: 'hrs', label: t('nurse.profile.maxHours'), value: profile.max_hours_per_week },
+                { id: 'lic', label: t('nurse.licenseNumber'), value: profile.license_number },
+                { id: 'auth', label: t('nurse.profile.authority'), value: profile.license_issuing_authority },
+                { id: 'from', label: t('nurse.profile.licenseFrom'), value: profile.license_valid_from ? new Date(profile.license_valid_from).toLocaleDateString('en-IN') : null },
+                { id: 'until', label: t('nurse.profile.licenseUntil'), value: profile.license_valid_until ? new Date(profile.license_valid_until).toLocaleDateString('en-IN') : null },
+                { id: 'tel', label: t('nurse.profile.telehealth'), value: profile.available_for_telehealth ? 'Available' : 'Not available' },
+                { id: 'home', label: t('nurse.profile.homeVisits'), value: profile.available_for_home_visits ? 'Available' : 'Not available' },
+              ].map(({ id, label, value }) => (
+                <Grid item xs={12} sm={6} md={4} key={id}>
                   <Typography variant="body2" color="text.secondary">{label}</Typography>
                   <Typography fontWeight={500}>{value || '—'}</Typography>
                 </Grid>

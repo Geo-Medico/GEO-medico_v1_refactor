@@ -19,6 +19,7 @@ import {
 } from '@mui/material';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const BLANK_FORM = {
   name: '',
@@ -36,6 +37,7 @@ const BLANK_FORM = {
 };
 
 const Providers = () => {
+  const { t } = useTranslation();
   const [providers, setProviders] = useState([]);
   const [filterType, setFilterType] = useState('');
   const [ratingDraft, setRatingDraft] = useState({});
@@ -146,7 +148,7 @@ const Providers = () => {
     <Container maxWidth="lg">
       <Box sx={{ mb: 4 }}>
         <Typography variant="h4" gutterBottom>
-          Healthcare Providers
+          {t('providers.title')}
         </Typography>
         {status.message && (
           <Paper sx={{ p: 1.5, mb: 2 }} elevation={0}>
@@ -176,7 +178,7 @@ const Providers = () => {
           </TextField>
           {canCreateProfile && !hasOwnProfile && !profilePending && (
             <Button variant="contained" color="primary" onClick={openCreate}>
-              Create My Provider Profile
+              {t('providers.createProfile')}
             </Button>
           )}
         </Box>
@@ -249,7 +251,7 @@ const Providers = () => {
 
       {/* Create Provider Profile Dialog */}
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Create Provider Profile</DialogTitle>
+        <DialogTitle>{t('providers.createProfile')}</DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
             <TextField label="Full Name *" name="name" value={form.name} onChange={handleFormChange} fullWidth />
@@ -272,7 +274,7 @@ const Providers = () => {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateOpen(false)} disabled={formSubmitting}>Cancel</Button>
+          <Button onClick={() => setCreateOpen(false)} disabled={formSubmitting}>{t('common.cancel')}</Button>
           <Button variant="contained" onClick={submitCreate} disabled={formSubmitting}>
             {formSubmitting ? 'Creating…' : 'Create Profile'}
           </Button>

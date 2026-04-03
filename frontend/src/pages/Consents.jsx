@@ -18,8 +18,10 @@ import {
 import { formatDistanceToNow, parseISO, isAfter } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const Consents = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [consents, setConsents] = useState([]);
   const [status, setStatus] = useState({ type: '', message: '' });
@@ -87,15 +89,15 @@ const Consents = () => {
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box>
           <Typography variant="h4" gutterBottom>
-            Consents
+            {t('consents.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Approve or reject access requests to your records.
+            {t('consents.subtitle')}
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
           <Button variant="contained" onClick={load} disabled={loading}>
-            Refresh
+            {t('common.refresh')}
           </Button>
         </Stack>
       </Box>
@@ -110,13 +112,13 @@ const Consents = () => {
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell>Provider</TableCell>
-              <TableCell>Purpose</TableCell>
-              <TableCell>Scope</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Requested</TableCell>
-              <TableCell>Expires</TableCell>
-              <TableCell align="right">Actions</TableCell>
+              <TableCell>{t('consents.col.provider')}</TableCell>
+              <TableCell>{t('consents.col.purpose')}</TableCell>
+              <TableCell>{t('consents.col.scope')}</TableCell>
+              <TableCell>{t('common.status')}</TableCell>
+              <TableCell>{t('consents.col.requested')}</TableCell>
+              <TableCell>{t('consents.col.expires')}</TableCell>
+              <TableCell align="right">{t('common.actions')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -124,7 +126,7 @@ const Consents = () => {
               <TableRow>
                 <TableCell colSpan={7} align="center">
                   <Typography variant="body2" color="text.secondary">
-                    No consent requests.
+                    {t('consents.none')}
                   </Typography>
                 </TableCell>
               </TableRow>
@@ -148,10 +150,10 @@ const Consents = () => {
                     {isPending ? (
                       <Stack direction="row" spacing={1} justifyContent="flex-end">
                         <Button size="small" variant="contained" onClick={() => approve(c.id, c.data_scope)}>
-                          Approve
+                          {t('consents.approve')}
                         </Button>
                         <Button size="small" variant="outlined" color="error" onClick={() => reject(c.id)}>
-                          Reject
+                          {t('consents.reject')}
                         </Button>
                       </Stack>
                     ) : (

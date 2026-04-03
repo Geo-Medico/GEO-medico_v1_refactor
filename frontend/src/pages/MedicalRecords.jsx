@@ -21,8 +21,10 @@ import { useTheme } from '@mui/material/styles';
 import { format } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const MedicalRecords = () => {
+  const { t } = useTranslation();
   const [records, setRecords] = useState([]);
   const { user } = useAuth();
   const theme = useTheme();
@@ -530,7 +532,7 @@ ${header}\n` +
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box>
           <Typography variant="h4" gutterBottom>
-            Medical Records
+            {t('records.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             View and print prescriptions, medications, and visit details.
@@ -570,7 +572,7 @@ ${header}\n` +
       {records.length === 0 ? (
         <Paper sx={{ p: 3, textAlign: 'center' }}>
           <Typography variant="body1" color="text.secondary">
-            No medical records found.
+            {t('records.noRecords')}
           </Typography>
         </Paper>
       ) : isMobile ? (
@@ -676,20 +678,20 @@ ${header}\n` +
           <Table stickyHeader sx={tableSx}>
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: COL_WIDTHS.num, minWidth: COL_WIDTHS.num }}>#</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.date, minWidth: COL_WIDTHS.date }}>Date</TableCell>
-                {isDoctor && <TableCell sx={{ width: COL_WIDTHS.patient, minWidth: COL_WIDTHS.patient }}>Patient</TableCell>}
-                <TableCell sx={{ width: COL_WIDTHS.doctor, minWidth: COL_WIDTHS.doctor }}>Doctor</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.title, minWidth: COL_WIDTHS.title }}>Title</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.type, minWidth: COL_WIDTHS.type }}>Type</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.diag, minWidth: COL_WIDTHS.diag }}>Diagnosis</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.notes, minWidth: COL_WIDTHS.notes }}>Notes</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.voice, minWidth: COL_WIDTHS.voice }}>Voice Note</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.vitals, minWidth: COL_WIDTHS.vitals }}>Vitals</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.labs, minWidth: COL_WIDTHS.labs }}>Labs</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.rx, minWidth: COL_WIDTHS.rx }}>Prescription</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.ai, minWidth: COL_WIDTHS.ai }}>AI Suggestion</TableCell>
-                <TableCell sx={{ width: COL_WIDTHS.meds, minWidth: COL_WIDTHS.meds }}>Medications</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.num, minWidth: COL_WIDTHS.num }}>{t('records.col.num')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.date, minWidth: COL_WIDTHS.date }}>{t('records.col.date')}</TableCell>
+                {isDoctor && <TableCell sx={{ width: COL_WIDTHS.patient, minWidth: COL_WIDTHS.patient }}>{t('records.col.patient')}</TableCell>}
+                <TableCell sx={{ width: COL_WIDTHS.doctor, minWidth: COL_WIDTHS.doctor }}>{t('records.col.doctor')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.title, minWidth: COL_WIDTHS.title }}>{t('records.col.title')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.type, minWidth: COL_WIDTHS.type }}>{t('records.col.type')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.diag, minWidth: COL_WIDTHS.diag }}>{t('records.col.diagnosis')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.notes, minWidth: COL_WIDTHS.notes }}>{t('records.col.notes')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.voice, minWidth: COL_WIDTHS.voice }}>{t('records.col.voice')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.vitals, minWidth: COL_WIDTHS.vitals }}>{t('records.col.vitals')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.labs, minWidth: COL_WIDTHS.labs }}>{t('records.col.labs')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.rx, minWidth: COL_WIDTHS.rx }}>{t('records.col.rx')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.ai, minWidth: COL_WIDTHS.ai }}>{t('records.col.ai')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.meds, minWidth: COL_WIDTHS.meds }}>{t('records.col.meds')}</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.act, minWidth: COL_WIDTHS.act }}>🖨</TableCell>
               </TableRow>
             </TableHead>

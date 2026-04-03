@@ -34,6 +34,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import api from '../utils/api';
 import deptApi from '../utils/deptApi';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 import DeptRoleMatrix from '../components/DeptRoleMatrix';
 
 const SHIFT_PRESETS = {
@@ -56,6 +57,7 @@ const calcHours = (start, end) => {
 };
 
 const HospitalAdmin = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [hospitalProviderId, setHospitalProviderId] = useState(null);
   const [departments, setDepartments] = useState([]);
@@ -383,10 +385,10 @@ const HospitalAdmin = () => {
       <Stack spacing={3}>
         <Box>
           <Typography variant="h4" gutterBottom>
-            Hospital Admin
+            {t('hospitalAdmin.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Manage service lines/departments for your hospital.
+            {t('hospitalAdmin.subtitle')}
           </Typography>
         </Box>
 
@@ -402,10 +404,10 @@ const HospitalAdmin = () => {
 
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
-            Linked Departments
+            {t('hospitalAdmin.linkedDepts')}
           </Typography>
           {(linked || []).length === 0 ? (
-            <Typography variant="body2" color="text.secondary">No departments linked yet.</Typography>
+            <Typography variant="body2" color="text.secondary">{t('hospitalAdmin.noLinked')}</Typography>
           ) : (
             <Stack spacing={1}>
               {(linked || []).map((d) => (
@@ -462,7 +464,7 @@ const HospitalAdmin = () => {
 
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
-            Assign Doctors/Nurses to Departments
+            {t('hospitalAdmin.assignStaff')}
           </Typography>
           <Typography variant="body2" color="text.secondary" gutterBottom>
             Select a department for each doctor or nurse belonging to this hospital.
@@ -475,12 +477,12 @@ const HospitalAdmin = () => {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Phone</TableCell>
-                <TableCell>Department</TableCell>
-                <TableCell>Schedule</TableCell>
+                <TableCell>{t('hospitalAdmin.col.name')}</TableCell>
+                <TableCell>{t('hospitalAdmin.col.type')}</TableCell>
+                <TableCell>{t('hospitalAdmin.col.email')}</TableCell>
+                <TableCell>{t('hospitalAdmin.col.phone')}</TableCell>
+                <TableCell>{t('hospitalAdmin.col.dept')}</TableCell>
+                <TableCell>{t('hospitalAdmin.col.schedule')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -490,7 +492,7 @@ const HospitalAdmin = () => {
                   <TableRow key={`dr-${p.id}`} hover>
                     <TableCell>{p.name || '—'}</TableCell>
                     <TableCell>
-                      <Chip label="Doctor" size="small" color="primary" variant="outlined" />
+                      <Chip label={t('hospitalAdmin.chip.doctor')} size="small" color="primary" variant="outlined" />
                     </TableCell>
                     <TableCell>{p.email || '—'}</TableCell>
                     <TableCell>{p.phone || '—'}</TableCell>
@@ -503,7 +505,7 @@ const HospitalAdmin = () => {
                         SelectProps={{ displayEmpty: true }}
                         sx={{ minWidth: 160 }}
                       >
-                        <MenuItem value="">Unassigned</MenuItem>
+                        <MenuItem value="">{t('hospitalAdmin.unassigned')}</MenuItem>
                         {departmentOptions.map((d) => (
                           <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
                         ))}
@@ -516,7 +518,7 @@ const HospitalAdmin = () => {
                 <TableRow key={`nr-${n.nurse_id}`} hover>
                   <TableCell>{`${n.first_name || ''} ${n.last_name || ''}`.trim() || '—'}</TableCell>
                   <TableCell>
-                    <Chip label="Nurse" size="small" color="secondary" variant="outlined" />
+                      <Chip label={t('hospitalAdmin.chip.nurse')} size="small" color="secondary" variant="outlined" />
                   </TableCell>
                   <TableCell>{n.email || '—'}</TableCell>
                   <TableCell>{n.user_phone || '—'}</TableCell>
@@ -529,7 +531,7 @@ const HospitalAdmin = () => {
                       SelectProps={{ displayEmpty: true }}
                       sx={{ minWidth: 160 }}
                     >
-                      <MenuItem value="">Unassigned</MenuItem>
+                      <MenuItem value="">{t('hospitalAdmin.unassigned')}</MenuItem>
                       {departmentOptions.map((d) => (
                         <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
                       ))}
@@ -542,7 +544,7 @@ const HospitalAdmin = () => {
                 <TableRow>
                   <TableCell colSpan={6} align="center">
                     <Typography variant="body2" color="text.secondary">
-                      No doctors or nurses found for this hospital.
+                        {t('hospitalAdmin.noStaff')}
                     </Typography>
                   </TableCell>
                 </TableRow>
@@ -553,7 +555,7 @@ const HospitalAdmin = () => {
 
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
-            Link Existing Department
+            {t('hospitalAdmin.linkExisting')}
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
             <TextField
@@ -573,14 +575,14 @@ const HospitalAdmin = () => {
                 ))}
             </TextField>
             <Button variant="contained" onClick={linkExisting} disabled={!selectedDeptId || !hospitalProviderId}>
-              Link
+              {t('hospitalAdmin.linkBtn')}
             </Button>
           </Stack>
         </Paper>
 
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
-            Create and Link Department
+            {t('hospitalAdmin.createDept')}
           </Typography>
           <Stack spacing={2}>
             <TextField
@@ -600,14 +602,14 @@ const HospitalAdmin = () => {
               onChange={(e) => setNewDept({ ...newDept, phone: e.target.value })}
             />
             <Button variant="contained" onClick={createAndLink} disabled={!newDept.name || !hospitalProviderId}>
-              Create & Link
+              {t('hospitalAdmin.createDept')}
             </Button>
           </Stack>
         </Paper>
 
         <Paper sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
-            Create Department Credentials
+            {t('hospitalAdmin.deptCreds')}
           </Typography>
           <Typography variant="body2" color="text.secondary" gutterBottom>
             Issue a department portal user for one of your linked departments.
@@ -656,7 +658,7 @@ const HospitalAdmin = () => {
               onClick={createDeptUser}
               disabled={!deptUserForm.departmentId || !deptUserForm.email || !deptUserForm.password}
             >
-              Create Portal User
+              {t('hospitalAdmin.createPortalUser')}
             </Button>
           </Stack>
         </Paper>
@@ -664,7 +666,7 @@ const HospitalAdmin = () => {
 
       <Dialog open={scheduleDialog.open} onClose={closeScheduleDialog} maxWidth="sm" fullWidth>
         <DialogTitle>
-          Set Work Schedule
+          {t('hospitalAdmin.dialog.schedule')}
           <Typography variant="body2" color="text.secondary" component="span" sx={{ ml: 1 }}>
             ({scheduleDialog.personType === 'doctor' ? 'Doctor' : 'Nurse'})
           </Typography>
@@ -744,8 +746,8 @@ const HospitalAdmin = () => {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeScheduleDialog}>Cancel</Button>
-          <Button variant="contained" onClick={saveSchedule}>Save Schedule</Button>
+          <Button onClick={closeScheduleDialog}>{t('common.cancel')}</Button>
+          <Button variant="contained" onClick={saveSchedule}>{t('hospitalAdmin.dialog.saveSchedule')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -879,8 +881,8 @@ const HospitalAdmin = () => {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setBedConfigDialog((d) => ({ ...d, open: false }))}>Cancel</Button>
-          <Button variant="contained" onClick={saveBedConfig}>Save Beds</Button>
+          <Button onClick={() => setBedConfigDialog((d) => ({ ...d, open: false }))}>{t('common.cancel')}</Button>
+          <Button variant="contained" onClick={saveBedConfig}>{t('hospitalAdmin.dialog.saveBeds')}</Button>
         </DialogActions>
       </Dialog>
     </Container>

@@ -138,6 +138,25 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_users_approval_status ON users(approval_status);
     `);
 
+    // Demo requests table (idempotent)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS demo_requests (
+        id SERIAL PRIMARY KEY,
+        full_name VARCHAR(200) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        phone VARCHAR(20),
+        organization VARCHAR(200),
+        role VARCHAR(100),
+        message TEXT,
+        status VARCHAR(30) NOT NULL DEFAULT 'new',
+        admin_notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_demo_requests_email  ON demo_requests(email);
+      CREATE INDEX IF NOT EXISTS idx_demo_requests_status ON demo_requests(status);
+    `);
+
     console.log('User Service database initialized');
   } finally {
     client.release();
