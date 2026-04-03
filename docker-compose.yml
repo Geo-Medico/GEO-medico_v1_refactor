@@ -117,10 +117,13 @@ services:
       - GCS_BUCKET=healthcare-records
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongoadmin:changeme_mongo_dev@mongodb:27017/healthcare?authSource=admin}
       - MONGODB_DB=${MONGODB_DB:-healthcare}
-      # GCP Pub/Sub for lab-events fan-out (set GCP_PUBSUB_ENABLED=true in .env for cloud dev)
+      # GCP Pub/Sub for lab-events fan-out.
+      # Local dev: leave GCP_PUBSUB_ENABLED unset or set to "false" to use in-process bus.
+      # Production: set GCP_PUBSUB_ENABLED=true and PUBSUB_PROJECT_ID in .env.production.
       - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
       - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
       - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
       - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
