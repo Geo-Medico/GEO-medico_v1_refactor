@@ -29,12 +29,14 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import PersonIcon from '@mui/icons-material/Person';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import FiberManualRecordIcon from '@mui/icons-material/FiberManualRecord';
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay, isBefore, isWeekend, startOfDay } from 'date-fns';
 import api from '../utils/api';
 import PatientLookupField from './PatientLookupField';
 import { useAuth } from '../context/AuthContext';
 
-const APPT_TYPES = ['consultation', 'follow-up', 'telehealth', 'emergency', 'procedure'];
+const APPT_TYPES = ['consultation', 'follow-up', 'telehealth', 'video-consultation', 'emergency', 'procedure'];
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 export default function BookAppointmentDialog({ open, onClose, patientId, onBooked }) {
@@ -42,8 +44,13 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
   const isPatient = user?.role === 'patient';
 
   // ── Mode + step ─────────────────────────────────────────────────────────────
-  const [mode, setMode] = useState('direct'); // 'direct' | 'hospital'
+  const [mode, setMode] = useState('direct'); // 'direct' | 'hospital' | 'video'
   const [step, setStep] = useState(0); // 0=select doctor, 1=pick date+slot, 2=confirm
+
+  // ── Online doctors (video mode) ──────────────────────────────────────────────
+  const [onlineDoctors, setOnlineDoctors] = useState([]);
+  const [onlineDoctorIds, setOnlineDoctorIds] = useState(new Set());
+  const [onlineDoctorLoading, setOnlineDoctorLoading] = useState(false);
 
   // ── Direct mode ─────────────────────────────────────────────────────────────
   const [allDoctors, setAllDoctors] = useState([]);
@@ -95,7 +102,8 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
     setWalkinPatient(null);
     setWalkinPatientId(null);
     if (mode === 'direct') fetchAllDoctors();
-    else fetchHospitals();
+    else if (mode === 'hospital') fetchHospitals();
+    else if (mode === 'video') { fetchAllDoctors(); fetchOnlineDoctors(); }
   }, [open]);
 
   useEffect(() => {
@@ -108,7 +116,8 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
     setWalkinPatient(null);
     setWalkinPatientId(null);
     if (mode === 'direct') fetchAllDoctors();
-    else fetchHospitals();
+    else if (mode === 'hospital') fetchHospitals();
+    else if (mode === 'video') { fetchAllDoctors(); fetchOnlineDoctors(); }
   }, [mode]);
 
   useEffect(() => {
@@ -133,6 +142,24 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
       setAllDoctors((res.data?.providers || []).sort((a, b) => (a.name || '').localeCompare(b.name || '')));
     } catch (e) { console.error(e); }
     finally { setDoctorLoading(false); }
+  };
+
+  const fetchOnlineDoctors = async () => {
+    setOnlineDoctorLoading(true);
+    try {
+      const res = await fetch('/api/providers/online');
+      const data = res.ok ? await res.json() : {};
+      const list = Array.isArray(data) ? data : (data.providers || []);
+      setOnlineDoctors(list.sort((a, b) => (a.name || '').localeCompare(b.name || '')));
+      setOnlineDoctorIds(new Set(list.map((d) => String(d.id))));
+      // Also merge into allDoctors so search works across full list but we mark online ones
+      setAllDoctors((prev) => {
+        const existingIds = new Set(prev.map((d) => String(d.id)));
+        const newDocs = list.filter((d) => !existingIds.has(String(d.id)));
+        return [...prev, ...newDocs].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      });
+    } catch (e) { console.error(e); }
+    finally { setOnlineDoctorLoading(false); }
   };
 
   const fetchHospitals = async () => {
@@ -219,15 +246,18 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
   };
 
   // ── Derived ───────────────────────────────────────────────────────────────────
-  const currentDoctors = mode === 'direct' ? allDoctors : deptDoctors;
+  const currentDoctors = mode === 'hospital' ? deptDoctors : (mode === 'video' ? onlineDoctors : allDoctors);
   const filteredDoctors = useMemo(() => {
-    if (!doctorSearch.trim()) return currentDoctors;
-    const q = doctorSearch.toLowerCase();
-    return currentDoctors.filter(
-      (d) => (d.name || '').toLowerCase().includes(q) ||
-             (d.specialization || '').toLowerCase().includes(q) ||
-             (d.email || '').toLowerCase().includes(q)
-    );
+    let base = currentDoctors;
+    if (doctorSearch.trim()) {
+      const q = doctorSearch.toLowerCase();
+      base = base.filter(
+        (d) => (d.name || '').toLowerCase().includes(q) ||
+               (d.specialization || '').toLowerCase().includes(q) ||
+               (d.email || '').toLowerCase().includes(q)
+      );
+    }
+    return base;
   }, [currentDoctors, doctorSearch]);
 
   const availableSlots = useMemo(() => slots.filter((s) => s.available), [slots]);
@@ -269,6 +299,9 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
               </ToggleButton>
               <ToggleButton value="hospital" sx={{ gap: 1 }}>
                 <LocalHospitalIcon fontSize="small" /> Via Hospital & Department
+              </ToggleButton>
+              <ToggleButton value="video" sx={{ gap: 1, color: mode === 'video' ? 'success.main' : undefined }}>
+                <VideocamIcon fontSize="small" /> Video Consultation
               </ToggleButton>
             </ToggleButtonGroup>
 
@@ -348,23 +381,30 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
             )}
 
             {/* Direct mode: search + card grid */}
-            {mode === 'direct' && (
+            {(mode === 'direct' || mode === 'video') && (
               <>
+                {mode === 'video' && (
+                  <Alert severity="info" icon={<VideocamIcon />} sx={{ py: 0.5 }}>
+                    Only doctors <strong>currently online</strong> are shown. The appointment will be booked as a video consultation.
+                    {onlineDoctors.length === 0 && !onlineDoctorLoading && ' No doctors are online right now — try again shortly.'}
+                  </Alert>
+                )}
                 <TextField
                   size="small" fullWidth placeholder="Search doctor by name or specialization…"
                   value={doctorSearch} onChange={(e) => setDoctorSearch(e.target.value)}
                 />
-                {doctorLoading ? (
+                {(doctorLoading || onlineDoctorLoading) ? (
                   <Box sx={{ textAlign: 'center', py: 3 }}><CircularProgress size={28} /></Box>
                 ) : filteredDoctors.length === 0 ? (
                   <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-                    No doctors found
+                    {mode === 'video' ? 'No doctors online right now' : 'No doctors found'}
                   </Typography>
                 ) : (
                   <Box sx={{ maxHeight: 300, overflowY: 'auto' }}>
                     <Grid container spacing={1.5}>
                       {filteredDoctors.map((doc) => {
                         const selected = selectedDoctor?.id === doc.id;
+                        const isOnline = mode === 'video' || onlineDoctorIds.has(String(doc.id));
                         return (
                           <Grid item xs={12} sm={6} key={doc.id}>
                             <Paper
@@ -379,9 +419,20 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
                               }}
                             >
                               <Stack direction="row" spacing={1.5} alignItems="center">
-                                <Avatar sx={{ bgcolor: selected ? 'primary.main' : 'grey.300', width: 38, height: 38 }}>
-                                  {(doc.name || 'D')[0].toUpperCase()}
-                                </Avatar>
+                                <Box sx={{ position: 'relative' }}>
+                                  <Avatar sx={{ bgcolor: selected ? 'primary.main' : 'grey.300', width: 38, height: 38 }}>
+                                    {(doc.name || 'D')[0].toUpperCase()}
+                                  </Avatar>
+                                  {isOnline && (
+                                    <FiberManualRecordIcon
+                                      sx={{
+                                        position: 'absolute', bottom: -2, right: -2,
+                                        fontSize: 14, color: 'success.main',
+                                        bgcolor: 'background.paper', borderRadius: '50%',
+                                      }}
+                                    />
+                                  )}
+                                </Box>
                                 <Box sx={{ flex: 1, overflow: 'hidden' }}>
                                   <Typography variant="body2" fontWeight={600} noWrap>
                                     {doc.name || doc.email || `Doctor ${doc.id}`}
@@ -397,7 +448,8 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
                                     </Typography>
                                   )}
                                 </Box>
-                                {selected && <Chip label="Selected" size="small" color="primary" />}
+                                {isOnline && <Chip label="Online" size="small" color="success" />}
+                                {selected && !isOnline && <Chip label="Selected" size="small" color="primary" />}
                               </Stack>
                             </Paper>
                           </Grid>
@@ -594,7 +646,11 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
               select label="Appointment Type" fullWidth
               value={apptType} onChange={(e) => setApptType(e.target.value)}
             >
-              {APPT_TYPES.map((t) => <MenuItem key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</MenuItem>)}
+              {APPT_TYPES.map((t) => (
+                <MenuItem key={t} value={t}>
+                  {t === 'video-consultation' ? '🎥 Video Consultation' : t.charAt(0).toUpperCase() + t.slice(1)}
+                </MenuItem>
+              ))}
             </TextField>
 
             <TextField
@@ -619,6 +675,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
               disabled={(step === 0 && !canProceedStep0) || (step === 1 && !canProceedStep1)}
               onClick={() => {
                 if (step === 0) { setSelectedDate(null); setSlots([]); setSelectedSlot(null); }
+                if (step === 1 && mode === 'video') { setApptType('video-consultation'); }
                 setStep((s) => s + 1);
               }}
             >

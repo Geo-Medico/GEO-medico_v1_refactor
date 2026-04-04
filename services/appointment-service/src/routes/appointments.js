@@ -147,6 +147,14 @@ router.post(
 
       const appointment = await AppointmentModel.create(req.body);
 
+      // If this is a video consultation, create the video session row now
+      if (req.body.type && req.body.type.toLowerCase().includes('video')) {
+        await pool.query(
+          'INSERT INTO video_sessions (appointment_id) VALUES ($1) ON CONFLICT DO NOTHING',
+          [appointment.id]
+        );
+      }
+
       // Publish event
       await publishEvent('appointment-events', {
         type: 'APPOINTMENT_CREATED',
@@ -271,5 +279,127 @@ router.put(
     }
   }
 );
+
+// =============================================================================
+// VIDEO CONSULTATION — session management
+// =============================================================================
+
+/**
+ * GET /api/appointments/:id/video
+ * Returns the video_sessions row for this appointment.
+ * Auto-creates the row if the appointment type contains 'video' but the row is missing.
+ */
+router.get('/:id/video', async (req, res, next) => {
+  try {
+    const appointmentId = parseInt(req.params.id, 10);
+
+    // Verify appointment exists
+    const apptRes = await pool.query(
+      'SELECT id, type, status FROM appointments WHERE id = $1',
+      [appointmentId]
+    );
+    if (!apptRes.rows.length) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+
+    // Fetch or auto-create video session
+    let { rows } = await pool.query(
+      'SELECT * FROM video_sessions WHERE appointment_id = $1',
+      [appointmentId]
+    );
+
+    if (!rows.length) {
+      // Auto-create if missing
+      const created = await pool.query(
+        `INSERT INTO video_sessions (appointment_id) VALUES ($1)
+         ON CONFLICT (appointment_id) DO NOTHING
+         RETURNING *`,
+        [appointmentId]
+      );
+      rows = created.rows.length ? created.rows :
+        (await pool.query('SELECT * FROM video_sessions WHERE appointment_id = $1', [appointmentId])).rows;
+    }
+
+    res.json({ session: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/appointments/:id/video/join
+ * Patient or doctor calls this to mark they've joined.
+ * role = 'patient' | 'doctor'
+ * Returns the room_id so the frontend can open the PeerJS room.
+ */
+router.post('/:id/video/join', async (req, res, next) => {
+  try {
+    const appointmentId = parseInt(req.params.id, 10);
+    const { role } = req.body; // 'patient' | 'doctor'
+
+    if (!['patient', 'doctor'].includes(role)) {
+      return res.status(400).json({ error: 'role must be "patient" or "doctor"' });
+    }
+
+    // Upsert session
+    await pool.query(
+      `INSERT INTO video_sessions (appointment_id)
+       VALUES ($1)
+       ON CONFLICT (appointment_id) DO NOTHING`,
+      [appointmentId]
+    );
+
+    const joinCol    = role === 'patient' ? 'patient_joined' : 'doctor_joined';
+    const otherCol   = role === 'patient' ? 'doctor_joined'  : 'patient_joined';
+
+    // Update joined flag; if both joined → mark active + set started_at
+    const { rows } = await pool.query(
+      `UPDATE video_sessions
+          SET ${joinCol} = TRUE,
+              status = CASE
+                WHEN ${otherCol} = TRUE AND status = 'waiting' THEN 'active'
+                ELSE status
+              END,
+              started_at = CASE
+                WHEN ${otherCol} = TRUE AND status = 'waiting' THEN NOW()
+                ELSE started_at
+              END,
+              updated_at = NOW()
+        WHERE appointment_id = $1
+        RETURNING *`,
+      [appointmentId]
+    );
+
+    res.json({ session: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/appointments/:id/video/end
+ * Either party ends the call.
+ */
+router.post('/:id/video/end', async (req, res, next) => {
+  try {
+    const appointmentId = parseInt(req.params.id, 10);
+
+    const { rows } = await pool.query(
+      `UPDATE video_sessions
+          SET status = 'ended',
+              ended_at = NOW(),
+              duration_mins = EXTRACT(EPOCH FROM (NOW() - COALESCE(started_at, NOW()))) / 60,
+              updated_at = NOW()
+        WHERE appointment_id = $1
+        RETURNING *`,
+      [appointmentId]
+    );
+
+    if (!rows.length) return res.status(404).json({ error: 'Video session not found' });
+    res.json({ session: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
 
 module.exports = router;

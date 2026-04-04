@@ -4,8 +4,111 @@ const ProviderModel = require('../models/Provider');
 const DepartmentModel = require('../models/Department');
 const { publishEvent } = require('../config/pubsub');
 const { authMiddleware } = require('../middleware/auth');
+const { Pool } = require('pg');
+
+const pool = new Pool({
+  host:     process.env.DB_HOST,
+  port:     process.env.DB_PORT,
+  database: process.env.DB_NAME,
+  user:     process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+});
+
+// Mark a provider session as stale if last_seen_at is > 2 minutes ago
+const ONLINE_TIMEOUT_MS = 2 * 60 * 1000;
 
 const router = express.Router();
+
+// ── Online presence ───────────────────────────────────────────────────────────
+
+/**
+ * GET /api/providers/online
+ * Returns all providers with online_status=true and last_seen_at within 2 min.
+ * Public (no auth required) — used by chatbot and patient booking form.
+ */
+router.get('/online', async (req, res, next) => {
+  try {
+    const { type, specialization } = req.query;
+    const cutoff = new Date(Date.now() - ONLINE_TIMEOUT_MS);
+    let q = `
+      SELECT id, name, type, specialization, city, rating,
+             consultation_fee, operating_hours, online_status, last_seen_at
+      FROM providers
+      WHERE online_status = TRUE
+        AND last_seen_at >= $1
+        AND is_active = TRUE
+    `;
+    const params = [cutoff];
+    if (type) { q += ` AND type = $${params.length + 1}`; params.push(type); }
+    if (specialization) { q += ` AND specialization ILIKE $${params.length + 1}`; params.push(`%${specialization}%`); }
+    q += ' ORDER BY last_seen_at DESC';
+    const result = await pool.query(q, params);
+    res.json({ providers: result.rows, count: result.rows.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/providers/:id/go-online
+ * Doctor marks themselves online for video consultations.
+ */
+router.post('/:id/go-online', authMiddleware, async (req, res, next) => {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    const { rows } = await pool.query(
+      `UPDATE providers
+         SET online_status = TRUE, last_seen_at = NOW(), updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, name, online_status, last_seen_at`,
+      [providerId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Provider not found' });
+    res.json({ provider: rows[0], message: 'You are now online for video consultations' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/providers/:id/go-offline
+ * Doctor marks themselves offline.
+ */
+router.post('/:id/go-offline', authMiddleware, async (req, res, next) => {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    const { rows } = await pool.query(
+      `UPDATE providers
+         SET online_status = FALSE, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, name, online_status`,
+      [providerId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Provider not found' });
+    res.json({ provider: rows[0], message: 'You are now offline' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/providers/:id/heartbeat
+ * Called every 30s by the doctor portal to keep the online status alive.
+ * Lightweight — no auth middleware (uses token from body if present,
+ * otherwise relies on client calling frequently enough).
+ */
+router.post('/:id/heartbeat', authMiddleware, async (req, res, next) => {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    await pool.query(
+      `UPDATE providers SET last_seen_at = NOW() WHERE id = $1 AND online_status = TRUE`,
+      [providerId]
+    );
+    res.json({ ok: true, ts: new Date().toISOString() });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Get all providers
 router.get('/', authMiddleware, async (req, res, next) => {

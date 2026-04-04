@@ -595,7 +595,11 @@ app.post('/api/llm/chat', async (req, res) => {
     return res.status(400).json({ error: 'No valid messages provided' });
   }
 
-  const contextNote = (typeof req.body?.context === 'string' ? req.body.context : '').slice(0, 1000);
+  const contextNote = (typeof req.body?.context === 'string'
+    ? req.body.context
+    : typeof req.body?.systemContext === 'string'
+    ? req.body.systemContext
+    : '').slice(0, 2000);
   const systemContent = contextNote
     ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
     : RECEPTIONIST_SYSTEM_PROMPT;

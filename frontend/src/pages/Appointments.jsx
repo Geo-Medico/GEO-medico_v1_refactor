@@ -45,6 +45,8 @@ import SearchIcon from '@mui/icons-material/Search';
 import PlaceIcon from '@mui/icons-material/Place';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import ScienceIcon from '@mui/icons-material/Science';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import VideocamOffIcon from '@mui/icons-material/VideocamOff';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, isSameDay, isSameMonth, addDays, parseISO } from 'date-fns';
 import api from '../utils/api';
 import { useTranslation } from 'react-i18next';
@@ -57,6 +59,10 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const [providers, setProviders] = useState([]);
     const [doctorProviderId, setDoctorProviderId] = useState(null);
     const [hospitalProviderId, setHospitalProviderId] = useState(null);
+    // Doctor video online presence
+    const [isOnlineForVideo, setIsOnlineForVideo] = useState(false);
+    const [onlineToggleLoading, setOnlineToggleLoading] = useState(false);
+    const heartbeatRef = useRef(null);
     const [providerMap, setProviderMap] = useState({});
     const [providerDetails, setProviderDetails] = useState({});
     const [deptNamesMap, setDeptNamesMap] = useState({});
@@ -201,6 +207,55 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         console.error('Failed to cancel appointment', err);
       }
       closeRescheduleDialog();
+    };
+
+    // ── Doctor video online presence ─────────────────────────────────────────
+    const toggleOnlineForVideo = async () => {
+      if (!doctorProviderId || onlineToggleLoading) return;
+      setOnlineToggleLoading(true);
+      try {
+        const action = isOnlineForVideo ? 'go-offline' : 'go-online';
+        await api.post(`/providers/${doctorProviderId}/${action}`);
+        const nowOnline = !isOnlineForVideo;
+        setIsOnlineForVideo(nowOnline);
+        if (nowOnline) {
+          // Start 30s heartbeat
+          heartbeatRef.current = setInterval(async () => {
+            try { await api.post(`/providers/${doctorProviderId}/heartbeat`); } catch (_) {}
+          }, 30000);
+        } else {
+          clearInterval(heartbeatRef.current);
+        }
+      } catch (err) {
+        console.error('Failed to toggle online status', err);
+      } finally {
+        setOnlineToggleLoading(false);
+      }
+    };
+
+    // Go offline on unmount
+    useEffect(() => {
+      return () => {
+        clearInterval(heartbeatRef.current);
+        if (isOnlineForVideo && doctorProviderId) {
+          api.post(`/providers/${doctorProviderId}/go-offline`).catch(() => {});
+        }
+      };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOnlineForVideo, doctorProviderId]);
+
+    // ── Join video call handler ───────────────────────────────────────────────
+    const handleJoinVideoCall = async (appointment) => {
+      try {
+        const res = await api.get(`/appointments/${appointment.id}/video`);
+        const session = res.data?.session || res.data;
+        const roomId = session?.room_id;
+        if (!roomId) { alert('Video session not ready yet.'); return; }
+        const role = isDoctor ? 'doctor' : 'patient';
+        navigate(`/video-call?room=${roomId}&role=${role}&appointmentId=${appointment.id}`);
+      } catch (err) {
+        alert('Could not start video session. Please try again.');
+      }
     };
 
     const getNextWeekday = (from = new Date()) => {
@@ -1548,6 +1603,21 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                   {t('appt.bookBtn')}
                 </Button>
               )}
+              {isDoctor && doctorProviderId && (
+                <Tooltip title={isOnlineForVideo ? 'You are online — patients can book video consultations with you. Click to go offline.' : 'Go online to accept video consultation bookings from patients.'}>
+                  <Button
+                    variant={isOnlineForVideo ? 'contained' : 'outlined'}
+                    color={isOnlineForVideo ? 'success' : 'default'}
+                    size="large"
+                    startIcon={isOnlineForVideo ? <VideocamIcon /> : <VideocamOffIcon />}
+                    onClick={toggleOnlineForVideo}
+                    disabled={onlineToggleLoading}
+                    sx={{ alignSelf: 'flex-start' }}
+                  >
+                    {onlineToggleLoading ? 'Updating…' : isOnlineForVideo ? 'Online for Video' : 'Go Online for Video'}
+                  </Button>
+                </Tooltip>
+              )}
             </Stack>
             {isDoctor && doctorProviderId === null && (
               <Alert severity="warning" sx={{ mt: 2 }}>
@@ -2115,6 +2185,20 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                               {isDoctor || isHospital ? 'Reschedule' : 'Cancel'}
                             </Button>
                           )}
+                          {/* Join Video Call button */}
+                          {appointment.type && appointment.type.toLowerCase().includes('video') &&
+                            ['scheduled', 'confirmed', 'pending'].includes(appointment.status) && (
+                            <Button
+                              variant="contained"
+                              color="success"
+                              size="small"
+                              startIcon={<VideocamIcon fontSize="inherit" />}
+                              sx={{ py: 0.25 }}
+                              onClick={() => handleJoinVideoCall(appointment)}
+                            >
+                              Join Video Call
+                            </Button>
+                          )}
                         </Stack>
                       </Paper>
                     ))}
@@ -2265,6 +2349,21 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                   })}
                                 >
                                   {isDoctor || isHospital ? 'Reschedule / Cancel' : 'Cancel'}
+                                </Button>
+                              </Tooltip>
+                            )}
+                            {appointment.type && appointment.type.toLowerCase().includes('video') &&
+                              ['scheduled', 'confirmed', 'pending'].includes(appointment.status) && (
+                              <Tooltip title="Join video consultation">
+                                <Button
+                                  variant="contained"
+                                  color="success"
+                                  size="small"
+                                  startIcon={<VideocamIcon fontSize="inherit" />}
+                                  sx={{ ml: 1 }}
+                                  onClick={() => handleJoinVideoCall(appointment)}
+                                >
+                                  Join Video
                                 </Button>
                               </Tooltip>
                             )}

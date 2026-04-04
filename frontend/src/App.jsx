@@ -26,6 +26,8 @@ import RequestDemo from './pages/RequestDemo';
 import LabPartner from './pages/LabPartner';
 import Labs from './pages/Labs';
 import LabPortal from './pages/LabPortal';
+import VideoCall from './pages/VideoCall';
+import ChatbotWidget from './components/ChatbotWidget';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +43,8 @@ function App() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Navigation />
+      {/* Global AI Chatbot — floats bottom-right on all pages */}
+      <ChatbotWidget />
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 1, sm: 2, md: 3 }, mt: { xs: 7, sm: 8 } }}>
         <Routes>
           <Route index element={user ? <Navigate to="/dashboard" /> : <Landing />} />
@@ -98,6 +102,7 @@ function App() {
             path="/virtual-care/center/:id"
             element={user ? <VirtualCareCenter /> : <Navigate to="/login" />}
           />
+          <Route path="/video-call" element={<VideoCall />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Box>
