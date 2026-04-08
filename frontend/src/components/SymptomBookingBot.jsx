@@ -14,24 +14,94 @@ import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
 
 // â”€â”€â”€ keyword helpers (unchanged) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const symptomToType = (text) => {
-  const l = text.toLowerCase();
-  if (l.includes('fever') || l.includes('flu') || l.includes('cough')) return 'primary-care';
-  if (l.includes('pain') || l.includes('injury')) return 'urgent consult';
-  if (l.includes('skin') || l.includes('rash')) return 'dermatology';
-  if (l.includes('heart') || l.includes('cardio')) return 'cardiology';
-  if (l.includes('diabetes') || l.includes('sugar')) return 'endocrinology';
-  return 'consult';
-};
-
+// --- keyword helpers ----------------------------------------------------------
+// Returns { specialty, label } where specialty matched against provider.specialization and provider.services[].
 const symptomToSpecialty = (text) => {
   const l = text.toLowerCase();
-  if (l.includes('heart') || l.includes('cardio') || l.includes('chest')) return 'cardiology';
-  if (l.includes('diabetes') || l.includes('thyroid') || l.includes('sugar')) return 'endocrinology';
-  if (l.includes('skin') || l.includes('rash') || l.includes('acne')) return 'dermatology';
-  if (l.includes('injury') || l.includes('fracture') || l.includes('joint')) return 'orthopedics';
-  if (l.includes('pregnan') || l.includes('gyn')) return 'ob/gyn';
-  return 'general';
+
+  if (l.includes('heart') || l.includes('cardio') || l.includes('chest pain') ||
+      l.includes('palpitation') || l.includes('hypertension') || l.includes('blood pressure') ||
+      l.includes('shortness of breath') || l.includes('angina') || l.includes('arrhythmia'))
+    return { specialty: 'cardiology', label: 'Cardiology' };
+
+  if (l.includes('kidney') || l.includes('nephro') || l.includes('renal') ||
+      l.includes('creatinine') || l.includes('dialysis') || l.includes('swollen legs') || l.includes('edema'))
+    return { specialty: 'nephrology', label: 'Nephrology' };
+
+  if (l.includes('headache') || l.includes('migraine') || l.includes('seizure') ||
+      l.includes('stroke') || l.includes('numbness') || l.includes('tremor') ||
+      l.includes('memory loss') || l.includes('neuro') || l.includes('dizziness') || l.includes('vertigo'))
+    return { specialty: 'neurology', label: 'Neurology' };
+
+  if (l.includes('bone') || l.includes('fracture') || l.includes('joint') ||
+      l.includes('arthritis') || l.includes('back pain') || l.includes('spine') ||
+      l.includes('knee') || l.includes('shoulder') || l.includes('orthop') ||
+      l.includes('injury') || l.includes('ligament') || l.includes('muscle pain'))
+    return { specialty: 'orthopedics', label: 'Orthopedics' };
+
+  if (l.includes('breathing') || l.includes('asthma') || l.includes('lungs') ||
+      l.includes('pulmon') || l.includes('chest tight') || l.includes('pneumonia') ||
+      l.includes('bronch') || l.includes('copd') || l.includes('wheezing'))
+    return { specialty: 'pulmonology', label: 'Pulmonology' };
+
+  if (l.includes('stomach') || l.includes('digestion') || l.includes('liver') ||
+      l.includes('gastro') || l.includes('vomit') || l.includes('diarrhea') ||
+      l.includes('constipat') || l.includes('abdomen') || l.includes('nausea') ||
+      l.includes('acid reflux') || l.includes('ulcer') || l.includes('hepatitis') ||
+      l.includes('jaundice') || l.includes('bloating'))
+    return { specialty: 'gastroenterology', label: 'Gastroenterology' };
+
+  if (l.includes('anxiety') || l.includes('depression') || l.includes('stress') ||
+      l.includes('mental') || l.includes('psychiatr') || l.includes('insomnia') ||
+      l.includes('panic') || l.includes('bipolar') || l.includes('mood swing'))
+    return { specialty: 'psychiatry', label: 'Psychiatry' };
+
+  if (l.includes('skin') || l.includes('rash') || l.includes('acne') ||
+      l.includes('itch') || l.includes('eczema') || l.includes('psoriasis') || l.includes('dermat'))
+    return { specialty: 'dermatology', label: 'Dermatology' };
+
+  if (l.includes('eye') || l.includes('vision') || l.includes('blur') ||
+      l.includes('ophth') || l.includes('cataract') || l.includes('glaucoma') || l.includes('retina'))
+    return { specialty: 'ophthalmology', label: 'Ophthalmology' };
+
+  if (l.includes('ear') || l.includes('nose') || l.includes('throat') ||
+      l.includes('hearing') || l.includes('sinusit') || l.includes('tonsil') || l.includes('nasal'))
+    return { specialty: 'ent', label: 'ENT (Ear, Nose & Throat)' };
+
+  if (l.includes('bladder') || l.includes('prostate') || l.includes('uti') ||
+      l.includes('urolog') || l.includes('frequent urin') || l.includes('kidney stone') ||
+      l.includes('blood in urine') || l.includes('incontinence'))
+    return { specialty: 'urology', label: 'Urology' };
+
+  if (l.includes('pregnan') || l.includes('gyn') || l.includes('period') ||
+      l.includes('menstrual') || l.includes('ovarian') || l.includes('pcos') ||
+      l.includes('uterus') || l.includes('fertility') || l.includes('menopause') || l.includes('obstet'))
+    return { specialty: 'gynecology', label: 'Gynecology & Obstetrics' };
+
+  if (l.includes('diabetes') || l.includes('thyroid') || l.includes('sugar') ||
+      l.includes('hormone') || l.includes('insulin') || l.includes('endocrin') || l.includes('metabol'))
+    return { specialty: 'endocrinology', label: 'Endocrinology' };
+
+  if (l.includes('cancer') || l.includes('tumor') || l.includes('oncol') ||
+      l.includes('chemotherapy') || l.includes('biopsy') || l.includes('lymphoma') || l.includes('leukemia'))
+    return { specialty: 'oncology', label: 'Oncology' };
+
+  if (l.includes('anemia') || l.includes('hemoglobin') || l.includes('hemato') ||
+      l.includes('platelet') || l.includes('sickle cell'))
+    return { specialty: 'hematology', label: 'Hematology' };
+
+  if (l.includes('child') || l.includes('baby') || l.includes('infant') ||
+      l.includes('pediatr') || l.includes('toddler') || l.includes('newborn'))
+    return { specialty: 'pediatrics', label: 'Pediatrics' };
+
+  return { specialty: 'general', label: 'General Medicine' };
+};
+
+const symptomToType = (text) => {
+  const { specialty } = symptomToSpecialty(text);
+  if (specialty === 'general') return 'primary-care';
+  if (['orthopedics', 'neurology'].includes(specialty)) return 'urgent consult';
+  return specialty;
 };
 
 const normalizeIntentText = (text) => {
@@ -216,11 +286,15 @@ const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
       return;
     }
     if (!symptom) return;
-    const specialty = symptomToSpecialty(symptom);
-    const filtered = doctors.filter((p) =>
-      (p.specialization || '').toLowerCase().includes(specialty) ||
-      (p.department || '').toLowerCase().includes(specialty)
-    );
+    const { specialty } = symptomToSpecialty(symptom);
+    const parseServices = (p) => { try { const raw = p.services; if (!raw) return []; if (Array.isArray(raw)) return raw; return JSON.parse(raw); } catch { return []; } };
+    const filtered = doctors.filter((p) => {
+      const specLc = (p.specialization || '').toLowerCase();
+      const deptLc = (p.department || '').toLowerCase();
+      const svcs = parseServices(p).map((s) => s.toLowerCase());
+      return specLc.includes(specialty) || deptLc.includes(specialty) ||
+             svcs.some((s) => s.includes(specialty) || specialty.includes(s));
+    });
     setProviderList(filtered.length > 0 ? filtered : doctors.slice(0, 5));
   }, [symptom, providers, departmentId]);
 
@@ -524,8 +598,8 @@ const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
     } else if (phase === 'askDate') {
       setPreferredDate(text.trim());
       nextPhase = 'pickDoctor';
-      const specialty = symptomToSpecialty(symptom);
-      const ctx = `Patient: ${patientName}, Symptom: ${symptom}, Preferred date: ${text.trim()}, Matching specialty: ${specialty}. Now present available doctors (listed separately in UI) and ask patient to tap one.`;
+      const { specialty, label: specialtyLabel } = symptomToSpecialty(symptom);
+      const ctx = `Patient: ${patientName}, Symptom: ${symptom}, Preferred date: ${text.trim()}, Matching specialty: ${specialtyLabel}. Now present available doctors (listed separately in UI) and ask patient to tap one.`;
       botReply = await askLLM([...updatedHistory], ctx);
     } else if (phase === 'confirm') {
       const ln = normalizeIntentText(input);
@@ -829,7 +903,7 @@ const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
         {/* â”€â”€ doctor picker â”€â”€ */}
         {phase === 'pickDoctor' && providerList.length > 0 && (
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>Choose a doctor:</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>{symptom ? (symptomToSpecialty(symptom).label + ' specialists matching your concern:') : 'Choose a doctor:'}</Typography>
             <Stack direction="row" flexWrap="wrap" gap={0.75} mt={0.5}>
               {providerList.map((p) => {
                 const name = p.name || p.full_name || `Dr. ${p.id}`;

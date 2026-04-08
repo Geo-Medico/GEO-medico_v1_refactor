@@ -13,6 +13,8 @@ class AppointmentModel {
     await pool.query(`
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS type VARCHAR(100);
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS appointment_id VARCHAR(24);
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS patient_name TEXT;
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS doctor_name TEXT;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_appointments_appointment_id ON appointments(appointment_id) WHERE appointment_id IS NOT NULL;
     `);
     AppointmentModel.schemaReady = true;
@@ -21,19 +23,50 @@ class AppointmentModel {
   static async create(appointmentData) {
     await AppointmentModel.ensureSchema();
 
-    const { patientId, doctorId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource } = appointmentData;
+    const { patientId, doctorId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource, status: passedStatus, patientName: passedPatientName, doctorName: passedDoctorName } = appointmentData;
     // Backward compat: old clients sent providerId for the doctor; new clients send doctorId
     const actualDoctorId = doctorId || providerId;
     const actualProviderId = doctorId ? (providerId || null) : null;
+
+    // Resolve patient display name at creation time so it survives user record deletion
+    let resolvedPatientName = passedPatientName || null;
+    if (!resolvedPatientName && patientId) {
+      try {
+        const ur = await pool.query('SELECT first_name, last_name, email FROM users WHERE id = $1', [patientId]);
+        if (ur.rows[0]) {
+          const u = ur.rows[0];
+          resolvedPatientName = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email || null;
+        }
+      } catch (_) {}
+    }
+
+    // Resolve doctor display name at creation time so it survives provider deletion
+    let resolvedDoctorName = passedDoctorName || null;
+    if (!resolvedDoctorName && actualDoctorId) {
+      try {
+        const pr = await pool.query(
+          `SELECT p.name AS doctor_name, d.name AS dept_name
+           FROM providers p
+           LEFT JOIN departments d ON d.id = $2
+           WHERE p.id = $1`,
+          [actualDoctorId, departmentId || null]
+        );
+        if (pr.rows[0]) {
+          resolvedDoctorName = pr.rows[0].dept_name
+            ? `${pr.rows[0].doctor_name} (${pr.rows[0].dept_name})`
+            : pr.rows[0].doctor_name;
+        }
+      } catch (_) {}
+    }
 
     let tries = 0;
     while (tries < 5) {
       const appointmentPublicId = AppointmentModel.generateAppointmentId();
       try {
         const result = await pool.query(
-          `INSERT INTO appointments (patient_id, doctor_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
-          [patientId, actualDoctorId, actualProviderId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId]
+          `INSERT INTO appointments (patient_id, doctor_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id, patient_name, doctor_name, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+          [patientId, actualDoctorId, actualProviderId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId, resolvedPatientName, resolvedDoctorName, passedStatus || 'pending']
         );
         return result.rows[0];
       } catch (error) {
@@ -54,58 +87,80 @@ class AppointmentModel {
   }
 
   static async list(filters = {}) {
-    let query = 'SELECT * FROM appointments WHERE 1=1';
+    let query = `SELECT a.*,
+      COALESCE(a.patient_name,
+        NULLIF(TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')), ''),
+        u.email
+      ) AS patient_display_name,
+      u.first_name AS patient_first_name,
+      u.last_name  AS patient_last_name,
+      u.email      AS patient_email,
+      u.role       AS patient_role,
+      u.avatar     AS patient_avatar_url,
+      COALESCE(
+        CASE WHEN d.name IS NOT NULL THEN p.name || ' (' || d.name || ')' ELSE p.name END,
+        a.doctor_name
+      ) AS doctor_name,
+      d.name AS department_name,
+      hp.name AS hospital_name
+    FROM appointments a
+    LEFT JOIN users       u  ON a.patient_id    = u.id
+    LEFT JOIN providers   p  ON a.doctor_id     = p.id
+    LEFT JOIN departments d  ON a.department_id = d.id
+    LEFT JOIN hospital_departments hd ON hd.department_id = a.department_id
+    LEFT JOIN providers   hp ON hp.id = COALESCE(a.hospital_id, hd.hospital_provider_id)
+    WHERE 1=1`;
     const values = [];
     let paramIndex = 1;
 
     if (filters.patientId) {
-      query += ` AND patient_id = $${paramIndex}`;
+      query += ` AND a.patient_id = $${paramIndex}`;
       values.push(filters.patientId);
       paramIndex++;
     }
 
     if (filters.doctorId || filters.providerId) {
-      query += ` AND doctor_id = $${paramIndex}`;
+      query += ` AND a.doctor_id = $${paramIndex}`;
       values.push(filters.doctorId || filters.providerId);
       paramIndex++;
     }
 
     if (filters.departmentId) {
-      query += ` AND department_id = $${paramIndex}`;
+      query += ` AND a.department_id = $${paramIndex}`;
       values.push(filters.departmentId);
       paramIndex++;
     }
 
     if (filters.hospitalId) {
-      query += ` AND hospital_id = $${paramIndex}`;
+      query += ` AND a.hospital_id = $${paramIndex}`;
       values.push(filters.hospitalId);
       paramIndex++;
     }
 
     if (filters.directOnly) {
       // Only return appointments NOT booked through a hospital department
-      query += ` AND department_id IS NULL`;
+      query += ` AND a.department_id IS NULL`;
     }
 
     if (filters.status) {
-      query += ` AND status = $${paramIndex}`;
+      query += ` AND a.status = $${paramIndex}`;
       values.push(filters.status);
       paramIndex++;
     }
 
     if (filters.dateFrom) {
-      query += ` AND appointment_date >= $${paramIndex}`;
+      query += ` AND a.appointment_date >= $${paramIndex}`;
       values.push(filters.dateFrom);
       paramIndex++;
     }
 
     if (filters.dateTo) {
-      query += ` AND appointment_date <= $${paramIndex}`;
+      query += ` AND a.appointment_date <= $${paramIndex}`;
       values.push(filters.dateTo);
       paramIndex++;
     }
 
-    query += ` ORDER BY appointment_date ASC`;
+    query += ` ORDER BY a.created_at DESC`;
 
     const result = await pool.query(query, values);
     return result.rows;
@@ -153,6 +208,12 @@ class AppointmentModel {
           break;
         case 'voiceNoteMimeType':
           column = 'voice_note_mime_type';
+          break;
+        case 'proposedTime':
+          column = 'proposed_time';
+          break;
+        case 'proposedNote':
+          column = 'proposed_note';
           break;
         default:
           column = key;

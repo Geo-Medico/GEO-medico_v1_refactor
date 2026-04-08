@@ -78,6 +78,31 @@ router.get('/pending', authMiddleware, roleMiddleware('admin'), async (req, res,
   }
 });
 
+// PATCH /me/avatar — update the authenticated user's profile photo
+router.patch('/me/avatar', authMiddleware, async (req, res, next) => {
+  try {
+    const { avatar } = req.body;
+    // Allow null/empty to clear the avatar
+    if (avatar !== null && avatar !== '' && (typeof avatar !== 'string' || !avatar.startsWith('data:image/'))) {
+      return res.status(400).json({ error: 'Invalid image data. Must be a base64 image.' });
+    }
+    const avatarValue = avatar || null;
+    // ~600 KB base64 limit keeps stored photos small (≈450 KB actual)
+    if (avatarValue && avatarValue.length > 614400) {
+      return res.status(400).json({ error: 'Image too large. Please choose a smaller photo.' });
+    }
+    const updated = await UserModel.updateAvatar(req.user.userId, avatarValue);
+    if (!updated) return res.status(404).json({ error: 'User not found' });
+    res.json({
+      success: true,
+      avatarUrl: avatarValue,
+      user: { id: updated.id, email: updated.email, firstName: updated.first_name, lastName: updated.last_name, role: updated.role, avatarUrl: avatarValue },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Get user by ID
 router.get('/:id', authMiddleware, async (req, res, next) => {
   try {
@@ -104,6 +129,7 @@ router.put(
   '/:id',
   authMiddleware,
   [
+    body('email').optional().trim().isEmail().withMessage('Invalid email address'),
     body('firstName').optional().trim().notEmpty(),
     body('lastName').optional().trim().notEmpty(),
     body('phone').optional().trim(),
@@ -124,6 +150,7 @@ router.put(
       }
 
       const updates = {
+        email: req.body.email,
         first_name: req.body.firstName,
         last_name: req.body.lastName,
         phone: req.body.phone,
@@ -148,6 +175,32 @@ router.delete('/:id', authMiddleware, roleMiddleware('admin'), async (req, res, 
     const { id } = req.params;
     await UserModel.delete(id);
     res.json({ message: 'User deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/users/:id/change-password — user changes own password (verifies current first)
+router.post('/:id/change-password', authMiddleware, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (req.user.userId !== parseInt(id) && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'currentPassword and newPassword are required.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+    const row = await pool.query('SELECT password_hash FROM users WHERE id = $1', [id]);
+    if (!row.rows[0]) return res.status(404).json({ error: 'User not found' });
+    const valid = await bcrypt.compare(currentPassword, row.rows[0].password_hash);
+    if (!valid) return res.status(401).json({ error: 'Current password is incorrect.' });
+    const hash = await bcrypt.hash(newPassword, 10);
+    await pool.query('UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [hash, id]);
+    res.json({ message: 'Password updated successfully.' });
   } catch (error) {
     next(error);
   }

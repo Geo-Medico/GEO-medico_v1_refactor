@@ -38,6 +38,10 @@ const MedicalRecords = () => {
   const [initialPatientFilterLoaded, setInitialPatientFilterLoaded] = useState(false);
   const [consentActive, setConsentActive] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
+  const [doctorServices, setDoctorServices] = useState([]);
+  const [serviceLineFilter, setServiceLineFilter] = useState('');
+  const [backfilling, setBackfilling] = useState(false);
+  const [backfillResult, setBackfillResult] = useState('');
 
   // Extract voice note from legacy description field (pre-dedicated-column records)
   const extractVoiceFromDesc = (description) => {
@@ -54,6 +58,7 @@ const MedicalRecords = () => {
     doctor: 110,
     title: 120,
     type:  68,
+    category: 90,
     diag:  140,
     notes: 140,
     voice: 130,
@@ -294,6 +299,18 @@ const MedicalRecords = () => {
         (p) => p.type === 'doctor' && p.email && user?.email && p.email.toLowerCase() === user.email.toLowerCase()
       );
       setDoctorProviderId(match ? match.id : 0);
+      // Parse and store the doctor's quick service lines for filtering
+      if (match?.services) {
+        try {
+          const raw = match.services;
+          const parsed = Array.isArray(raw) ? raw : JSON.parse(raw);
+          setDoctorServices(Array.isArray(parsed) ? parsed : []);
+        } catch {
+          setDoctorServices([]);
+        }
+      } else if (match?.specialization) {
+        setDoctorServices([match.specialization]);
+      }
     } catch (err) {
       console.warn('Could not load provider for doctor', err?.response?.status);
       setDoctorProviderId(0);
@@ -385,8 +402,78 @@ const MedicalRecords = () => {
       .join('; ');
   };
 
+  // ── infer symptom category from free text ────────────────────────────────
+  const inferCategoryFromText = (text) => {
+    const l = (text || '').toLowerCase();
+    if (/heart|cardio|chest pain|palpitation|hypertension|blood pressure|angina|arrhythmia/.test(l)) return 'Cardiac';
+    if (/kidney|nephro|renal|creatinine|dialysis|edema|swollen legs/.test(l)) return 'Nephrology';
+    if (/headache|migraine|seizure|stroke|numbness|tremor|memory loss|neuro|dizziness|vertigo/.test(l)) return 'Neurology';
+    if (/bone|fracture|joint|arthritis|back pain|spine|knee|shoulder|orthop|injury|ligament|muscle pain/.test(l)) return 'Orthopedics';
+    if (/breathing|asthma|lung|pulmon|chest tight|pneumonia|bronch|copd|wheezing/.test(l)) return 'Pulmonology';
+    if (/stomach|digestion|liver|gastro|vomit|diarrhea|constipat|abdomen|nausea|acid reflux|ulcer|hepatitis|jaundice|bloating/.test(l)) return 'Gastroenterology';
+    if (/anxiety|depression|stress|mental|psychiatr|insomnia|panic|bipolar|mood swing/.test(l)) return 'Psychiatry';
+    if (/skin|rash|acne|itch|eczema|psoriasis|dermat/.test(l)) return 'Dermatology';
+    if (/eye|vision|blur|ophth|cataract|glaucoma|retina/.test(l)) return 'Ophthalmology';
+    if (/ear|nose|throat|hearing|sinusit|tonsil|nasal/.test(l)) return 'ENT';
+    if (/bladder|prostate|uti|urolog|frequent urin|kidney stone|blood in urine|incontinence/.test(l)) return 'Urology';
+    if (/pregnan|gyn|period|menstrual|ovarian|pcos|uterus|fertility|menopause|obstet/.test(l)) return 'Gynecology';
+    if (/diabetes|thyroid|sugar|hormone|insulin|endocrin|metabol/.test(l)) return 'Endocrinology';
+    if (/cancer|tumor|oncol|chemotherapy|biopsy|lymphoma|leukemia/.test(l)) return 'Oncology';
+    if (/anemia|hemoglobin|hemato|platelet|sickle cell/.test(l)) return 'Hematology';
+    if (/child|baby|infant|pediatr|toddler|newborn/.test(l)) return 'Pediatrics';
+    if (/fever|infection|virus|bacteria|malaria|typhoid|dengue|covid|flu|sepsis|antibiotic/.test(l)) return 'Infectious Disease';
+    if (/emergency|trauma|accident|critical|icu|resuscitat|fracture|bleed/.test(l)) return 'Emergency';
+    return null;
+  };
+
+  // ── auto-detect categories for records with no category set ───────────────
+  const handleAutoDetect = async () => {
+    const uncategorised = records.filter((r) => !r.symptom_category);
+    if (!uncategorised.length) {
+      setBackfillResult('All records already have a category.');
+      return;
+    }
+    setBackfilling(true);
+    setBackfillResult('');
+    let updated = 0;
+    for (const rec of uncategorised) {
+      const combined = [rec.title, rec.description, rec.diagnosis, rec.voice_transcript, rec.ai_symptoms, rec.ai_history, rec.ai_suggested, rec.prescription_text]
+        .filter(Boolean).join(' ');
+      const category = inferCategoryFromText(combined);
+      if (category) {
+        try {
+          await api.put(`/medical-records/${rec.id}`, { symptomCategory: category });
+          updated++;
+        } catch (_) { /* skip failures */ }
+      }
+    }
+    setBackfilling(false);
+    setBackfillResult(`Auto-detected categories for ${updated} of ${uncategorised.length} records.`);
+    fetchRecords();
+  };
+
+  // ── service line fuzzy match ──────────────────────────────────────────────
+  // Matches record.symptom_category against a service line string (e.g. "Cardiac" ↔ "Cardiology")
+  const matchesServiceLine = (symptomCategory, serviceLine) => {
+    if (!serviceLine) return true;
+    if (!symptomCategory) return false;
+    const cat = symptomCategory.toLowerCase().trim();
+    const svc = serviceLine.toLowerCase().trim();
+    if (cat.includes(svc) || svc.includes(cat)) return true;
+    // stem comparison: "cardiac" ↔ "cardiology", "gynecology" ↔ "gynecology & obstetrics"
+    const stem = (s) => s.split(/[\s/&,(]+/)[0].replace(/ology$/, '').replace(/ics?$/, '').replace(/al$/, '');
+    const catStem = stem(cat);
+    const svcStem = stem(svc);
+    return catStem.length >= 3 && svcStem.length >= 3 &&
+      (catStem.startsWith(svcStem) || svcStem.startsWith(catStem));
+  };
+
+  const displayedRecords = serviceLineFilter
+    ? records.filter((r) => matchesServiceLine(r.symptom_category, serviceLineFilter))
+    : records;
+
   const handlePrint = (record) => {
-    const meds = parseField(record.medications).join(', ');
+    const meds = parseField(record.medications).join(', ') || record.prescription_text || '';
     const labs = formatLabs(record);
     const vitals = formatVitals(record);
     const date = record.visit_date || record.record_date || record.created_at;
@@ -428,7 +515,7 @@ ${header}\n` +
     const rows = [
       ['Date', 'Title', 'Type', 'Diagnosis', 'Medications', 'Description', 'Prescription', 'AI Plan'],
       ...records.map((r) => {
-        const meds = parseField(r.medications).join('; ');
+        const meds = parseField(r.medications).join('; ') || r.prescription_text || '';
         const date = r.visit_date || r.record_date || r.created_at;
         const aiPlan = r.ai_suggested || r.aiSuggested || r.description || '';
         return [
@@ -457,7 +544,7 @@ ${header}\n` +
     if (!records.length) return;
     const rowsHtml = records
       .map((r) => {
-        const meds = parseField(r.medications).join(', ');
+        const meds = parseField(r.medications).join(', ') || r.prescription_text || '';
         const labs = formatLabs(r);
         const vitals = formatVitals(r);
         const date = r.visit_date || r.record_date || r.created_at;
@@ -535,7 +622,7 @@ ${header}\n` +
             {t('records.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            View and print prescriptions, medications, and visit details.
+            {t('records.subtitle')}
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
@@ -543,43 +630,98 @@ ${header}\n` +
             <>
               <TextField
                 size="small"
-                label="Patient ID (optional)"
+                label={t('records.filter.patientId')}
                 value={patientFilter}
                 onChange={(e) => setPatientFilter(e.target.value)}
-                placeholder="Enter patient ID"
+                placeholder={t('records.filter.patientIdPh')}
               />
               <TextField
                 size="small"
-                label="Filter by patient name"
+                label={t('records.filter.patientName')}
                 value={patientNameFilter}
                 onChange={(e) => setPatientNameFilter(e.target.value)}
-                placeholder="Type a name"
+                placeholder={t('records.filter.patientNamePh')}
               />
             </>
           )}
           <Button variant="contained" size="small" onClick={fetchRecords}>
-            Load records
+            {t('records.loadBtn')}
           </Button>
           <Button variant="outlined" size="small" onClick={exportCsv} disabled={!records.length}>
-            Download CSV
+            {t('records.csv')}
           </Button>
           <Button variant="outlined" size="small" onClick={printAll} disabled={!records.length}>
-            Print / PDF
+            {t('records.print')}
           </Button>
+          {isDoctor && (
+            <Button
+              variant="outlined"
+              size="small"
+              color="secondary"
+              onClick={handleAutoDetect}
+              disabled={backfilling || !records.length}
+            >
+              {backfilling ? 'Detecting…' : '🔍 Auto-detect Categories'}
+            </Button>
+          )}
+          {backfillResult && (
+            <Typography variant="caption" color="success.main" sx={{ ml: 1 }}>
+              {backfillResult}
+            </Typography>
+          )}
         </Stack>
       </Box>
 
-      {records.length === 0 ? (
+      {/* ── Service-line filter chips (doctors only) ── */}
+      {isDoctor && doctorServices.length > 0 && (
+        <Box sx={{ mb: 2, p: 1.5, bgcolor: '#f0f7f3', borderRadius: 2, border: '1px solid #9dc3af' }}>
+          <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mr: 1 }}>
+            Filter by Service Line:
+          </Typography>
+          <Stack direction="row" spacing={0.75} flexWrap="wrap" sx={{ mt: 0.5 }}>
+            <Chip
+              label={`All Records${serviceLineFilter ? '' : ` (${records.length})`}`}
+              size="small"
+              onClick={() => setServiceLineFilter('')}
+              color={!serviceLineFilter ? 'primary' : 'default'}
+              variant={!serviceLineFilter ? 'filled' : 'outlined'}
+            />
+            {doctorServices.map((svc) => {
+              const matchCount = records.filter((r) => matchesServiceLine(r.symptom_category, svc)).length;
+              return (
+                <Chip
+                  key={svc}
+                  label={`${svc}${serviceLineFilter === svc ? ` (${matchCount})` : matchCount > 0 ? ` · ${matchCount}` : ''}`}
+                  size="small"
+                  onClick={() => setServiceLineFilter(serviceLineFilter === svc ? '' : svc)}
+                  color={serviceLineFilter === svc ? 'success' : matchCount > 0 ? 'default' : 'default'}
+                  variant={serviceLineFilter === svc ? 'filled' : 'outlined'}
+                  sx={matchCount === 0 ? { opacity: 0.45 } : {}}
+                />
+              );
+            })}
+          </Stack>
+        </Box>
+      )}
+
+      {displayedRecords.length === 0 ? (
         <Paper sx={{ p: 3, textAlign: 'center' }}>
           <Typography variant="body1" color="text.secondary">
-            {t('records.noRecords')}
+            {serviceLineFilter
+              ? `No records found for service line: ${serviceLineFilter}`
+              : t('records.noRecords')}
           </Typography>
+          {serviceLineFilter && (
+            <Button size="small" sx={{ mt: 1 }} onClick={() => setServiceLineFilter('')}>
+              Show all records
+            </Button>
+          )}
         </Paper>
       ) : isMobile ? (
         /* ── Mobile: one card per record ── */
         <Stack spacing={2}>
-          {records.map((record) => {
-            const meds = parseField(record.medications).join(', ');
+          {displayedRecords.map((record) => {
+            const meds = parseField(record.medications).join(', ') || record.prescription_text || '';
             const date = record.visit_date || record.record_date || record.created_at;
             const rx = record.prescription_text || (meds || null);
             const aiPlan = record.ai_suggested || record.aiSuggested || null;
@@ -595,6 +737,9 @@ ${header}\n` +
                     {date ? format(new Date(date), 'dd MMM yyyy') : '—'}
                   </Typography>
                   <Chip label={record.record_type || 'record'} size="small" color="primary" />
+                  {record.symptom_category && (
+                    <Chip label={record.symptom_category} size="small" color="secondary" variant="outlined" sx={{ ml: 0.5 }} />
+                  )}
                 </Stack>
                 <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 700 }}>
                   {record.title || 'Medical Record'}
@@ -603,55 +748,55 @@ ${header}\n` +
                 {/* Fields — only shown when non-empty */}
                 {isDoctor && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Patient:</strong> {getPatientLabel(patientId)}
+                    <strong>{t('records.col.patient')}:</strong> {getPatientLabel(patientId)}
                   </Typography>
                 )}
                 <Typography variant="body2" sx={{ mb: 0.5 }}>
-                  <strong>Doctor:</strong> {providerName}
+                  <strong>{t('records.col.doctor')}:</strong> {providerName}
                 </Typography>
                 {record.diagnosis && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Diagnosis:</strong> {record.diagnosis}
+                    <strong>{t('records.col.diagnosis')}:</strong> {record.diagnosis}
                   </Typography>
                 )}
                 {record.description && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Notes:</strong> {record.description}
+                    <strong>{t('records.col.notes')}:</strong> {record.description}
                   </Typography>
                 )}
                 {record.voice_transcript && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Voice Note:</strong> {record.voice_transcript}
+                    <strong>{t('records.col.voice')}:</strong> {record.voice_transcript}
                   </Typography>
                 )}
                 {vitals && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Vitals:</strong> {vitals}
+                    <strong>{t('records.col.vitals')}:</strong> {vitals}
                   </Typography>
                 )}
                 {labs && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Labs:</strong> {labs}
+                    <strong>{t('records.col.labs')}:</strong> {labs}
                   </Typography>
                 )}
                 {rx && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Prescription:</strong> {rx}
+                    <strong>{t('records.col.rx')}:</strong> {rx}
                   </Typography>
                 )}
                 {meds && meds !== rx && (
                   <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Medications:</strong> {meds}
+                    <strong>{t('records.col.meds')}:</strong> {meds}
                   </Typography>
                 )}
                 {aiPlan && (
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                    <strong>AI Plan:</strong> {aiPlan}
+                    <strong>{t('records.col.ai')}:</strong> {aiPlan}
                   </Typography>
                 )}
                 <Box sx={{ mt: 1.5 }}>
                   <Button variant="outlined" size="small" fullWidth onClick={() => handlePrint(record)}>
-                    Print / PDF
+                    {t('records.print')}
                   </Button>
                 </Box>
               </Paper>
@@ -684,6 +829,7 @@ ${header}\n` +
                 <TableCell sx={{ width: COL_WIDTHS.doctor, minWidth: COL_WIDTHS.doctor }}>{t('records.col.doctor')}</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.title, minWidth: COL_WIDTHS.title }}>{t('records.col.title')}</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.type, minWidth: COL_WIDTHS.type }}>{t('records.col.type')}</TableCell>
+                <TableCell sx={{ width: COL_WIDTHS.category, minWidth: COL_WIDTHS.category }}>Category</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.diag, minWidth: COL_WIDTHS.diag }}>{t('records.col.diagnosis')}</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.notes, minWidth: COL_WIDTHS.notes }}>{t('records.col.notes')}</TableCell>
                 <TableCell sx={{ width: COL_WIDTHS.voice, minWidth: COL_WIDTHS.voice }}>{t('records.col.voice')}</TableCell>
@@ -696,8 +842,8 @@ ${header}\n` +
               </TableRow>
             </TableHead>
             <TableBody>
-              {records.map((record, idx) => {
-                const meds = parseField(record.medications).join(', ');
+              {displayedRecords.map((record, idx) => {
+                const meds = parseField(record.medications).join(', ') || record.prescription_text || '';
                 const date = record.visit_date || record.record_date || record.created_at;
                 const rx = record.prescription_text || meds || '—';
                 const aiPlan = record.ai_suggested || record.aiSuggested || '—';
@@ -707,7 +853,7 @@ ${header}\n` +
                 const providerName = resolveProviderName(record);
                 const voiceText = record.voice_transcript || extractVoiceFromDesc(record.description) || '—';
                 const isExpanded = expandedId === record.id;
-                const colCount = 14 + (isDoctor ? 1 : 0);
+                const colCount = 15 + (isDoctor ? 1 : 0);
                 return (
                   <React.Fragment key={record.id}>
                     <TableRow
@@ -725,6 +871,7 @@ ${header}\n` +
                       <TableCell title={providerName}>{providerName}</TableCell>
                       <TableCell title={record.title || 'Record'}>{record.title || 'Record'}</TableCell>
                       <TableCell title={record.record_type || 'record'}>{record.record_type || 'record'}</TableCell>
+                      <TableCell title={record.symptom_category || ''}>{record.symptom_category || '—'}</TableCell>
                       <TableCell title={record.diagnosis || ''}>{record.diagnosis || '—'}</TableCell>
                       <TableCell title={record.description || ''}>{record.description || '—'}</TableCell>
                       <TableCell title={voiceText !== '—' ? voiceText : ''}>{voiceText}</TableCell>
@@ -778,6 +925,7 @@ ${header}\n` +
                               ['Doctor', providerName],
                               ['Title', record.title || '—'],
                               ['Type', record.record_type || '—'],
+                              ['Category', record.symptom_category || '—'],
                               ['Diagnosis', record.diagnosis || '—'],
                               ['Notes', record.description || '—'],
                               ['Voice Note', voiceText],

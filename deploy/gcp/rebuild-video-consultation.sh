@@ -43,21 +43,26 @@ COMPOSE_CMD="docker compose -f docker-compose.yml -f deploy/gcp/docker-compose.p
 # ─── 1. DB migration ─────────────────────────────────────────────────────────
 echo "▶  [1/7] Running database migration..."
 
-# Resolve DB connection from .env.production
-DB_HOST=$(grep  '^DB_HOST'     .env.production 2>/dev/null | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "localhost")
-DB_PORT=$(grep  '^DB_PORT'     .env.production 2>/dev/null | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "5432")
-DB_NAME=$(grep  '^DB_NAME'     .env.production 2>/dev/null | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "healthcare")
-DB_USER=$(grep  '^DB_USER'     .env.production 2>/dev/null | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "postgres")
-DB_PASS=$(grep  '^DB_PASSWORD' .env.production 2>/dev/null | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "")
-
 cp /tmp/video-consultation-migration.sql deploy/gcp/video-consultation-migration.sql
 
-PGPASSWORD="$DB_PASS" psql \
-  -h "$DB_HOST" \
-  -p "$DB_PORT" \
-  -U "$DB_USER" \
-  -d "$DB_NAME" \
-  -f deploy/gcp/video-consultation-migration.sql
+# Find the running Postgres container
+PG_CONTAINER=$(docker ps --format "{{.Names}}" | grep -E "postgres|db" | head -1)
+if [ -z "$PG_CONTAINER" ]; then
+  echo "    ⚠  No postgres container found — listing all containers:"
+  docker ps --format "{{.Names}}: {{.Image}}"
+  exit 1
+fi
+echo "    Using postgres container: $PG_CONTAINER"
+
+# Resolve DB creds from .env.production
+DB_NAME=$(grep -E '^(DB_NAME|POSTGRES_DB)=' .env.production 2>/dev/null | head -1 | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "healthcare")
+DB_USER=$(grep -E '^(DB_USER|POSTGRES_USER)=' .env.production 2>/dev/null | head -1 | cut -d= -f2 | tr -d '"' | tr -d "'" || echo "postgres")
+
+echo "    DB: $DB_USER@$DB_NAME"
+
+# Copy SQL into the container and execute
+docker cp deploy/gcp/video-consultation-migration.sql "$PG_CONTAINER":/tmp/video-migration.sql
+docker exec "$PG_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -f /tmp/video-migration.sql
 
 echo "    Migration complete ✓"
 

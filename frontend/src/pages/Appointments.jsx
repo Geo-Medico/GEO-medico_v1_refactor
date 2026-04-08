@@ -35,6 +35,7 @@ import {
   DialogActions,
   DialogTitle,
   DialogContentText,
+  Avatar,
   useMediaQuery,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -53,6 +54,30 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import DoctorAIAgent from '../components/DoctorAIAgent';
 import BookAppointmentDialog from '../components/BookAppointmentDialog';
+
+// ── infer symptom category from free text ────────────────────────────────────
+const inferCategoryFromText = (text) => {
+  const l = (text || '').toLowerCase();
+  if (/heart|cardio|chest pain|palpitation|hypertension|blood pressure|angina|arrhythmia/.test(l)) return 'Cardiac';
+  if (/kidney|nephro|renal|creatinine|dialysis|edema|swollen legs/.test(l)) return 'Nephrology';
+  if (/headache|migraine|seizure|stroke|numbness|tremor|memory loss|neuro|dizziness|vertigo/.test(l)) return 'Neurology';
+  if (/bone|fracture|joint|arthritis|back pain|spine|knee|shoulder|orthop|injury|ligament|muscle pain/.test(l)) return 'Orthopedics';
+  if (/breathing|asthma|lung|pulmon|chest tight|pneumonia|bronch|copd|wheezing/.test(l)) return 'Pulmonology';
+  if (/stomach|digestion|liver|gastro|vomit|diarrhea|constipat|abdomen|nausea|acid reflux|ulcer|hepatitis|jaundice|bloating/.test(l)) return 'Gastroenterology';
+  if (/anxiety|depression|stress|mental|psychiatr|insomnia|panic|bipolar|mood swing/.test(l)) return 'Psychiatry';
+  if (/skin|rash|acne|itch|eczema|psoriasis|dermat/.test(l)) return 'Dermatology';
+  if (/eye|vision|blur|ophth|cataract|glaucoma|retina/.test(l)) return 'Ophthalmology';
+  if (/ear|nose|throat|hearing|sinusit|tonsil|nasal/.test(l)) return 'ENT';
+  if (/bladder|prostate|uti|urolog|frequent urin|kidney stone|blood in urine|incontinence/.test(l)) return 'Urology';
+  if (/pregnan|gyn|period|menstrual|ovarian|pcos|uterus|fertility|menopause|obstet/.test(l)) return 'Gynecology';
+  if (/diabetes|thyroid|sugar|hormone|insulin|endocrin|metabol/.test(l)) return 'Endocrinology';
+  if (/cancer|tumor|oncol|chemotherapy|biopsy|lymphoma|leukemia/.test(l)) return 'Oncology';
+  if (/anemia|hemoglobin|hemato|platelet|sickle cell/.test(l)) return 'Hematology';
+  if (/child|baby|infant|pediatr|toddler|newborn/.test(l)) return 'Pediatrics';
+  if (/fever|infection|virus|bacteria|malaria|typhoid|dengue|covid|flu|sepsis|antibiotic/.test(l)) return 'Infectious Disease';
+  if (/emergency|trauma|accident|critical|icu|resuscitat|fracture|bleed/.test(l)) return 'Emergency';
+  return null;
+};
 
   const Appointments = () => {
     const [appointments, setAppointments] = useState([]);
@@ -94,7 +119,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const [labNotifications, setLabNotifications] = useState([]);
     const labSseRef = useRef(null);
     const [doctorNotes, setDoctorNotes] = useState('');
+    const [diagnosisText, setDiagnosisText] = useState('');
     const [prescriptionText, setPrescriptionText] = useState('');
+    const [symptomCategory, setSymptomCategory] = useState('');
     const [drOmOpen, setDrOmOpen] = useState(false);
     const [drOmAppointment, setDrOmAppointment] = useState(null);
     const [drOmInitialSymptom, setDrOmInitialSymptom] = useState('');
@@ -140,7 +167,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const navigate = useNavigate();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-    const voiceServiceUrl = import.meta.env.VITE_VOICE_SERVICE_URL || 'http://localhost:9100';
+    const voiceServiceUrl = import.meta.env.VITE_VOICE_SERVICE_URL;
     const mediaRecorderRef = useRef(null);
     const voiceChunksRef = useRef([]);
     const voiceStreamRef = useRef(null);
@@ -198,6 +225,23 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     const canCreate = ['patient', 'admin', 'staff'].includes(user?.role);
     const isDoctor = user?.role === 'doctor';
     const isHospital = user?.role === 'hospital';
+    const isPatient = user?.role === 'patient';
+
+    const [patientRespondingId, setPatientRespondingId] = useState(null);
+
+    const handlePatientRespond = async (apptId, accept) => {
+      setPatientRespondingId(apptId);
+      try {
+        await api.patch(`/appointments/${apptId}/status`, { status: accept ? 'scheduled' : 'cancelled' });
+        setAppointments((prev) =>
+          prev.map((a) => a.id === apptId ? { ...a, status: accept ? 'scheduled' : 'cancelled' } : a)
+        );
+      } catch (err) {
+        console.error('Failed to respond to proposal', err);
+      } finally {
+        setPatientRespondingId(null);
+      }
+    };
 
     const handleCancelAppointment = async (id) => {
       try {
@@ -337,7 +381,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
     }, [labTemplates]);
 
     const filteredAppointments = useMemo(() => {
-      if (statusFilter === 'upcoming') return appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted'].includes(a.status));
+      if (statusFilter === 'upcoming') return appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted', 'proposed'].includes(a.status));
       if (statusFilter === 'served') return appointments.filter((a) => ['served', 'discharged'].includes(a.status));
       if (statusFilter === 'cancelled') return appointments.filter((a) => a.status === 'cancelled');
       return appointments; // 'all'
@@ -369,6 +413,24 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       if (isDoctor && doctorProviderId !== null) {
         fetchAppointments(doctorProviderId);
       }
+    }, [doctorProviderId]);
+
+    // ── Auto go-online when doctor's provider ID is resolved ─────────────────
+    useEffect(() => {
+      if (!isDoctor || !doctorProviderId) return;
+      api.post(`/providers/${doctorProviderId}/go-online`)
+        .then(() => {
+          setIsOnlineForVideo(true);
+          heartbeatRef.current = setInterval(async () => {
+            try { await api.post(`/providers/${doctorProviderId}/heartbeat`); } catch (_) {}
+          }, 30000);
+        })
+        .catch(() => {});
+      return () => {
+        clearInterval(heartbeatRef.current);
+        api.post(`/providers/${doctorProviderId}/go-offline`).catch(() => {});
+      };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [doctorProviderId]);
 
     // ── SSE: real-time lab acceptance notifications for doctors ──────────────
@@ -630,7 +692,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         const res = await api.get('/users', { params: { role: 'patient' } });
         const users = res.data?.users || [];
         const map = users.reduce((acc, u) => {
-          acc[u.id] = `${u.first_name || u.firstName || ''} ${u.last_name || u.lastName || ''}`.trim() || u.email || `Patient ${u.id}`;
+          const name = `${u.first_name || u.firstName || ''} ${u.last_name || u.lastName || ''}`.trim() || u.email || `Patient ${u.id}`;
+          acc[u.id] = { name, avatar: u.avatar || null };
           return acc;
         }, {});
         setPatientsMap(map);
@@ -722,7 +785,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           })
         );
         const additions = results.filter(Boolean).reduce((acc, entry) => {
-          acc[entry.id] = formatPatientName(entry.user || {});
+          const u = entry.user || {};
+          acc[entry.id] = { name: formatPatientName(u), avatar: u.avatar || null };
           return acc;
         }, {});
         if (Object.keys(additions).length) {
@@ -775,11 +839,11 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           appointmentDate: new Date(formData.appointmentDate).toISOString(),
           type: formData.type,
           reason: formData.reason,
-          status: 'scheduled',
+          status: 'pending',
         };
 
         await api.post('/appointments', payload);
-        setStatus({ type: 'success', message: 'Appointment created.' });
+        setStatus({ type: 'success', message: 'Appointment request sent! Awaiting doctor approval.' });
         setFormData({ providerId: '', appointmentDate: '', type: 'consultation', reason: '' });
         setBookHospitalId('');
         setBookDeptId('');
@@ -951,12 +1015,16 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           return 'warning';
         case 'discharged':
           return 'default';
+        case 'pending':
+          return 'warning';
+        case 'proposed':
+          return 'info';
         default:
           return 'default';
       }
     };
 
-    const canEditVisit = selectedAppointment?.status === 'scheduled';
+    const canEditVisit = selectedAppointment?.status === 'scheduled' || selectedAppointment?.status === 'rescheduled';
 
     const cleanupVoiceRecorder = () => {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -1011,7 +1079,9 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
       setNearbyLabsResults([]);
       setNearbyLabsError('');
       setDoctorNotes('');
+      setDiagnosisText('');
       setPrescriptionText('');
+      setSymptomCategory('');
       resetVoiceNoteState();
     };
 
@@ -1188,6 +1258,11 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           rec = (fallback.data?.records || [])[0] || null;
         }
         setVisitRecord(rec);
+        if (rec?.diagnosis) setDiagnosisText(rec.diagnosis);
+        if (rec?.prescription_text) setPrescriptionText(rec.prescription_text);
+        if (rec?.symptom_category) {
+          setSymptomCategory(rec.symptom_category);
+        }
         if (rec?.aiSuggested || rec?.ai_suggested) {
           setAiSuggestedText(rec.aiSuggested || rec.ai_suggested);
         } else if (drOmSessionPlans[appointment.id]?.plan) {
@@ -1393,7 +1468,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         recordType: 'visit',
         title: `Visit on ${format(new Date(selectedAppointment.appointment_date), 'PPpp')}`,
         description: combinedDescription || 'Visit',
-        diagnosis: selectedAppointment.reason || undefined,
+        diagnosis: diagnosisText || selectedAppointment.reason || undefined,
         labResults: selectedLabs.length ? JSON.stringify(selectedLabs) : null,
         medications: null,
         aiSuggested: aiSuggestedText || undefined,
@@ -1403,6 +1478,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
         visitDate: visitDateStr,
         isSensitive: false,
         voiceTranscript: voiceNote.transcript || undefined,
+        symptomCategory: symptomCategory || undefined,
       };
 
       try {
@@ -1519,7 +1595,8 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           setSelectedAppointment((prev) => (prev ? { ...prev, status: 'served' } : prev));
           setAppointments((prev) => prev.map((a) => (a.id === selectedAppointment.id ? { ...a, status: 'served' } : a)));
         } catch (err) {
-          console.warn('Could not mark appointment served', err?.response?.status);
+          const msg = err?.response?.data?.error || 'Could not mark appointment as served';
+          setRecordStatus({ type: 'warning', message: `Record saved but: ${msg}` });
         }
       } catch (error) {
         const message = error.response?.data?.error || 'Could not save to medical records';
@@ -1607,7 +1684,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                 <Tooltip title={isOnlineForVideo ? 'You are online — patients can book video consultations with you. Click to go offline.' : 'Go online to accept video consultation bookings from patients.'}>
                   <Button
                     variant={isOnlineForVideo ? 'contained' : 'outlined'}
-                    color={isOnlineForVideo ? 'success' : 'default'}
+                    color={isOnlineForVideo ? 'success' : 'inherit'}
                     size="large"
                     startIcon={isOnlineForVideo ? <VideocamIcon /> : <VideocamOffIcon />}
                     onClick={toggleOnlineForVideo}
@@ -1725,7 +1802,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                   bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2', overflow: 'hidden' }}>
                                   <Typography variant="caption" sx={{ color: '#fff', fontSize: '0.6rem', display: 'block',
                                     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {format(parseISO(a.appointment_date), 'HH:mm')} {patientsMap[a.patient_id] || 'Patient'}
+                                    {format(parseISO(a.appointment_date), 'HH:mm')} {patientsMap[a.patient_id]?.name || 'Patient'}
                                   </Typography>
                                 </Box>
                               ))}
@@ -1754,7 +1831,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                 <Box sx={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0,
                                   bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2' }} />
                                 <Typography variant="body2" sx={{ minWidth: 45 }}>{format(parseISO(a.appointment_date), 'HH:mm')}</Typography>
-                                <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>{patientsMap[a.patient_id] || `#${a.patient_id}`}</Typography>
+                                <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>{patientsMap[a.patient_id]?.name || `#${a.patient_id}`}</Typography>
                                 <Typography variant="caption" color="text.secondary">{a.type}</Typography>
                                 <Chip label={a.status} size="small" sx={{ height: 18, fontSize: '0.65rem',
                                   bgcolor: STATUS_COLOR_HEX[a.status] || '#1976d2', color: '#fff' }} />
@@ -1797,7 +1874,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                         value={calDayDate}
                         onChange={(e) => setCalDayDate(e.target.value)}
                         InputLabelProps={{ shrink: true }}
-                        sx={{ width: 170 }}
+                        sx={{ width: { xs: 140, sm: 170 } }}
                       />
                       <Typography variant="body2" color="text.secondary">
                         {dayAppts.length} appointment{dayAppts.length !== 1 ? 's' : ''}
@@ -1808,7 +1885,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     </Stack>
                     <Box sx={{ position: 'relative', display: 'flex' }}>
                       {/* Hour labels */}
-                      <Box sx={{ width: 48, flexShrink: 0 }}>
+                      <Box sx={{ width: { xs: 36, sm: 48 }, flexShrink: 0 }}>
                         {HOURS.map((h) => (
                           <Box key={h} sx={{ height: SLOT_H, display: 'flex', alignItems: 'flex-start', pt: 0.25 }}>
                             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
@@ -1851,7 +1928,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           >
                             <Typography variant="caption" sx={{ color: '#fff', fontWeight: 600, display: 'block',
                               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>
-                              {format(parseISO(a.appointment_date), 'HH:mm')} — {patientsMap[a.patient_id] || `Patient #${a.patient_id}`}
+                              {format(parseISO(a.appointment_date), 'HH:mm')} — {patientsMap[a.patient_id]?.name || `Patient #${a.patient_id}`}
                             </Typography>
                             {a.height > 28 && (
                               <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.85)', display: 'block',
@@ -1884,29 +1961,29 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                   <Box>
                     {/* Filters */}
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap' }}>
-                      <TextField select label="Status" size="small" value={apptFilter.status} sx={{ minWidth: 130 }}
+                      <TextField select label="Status" size="small" value={apptFilter.status} sx={{ minWidth: { xs: 'unset', sm: 130 }, width: { xs: '100%', sm: 'auto' } }}
                         onChange={(e) => setApptFilter((f) => ({ ...f, status: e.target.value }))}>
                         <MenuItem value="all">All statuses</MenuItem>
                         {['scheduled', 'served', 'admitted', 'discharged', 'cancelled', 'pending'].map((s) => (
                           <MenuItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</MenuItem>
                         ))}
                       </TextField>
-                      <TextField select label="Hospital" size="small" value={apptFilter.hospital} sx={{ minWidth: 180 }}
+                      <TextField select label="Hospital" size="small" value={apptFilter.hospital} sx={{ minWidth: { xs: 'unset', sm: 180 }, width: { xs: '100%', sm: 'auto' } }}
                         onChange={(e) => setApptFilter((f) => ({ ...f, hospital: e.target.value }))}>
                         <MenuItem value="">All hospitals</MenuItem>
                         {allHospitals.map((hid) => (
                           <MenuItem key={hid} value={String(hid)}>{hospitalMap[hid] || `Hospital #${hid}`}</MenuItem>
                         ))}
                       </TextField>
-                      <TextField select label="Type" size="small" value={apptFilter.type} sx={{ minWidth: 150 }}
+                      <TextField select label="Type" size="small" value={apptFilter.type} sx={{ minWidth: { xs: 'unset', sm: 150 }, width: { xs: '100%', sm: 'auto' } }}
                         onChange={(e) => setApptFilter((f) => ({ ...f, type: e.target.value }))}>
                         <MenuItem value="">All types</MenuItem>
                         {allTypes.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
                       </TextField>
-                      <TextField label="From" type="date" size="small" value={apptFilter.dateFrom} sx={{ width: 150 }}
+                      <TextField label="From" type="date" size="small" value={apptFilter.dateFrom} sx={{ width: { xs: '100%', sm: 150 } }}
                         InputLabelProps={{ shrink: true }}
                         onChange={(e) => setApptFilter((f) => ({ ...f, dateFrom: e.target.value }))} />
-                      <TextField label="To" type="date" size="small" value={apptFilter.dateTo} sx={{ width: 150 }}
+                      <TextField label="To" type="date" size="small" value={apptFilter.dateTo} sx={{ width: { xs: '100%', sm: 150 } }}
                         InputLabelProps={{ shrink: true }}
                         onChange={(e) => setApptFilter((f) => ({ ...f, dateTo: e.target.value }))} />
                       <Button size="small" variant="text" onClick={() => setApptFilter({ status: 'all', hospital: '', type: '', dateFrom: '', dateTo: '' })}>
@@ -1930,9 +2007,14 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           <Typography variant="body2" sx={{ minWidth: 120, fontWeight: 500 }}>
                             {format(parseISO(a.appointment_date), 'dd MMM yyyy, HH:mm')}
                           </Typography>
-                          <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>
-                            {patientsMap[a.patient_id] || `Patient #${a.patient_id}`}
-                          </Typography>
+                          <Stack direction="row" spacing={0.75} alignItems="center" sx={{ flex: 1 }}>
+                            <Avatar src={patientsMap[a.patient_id]?.avatar || undefined} sx={{ width: 26, height: 26, fontSize: '0.7rem' }}>
+                              {(patientsMap[a.patient_id]?.name || 'P')[0]?.toUpperCase()}
+                            </Avatar>
+                            <Typography variant="body2" fontWeight={500}>
+                              {patientsMap[a.patient_id]?.name || `Patient #${a.patient_id}`}
+                            </Typography>
+                          </Stack>
                           <Typography variant="caption" color="text.secondary" sx={{ minWidth: 80 }}>
                             {a.type}
                           </Typography>
@@ -2025,7 +2107,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                   Next appointment: {format(parseISO(nextAppt.appointment_date), 'EEE dd MMM yyyy, HH:mm')}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                                  {patientsMap[nextAppt.patient_id] || `Patient #${nextAppt.patient_id}`} · {nextAppt.type}
+                                  {patientsMap[nextAppt.patient_id]?.name || `Patient #${nextAppt.patient_id}`} · {nextAppt.type}
                                 </Typography>
                               </Box>
                             )}
@@ -2068,7 +2150,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                 {!isDoctor && (
                   <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
                     {[
-                      { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted'].includes(a.status)).length})` },
+                      { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted', 'proposed'].includes(a.status)).length})` },
                       { key: 'served', label: `Served (${appointments.filter((a) => ['served', 'discharged'].includes(a.status)).length})` },
                       { key: 'cancelled', label: `Cancelled (${appointments.filter((a) => a.status === 'cancelled').length})` },
                       { key: 'all', label: `All (${appointments.length})` },
@@ -2097,6 +2179,16 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                             {appointment.status === 'admitted' && admissionsMap[appointment.id] && (
                               <Chip label={`Bed ${admissionsMap[appointment.id].bed_number}`} size="small" variant="outlined" color="warning" />
                             )}
+                            {appointment.status === 'proposed' && appointment.proposed_time && (
+                              <Typography variant="caption" color="info.main" textAlign="right">
+                                New time: {format(new Date(appointment.proposed_time), 'dd MMM, h:mm a')}
+                              </Typography>
+                            )}
+                            {appointment.status === 'proposed' && appointment.proposed_note && (
+                              <Typography variant="caption" color="text.secondary" textAlign="right" noWrap sx={{ maxWidth: 160 }}>
+                                {appointment.proposed_note}
+                              </Typography>
+                            )}
                           </Stack>
                         </Stack>
                         <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
@@ -2105,7 +2197,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                         <Box sx={{ mt: 0.75 }}>
                           {isDoctor ? (
                             <Typography variant="body2">
-                              <strong>Patient:</strong> {patientsMap[appointment.patient_id] || appointment.patient_id}
+                              <strong>Patient:</strong> {patientsMap[appointment.patient_id]?.name || appointment.patient_id}
                             </Typography>
                           ) : (
                             <Stack spacing={0}>
@@ -2185,6 +2277,29 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                               {isDoctor || isHospital ? 'Reschedule' : 'Cancel'}
                             </Button>
                           )}
+                          {/* Patient: Accept or Decline a doctor-proposed reschedule */}
+                          {isPatient && appointment.status === 'proposed' && (
+                            <>
+                              <Button
+                                variant="outlined" color="error" size="small"
+                                disabled={patientRespondingId === appointment.id}
+                                sx={{ py: 0.25, fontSize: '0.7rem' }}
+                                onClick={() => handlePatientRespond(appointment.id, false)}
+                              >
+                                Decline
+                              </Button>
+                              <Button
+                                variant="contained" color="primary" size="small"
+                                disabled={patientRespondingId === appointment.id}
+                                sx={{ py: 0.25, fontSize: '0.7rem' }}
+                                onClick={() => handlePatientRespond(appointment.id, true)}
+                              >
+                                {patientRespondingId === appointment.id
+                                  ? <CircularProgress size={12} sx={{ color: 'white' }} />
+                                  : 'Accept'}
+                              </Button>
+                            </>
+                          )}
                           {/* Join Video Call button */}
                           {appointment.type && appointment.type.toLowerCase().includes('video') &&
                             ['scheduled', 'confirmed', 'pending'].includes(appointment.status) && (
@@ -2218,6 +2333,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                         {isDoctor ? <TableCell>{t('appt.col.patient')}</TableCell> : <TableCell>{t('appt.col.provider')}</TableCell>}
                         <TableCell>{t('appt.col.reason')}</TableCell>
                         <TableCell>{t('appt.col.status')}</TableCell>
+                        <TableCell>Booking</TableCell>
                         {isDoctor && <TableCell>Dr Om</TableCell>}
                         {isDoctor && <TableCell>{t('appt.col.consent')}</TableCell>}
                         {isDoctor && <TableCell>{t('appt.col.visit')}</TableCell>}
@@ -2232,7 +2348,19 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                           </TableCell>
                           <TableCell>{appointment.type}</TableCell>
                           {isDoctor ? (
-                            <TableCell>{patientsMap[appointment.patient_id] || appointment.patient_id}</TableCell>
+                            <TableCell>
+                              <Stack direction="row" spacing={1} alignItems="center">
+                                <Avatar
+                                  src={patientsMap[appointment.patient_id]?.avatar || undefined}
+                                  sx={{ width: 32, height: 32, fontSize: '0.8rem' }}
+                                >
+                                  {(patientsMap[appointment.patient_id]?.name || 'P')[0]?.toUpperCase()}
+                                </Avatar>
+                                <Typography variant="body2">
+                                  {patientsMap[appointment.patient_id]?.name || appointment.patient_id}
+                                </Typography>
+                              </Stack>
+                            </TableCell>
                           ) : (
                             <TableCell>
                               <Stack spacing={0.25}>
@@ -2264,7 +2392,30 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                   Discharged {format(new Date(appointment.updated_at), 'dd MMM yyyy')}
                                 </Typography>
                               )}
+                              {appointment.status === 'proposed' && appointment.proposed_time && (
+                                <Typography variant="caption" color="info.main">
+                                  New time: {format(new Date(appointment.proposed_time), 'dd MMM, h:mm a')}
+                                </Typography>
+                              )}
+                              {appointment.status === 'proposed' && appointment.proposed_note && (
+                                <Typography variant="caption" color="text.secondary">
+                                  {appointment.proposed_note}
+                                </Typography>
+                              )}
                             </Stack>
+                          </TableCell>
+                          <TableCell>
+                            {(appointment.appointment_source === 'department' || appointment.department_id) ? (
+                              <Typography variant="caption" sx={{ fontSize: '0.75rem', color: '#0984e3', fontWeight: 600, lineHeight: 1.4 }}>
+                                {[appointment.hospital_name, appointment.department_name].filter(Boolean).join(' › ') || '—'}
+                              </Typography>
+                            ) : (
+                              <Chip
+                                label="Individual/Clinical"
+                                size="small"
+                                sx={{ height: 22, fontSize: '0.65rem', fontWeight: 600, bgcolor: '#e8faf5', color: '#00b894' }}
+                              />
+                            )}
                           </TableCell>
                           {isDoctor && (
                             <TableCell>
@@ -2367,6 +2518,32 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                                 </Button>
                               </Tooltip>
                             )}
+                            {/* Patient: Accept or Decline a doctor-proposed reschedule */}
+                            {isPatient && appointment.status === 'proposed' && (
+                              <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
+                                <Tooltip title="Decline proposed time">
+                                  <Button
+                                    variant="outlined" color="error" size="small"
+                                    disabled={patientRespondingId === appointment.id}
+                                    startIcon={<CancelIcon fontSize="inherit" />}
+                                    onClick={() => handlePatientRespond(appointment.id, false)}
+                                  >
+                                    Decline
+                                  </Button>
+                                </Tooltip>
+                                <Tooltip title="Accept proposed time — confirms your appointment">
+                                  <Button
+                                    variant="contained" color="primary" size="small"
+                                    disabled={patientRespondingId === appointment.id}
+                                    onClick={() => handlePatientRespond(appointment.id, true)}
+                                  >
+                                    {patientRespondingId === appointment.id
+                                      ? <CircularProgress size={14} sx={{ color: 'white' }} />
+                                      : 'Accept Time'}
+                                  </Button>
+                                </Tooltip>
+                              </Stack>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -2423,7 +2600,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
           </Dialog>
         )}
 
-        <Drawer anchor="right" open={Boolean(selectedAppointment)} onClose={closeVisit}>
+        <Drawer anchor="right" open={Boolean(selectedAppointment)} onClose={closeVisit} disableEnforceFocus>
           <Box sx={{ width: { xs: '100vw', sm: 420 }, p: { xs: 2, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Box>
@@ -2444,7 +2621,7 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
             {selectedAppointment && (
               <Stack spacing={1.5}>
                 <Typography variant="subtitle2" color="text.secondary">
-                  Patient: {patientsMap[selectedAppointment.patient_id] || selectedAppointment.patient_id}
+                  Patient: {patientsMap[selectedAppointment.patient_id]?.name || selectedAppointment.patient_id}
                 </Typography>
                 <Typography variant="subtitle2" color="text.secondary">
                   Type: {selectedAppointment.type || 'consultation'}
@@ -2490,6 +2667,15 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                 </Grid>
 
                   <Divider />
+                  <Typography variant="subtitle1">Diagnosis</Typography>
+                  <TextField
+                    fullWidth
+                    placeholder="Enter clinical diagnosis"
+                    value={diagnosisText}
+                    onChange={(e) => setDiagnosisText(e.target.value)}
+                    disabled={!canEditVisit}
+                  />
+
                   <Typography variant="subtitle1">Doctor notes</Typography>
                   <TextField
                     fullWidth
@@ -2497,9 +2683,47 @@ import BookAppointmentDialog from '../components/BookAppointmentDialog';
                     minRows={3}
                     placeholder="Assessment, plan, or observations"
                     value={doctorNotes}
-                    onChange={(e) => setDoctorNotes(e.target.value)}
+                    onChange={(e) => {
+                      setDoctorNotes(e.target.value);
+                      if (!symptomCategory) {
+                        const detected = inferCategoryFromText(e.target.value);
+                        if (detected) setSymptomCategory(detected);
+                      }
+                    }}
                     disabled={!canEditVisit}
                   />
+
+                  <TextField
+                    select
+                    size="small"
+                    label="Symptom Category"
+                    value={symptomCategory}
+                    onChange={(e) => setSymptomCategory(e.target.value)}
+                    disabled={!canEditVisit}
+                    sx={{ maxWidth: 260 }}
+                    helperText="Select the clinical body-system category"
+                  >
+                    <MenuItem value="">— General / Unspecified —</MenuItem>
+                    <MenuItem value="Cardiac">Cardiac</MenuItem>
+                    <MenuItem value="Nephrology">Nephrology</MenuItem>
+                    <MenuItem value="Neurology">Neurology</MenuItem>
+                    <MenuItem value="Orthopedics">Orthopedics</MenuItem>
+                    <MenuItem value="Pulmonology">Pulmonology</MenuItem>
+                    <MenuItem value="Gastroenterology">Gastroenterology</MenuItem>
+                    <MenuItem value="Psychiatry">Psychiatry</MenuItem>
+                    <MenuItem value="Dermatology">Dermatology</MenuItem>
+                    <MenuItem value="Ophthalmology">Ophthalmology</MenuItem>
+                    <MenuItem value="ENT">ENT (Ear, Nose & Throat)</MenuItem>
+                    <MenuItem value="Urology">Urology</MenuItem>
+                    <MenuItem value="Gynecology">Gynecology & Obstetrics</MenuItem>
+                    <MenuItem value="Endocrinology">Endocrinology</MenuItem>
+                    <MenuItem value="Oncology">Oncology</MenuItem>
+                    <MenuItem value="Hematology">Hematology</MenuItem>
+                    <MenuItem value="Pediatrics">Pediatrics</MenuItem>
+                    <MenuItem value="Infectious Disease">Infectious Disease</MenuItem>
+                    <MenuItem value="Emergency">Emergency</MenuItem>
+                    <MenuItem value="General">General Medicine</MenuItem>
+                  </TextField>
 
                   <Typography variant="subtitle1">Voice note</Typography>
                   <Stack spacing={1.5}>

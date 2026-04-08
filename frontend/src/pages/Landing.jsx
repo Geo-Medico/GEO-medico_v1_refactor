@@ -18,6 +18,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import PersonaRouterBot from '../components/PersonaRouterBot';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import api from '../utils/api';
 
 const TEAL = '#00796B';
 const TEAL_DARK = '#004D40';
@@ -88,7 +89,14 @@ const Landing = () => {
   const [botOpen, setBotOpen] = useState(false);
   const [geoConfig, setGeoConfig] = useState(GEO_CONFIG._DEFAULT);
   const [taglineVisible, setTaglineVisible] = useState(false);
+  const [doctors, setDoctors] = useState([]);
   const prevCountry = useRef(null);
+
+  useEffect(() => {
+    api.get('/providers/directory').then((r) => {
+      if (r.data?.providers?.length) setDoctors(r.data.providers);
+    }).catch(() => {});
+  }, []);
 
   // Detect country from IP → reveal geo tagline
   useEffect(() => {
@@ -128,7 +136,7 @@ const Landing = () => {
     { value: '8,400+', label: t('landing.stats.doctors') },
     { value: '120+',   label: t('landing.stats.hospitals') },
     { value: '99.9%',  label: t('landing.stats.uptime') },
-    { value: '4',      label: t('landing.stats.languages') },
+    { value: '12',     label: t('landing.stats.languages') },
   ];
 
   const trustItems = [
@@ -144,50 +152,50 @@ const Landing = () => {
       id: 'patient',
       title: t('landing.audience.patient.title'),
       desc:  t('landing.audience.patient.desc'),
-      icon:  <GroupIcon sx={{ fontSize: 32, color: TEAL }} />,
+      icon:  <GroupIcon sx={{ fontSize: 32, color: '#3B6EA5' }} />,
       chips: t('landing.audience.patient.chips', { returnObjects: true }) || [],
       loginPath: '/login?persona=patient',
-      bg: TEAL_LIGHT, accent: TEAL,
+      bg: '#fff', accent: '#3B6EA5',
       cta: t('landing.audience.patient.cta'),
     },
     {
       id: 'doctor',
       title: t('landing.audience.doctor.title'),
       desc:  t('landing.audience.doctor.desc'),
-      icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: '#1565C0' }} />,
+      icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: '#1E4D8C' }} />,
       chips: t('landing.audience.doctor.chips', { returnObjects: true }) || [],
       loginPath: '/login?persona=doctor',
-      bg: '#E3F2FD', accent: '#1565C0',
+      bg: '#fff', accent: '#1E4D8C',
       cta: t('landing.audience.doctor.cta'),
     },
     {
       id: 'hospital',
       title: t('landing.audience.hospital.title'),
       desc:  t('landing.audience.hospital.desc'),
-      icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: CORAL }} />,
+      icon:  <LocalHospitalIcon sx={{ fontSize: 32, color: '#0D6E7A' }} />,
       chips: t('landing.audience.hospital.chips', { returnObjects: true }) || [],
-      loginPath: '/request-demo',
-      bg: '#FFF3E0', accent: CORAL,
+      loginPath: '/hospital-partner',
+      bg: '#fff', accent: '#0D6E7A',
       cta: t('landing.audience.hospital.cta'),
     },
     {
       id: 'partner',
       title: t('landing.audience.partner.title'),
       desc:  t('landing.audience.partner.desc'),
-      icon:  <ScienceIcon sx={{ fontSize: 32, color: '#6A1B9A' }} />,
+      icon:  <ScienceIcon sx={{ fontSize: 32, color: '#1E7A4A' }} />,
       chips: t('landing.audience.partner.chips', { returnObjects: true }) || [],
       loginPath: '/lab-partner',
-      bg: '#F3E5F5', accent: '#6A1B9A',
+      bg: '#fff', accent: '#1E7A4A',
       cta: t('landing.audience.partner.cta'),
     },
     {
       id: 'virtualcare',
       title: t('landing.audience.virtualcare.title'),
       desc:  t('landing.audience.virtualcare.desc'),
-      icon:  <VideocamIcon sx={{ fontSize: 32, color: '#00838F' }} />,
+      icon:  <VideocamIcon sx={{ fontSize: 32, color: '#4A4FA8' }} />,
       chips: t('landing.audience.virtualcare.chips', { returnObjects: true }) || [],
       loginPath: '/register?role=virtualcare_admin',
-      bg: '#E0F7FA', accent: '#00838F',
+      bg: '#fff', accent: '#4A4FA8',
       cta: t('landing.audience.virtualcare.cta'),
     },
   ];
@@ -300,11 +308,6 @@ const Landing = () => {
                     '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.08)' } }}>
                   {t('landing.cta.register')}
                 </Button>
-                <Button variant="text" size="large" onClick={() => navigate('/department/access')}
-                  sx={{ color: 'rgba(255,255,255,0.7)', fontWeight: 500,
-                    '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.06)' } }}>
-                  {t('landing.cta.department')} →
-                </Button>
               </Stack>
             </Grid>
             <Grid item xs={12} md={5}>
@@ -323,6 +326,53 @@ const Landing = () => {
           </Grid>
         </Container>
       </Box>
+
+      {/* DOCTOR MARQUEE */}
+      {doctors.length > 0 && (
+        <Box sx={{ bgcolor: '#F0F4F8', borderTop: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', py: 1, overflow: 'hidden' }}>
+          <Stack direction="row" alignItems="center" spacing={0}>
+            <Box sx={{ flexShrink: 0, px: 2, borderRight: '2px solid #CBD5E1' }}>
+              <Typography variant="caption" fontWeight={700} sx={{ color: NAVY, letterSpacing: 1, textTransform: 'uppercase', fontSize: '0.7rem' }}>
+                Onboarded Doctors
+              </Typography>
+            </Box>
+            <Box sx={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  gap: 4,
+                  animation: 'marqueeScroll 30s linear infinite',
+                  '&:hover': { animationPlayState: 'paused' },
+                  '@keyframes marqueeScroll': {
+                    '0%': { transform: 'translateX(0%)' },
+                    '100%': { transform: 'translateX(-50%)' },
+                  },
+                  width: 'max-content',
+                }}
+              >
+                {[...doctors, ...doctors].map((doc, i) => (
+                  <Stack key={i} direction="row" alignItems="center" spacing={0.75} sx={{ flexShrink: 0 }}>
+                    <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#3B6EA5' }} />
+                    <Typography variant="caption" sx={{ color: NAVY, fontWeight: 600, fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                      Dr. {doc.name}
+                    </Typography>
+                    {doc.specialization && (
+                      <Typography variant="caption" sx={{ color: GRAY, fontSize: '0.72rem', whiteSpace: 'nowrap' }}>
+                        · {doc.specialization}
+                      </Typography>
+                    )}
+                    {doc.city && (
+                      <Typography variant="caption" sx={{ color: GRAY, fontSize: '0.72rem', whiteSpace: 'nowrap' }}>
+                        · {doc.city}
+                      </Typography>
+                    )}
+                  </Stack>
+                ))}
+              </Box>
+            </Box>
+          </Stack>
+        </Box>
+      )}
 
       {/* TRUST BAR */}
       <Box sx={{ bgcolor: '#fff', borderBottom: '1px solid #E8ECF0', py: 1.5 }}>
@@ -354,10 +404,10 @@ const Landing = () => {
             <Grid item xs={12} sm={6} md={3} key={card.id}>
               <Paper elevation={0} sx={{
                 height: '100%', p: 3, borderRadius: 3,
-                border: `1px solid ${card.accent}30`, bgcolor: card.bg,
-                borderLeft: `4px solid ${card.accent}`,
+                border: '1px solid #E8ECF0', bgcolor: card.bg,
+                borderTop: `3px solid ${card.accent}`,
                 transition: 'transform 0.2s, box-shadow 0.2s',
-                '&:hover': { transform: 'translateY(-5px)', boxShadow: `0 12px 32px ${card.accent}25` },
+                '&:hover': { transform: 'translateY(-5px)', boxShadow: '0 8px 24px rgba(0,0,0,0.08)' },
                 display: 'flex', flexDirection: 'column', gap: 1.5,
               }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -399,7 +449,7 @@ const Landing = () => {
                 direction={row.flip ? 'row-reverse' : 'row'}>
                 <Grid item xs={12} md={6}>
                   <Box sx={{
-                    borderRadius: 4, overflow: 'hidden', height: 300,
+                    borderRadius: 4, overflow: 'hidden', height: { xs: 200, sm: 250, md: 300 },
                     backgroundImage: `url(${row.image})`,
                     backgroundSize: 'cover', backgroundPosition: 'center',
                     boxShadow: '0 16px 40px rgba(0,0,0,0.12)',
@@ -446,7 +496,7 @@ const Landing = () => {
                   cursor: sec.key === 'lab' ? 'pointer' : 'default',
                   '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 28px rgba(0,0,0,0.10)' },
                 }}>
-                <Box sx={{ height: 120,
+                <Box sx={{ height: { xs: 160, sm: 120 },
                   backgroundImage: `linear-gradient(180deg,rgba(0,0,0,0.2),rgba(0,0,0,0.5)),url(${sec.image})`,
                   backgroundSize: 'cover', backgroundPosition: 'center',
                   display: 'flex', alignItems: 'flex-end', px: 2, pb: 1.5 }}>

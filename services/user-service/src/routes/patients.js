@@ -160,9 +160,8 @@ router.put(
         try {
           await Promise.all(downstream);
         } catch (err) {
-          err.status = err.status || 502;
-          err.message = err.message || 'Failed to update linked medical records.';
-          throw err;
+          // Sync failure is non-fatal — profile data was already saved to DB.
+          console.warn('[patient-health] Medical records sync failed (non-fatal):', err.message);
         }
       }
 

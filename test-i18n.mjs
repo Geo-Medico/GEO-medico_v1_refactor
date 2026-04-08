@@ -1,0 +1,1 @@
+﻿import i18n from "./frontend/src/i18n.js"; console.log("OK");

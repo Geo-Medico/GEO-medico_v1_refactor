@@ -61,6 +61,12 @@ const Register = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
+  React.useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const roleParam = params.get('role');
+    if (roleParam) setFormData((prev) => ({ ...prev, role: roleParam }));
+  }, [location.search]);
+
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     // Reset validation if user edits the registration number

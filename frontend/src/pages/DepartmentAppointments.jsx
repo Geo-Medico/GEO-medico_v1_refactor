@@ -51,8 +51,14 @@ const STATUS_COLORS = {
 
 const CRITICALITY_COLORS = { LOW: 'default', MEDIUM: 'info', HIGH: 'warning', CRITICAL: 'error' };
 
+const toSlug = (name) => (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+const getDeptIdFromToken = (token) => {
+  try { return JSON.parse(atob(token.split('.')[1])).departmentId; } catch { return null; }
+};
+
 const DepartmentAppointments = () => {
-  const { departmentId } = useParams();
+  const { departmentSlug } = useParams();
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState([]);
@@ -129,16 +135,22 @@ const DepartmentAppointments = () => {
   const [drOmSessionPlans, setDrOmSessionPlans] = useState({});
 
   const token = localStorage.getItem('deptToken');
-  const storedDept = localStorage.getItem('deptDepartmentId');
+  // Use deptId from JWT — authoritative even when localStorage is stale from a prior session
+  const storedDeptId = getDeptIdFromToken(token) || localStorage.getItem('deptDepartmentId');
 
   useEffect(() => {
-    if (!token || storedDept !== String(departmentId)) {
-      navigate(`/department/${departmentId}/login`);
+    const storedName = localStorage.getItem('deptDepartmentName');
+    const storedSlug = localStorage.getItem('deptDepartmentSlug') || toSlug(storedName);
+    if (!token || storedSlug !== departmentSlug) {
+      navigate(`/department/${departmentSlug}/login`);
       return;
     }
+    // Sync localStorage with authoritative JWT value
+    const jwtDeptId = getDeptIdFromToken(token);
+    if (jwtDeptId) localStorage.setItem('deptDepartmentId', String(jwtDeptId));
     fetchProviders();
     fetchAppointments();
-  }, [departmentId]);
+  }, [departmentSlug]);
 
   const authHeaders = { Authorization: `Bearer ${token}` };
 
@@ -146,7 +158,7 @@ const DepartmentAppointments = () => {
     try {
       // Fetch doctors/providers belonging to this department
       const res = await deptApi.get('/providers', {
-        params: { departmentId, type: 'doctor' },
+        params: { departmentId: storedDeptId, type: 'doctor' },
         headers: authHeaders,
       });
       setProviders(res.data?.providers || []);
@@ -159,29 +171,25 @@ const DepartmentAppointments = () => {
     setLoading(true);
     try {
       const res = await deptApi.get('/appointments', {
-        params: { departmentId },
+        params: { departmentId: storedDeptId },
         headers: authHeaders,
       });
       let list = res.data?.appointments || [];
       list.sort((a, b) => new Date(b.appointment_date) - new Date(a.appointment_date));
 
-      // Enrich with patient names
-      const uniquePatientIds = [...new Set(list.map((a) => a.patient_id).filter(Boolean))];
-      if (uniquePatientIds.length > 0) {
-        const nameMap = {};
-        await Promise.allSettled(
-          uniquePatientIds.map(async (pid) => {
-            try {
-              const r = await deptApi.get(`/users/${pid}`, { headers: authHeaders });
-              const u = r.data?.user || r.data;
-              if (u) {
-                nameMap[pid] = `${u.first_name || u.firstName || ''} ${u.last_name || u.lastName || ''}`.trim() || u.email || `#${pid}`;
-              }
-            } catch (_) {}
-          })
-        );
-        list = list.map((a) => ({ ...a, patientName: nameMap[a.patient_id] || `#${a.patient_id}` }));
-      }
+      // Build patientName from the JOIN fields returned by the API
+      // patient_display_name = COALESCE(stored patient_name, joined user name, email)
+      list = list.map((a) => ({
+        ...a,
+        patientName: a.patient_display_name ||
+          a.patientName ||
+          `${a.patient_first_name || ''} ${a.patient_last_name || ''}`.trim() ||
+          a.patient_email ||
+          `#${a.patient_id}`,
+        // doctor_name already includes dept context from backend COALESCE
+        doctorName: a.doctor_name || null,
+        departmentName: a.department_name || null,
+      }));
 
       setAppointments(list);
 
@@ -326,7 +334,7 @@ const DepartmentAppointments = () => {
           appointmentDate: new Date(followUpDateTime).toISOString(),
           type: 'follow-up',
           reason: `Follow-up after discharge${dischargeDialog.dischargeDiagnosis ? ': ' + dischargeDialog.dischargeDiagnosis : ''}`,
-          departmentId: Number(departmentId),
+          departmentId: Number(storedDeptId),
         }, { headers: authHeaders }).catch(() => {});
         fetchAppointments();
       }
@@ -428,6 +436,8 @@ const DepartmentAppointments = () => {
       if (!patientId) throw new Error('Could not resolve patient');
 
       // Step 2: create appointment
+      // Pass resolved names so they are stored permanently (survive user/provider deletion)
+      const selectedProvider = providers.find((p) => String(p.id) === String(bookForm.providerId));
       await deptApi.post(
         '/appointments',
         {
@@ -436,7 +446,12 @@ const DepartmentAppointments = () => {
           appointmentDate: new Date(bookForm.appointmentDate).toISOString(),
           type: bookForm.type || 'consultation',
           reason: bookForm.reason,
-          departmentId: Number(departmentId),
+          departmentId: Number(storedDeptId),
+          appointmentSource: 'department',
+          patientName: bookForm.patientName.trim() || undefined,
+          doctorName: selectedProvider
+            ? `${selectedProvider.name || selectedProvider.email}${localStorage.getItem('deptDepartmentName') ? ` (${localStorage.getItem('deptDepartmentName')})` : ''}`
+            : undefined,
         },
         { headers: authHeaders }
       );
@@ -702,14 +717,14 @@ const DepartmentAppointments = () => {
           <Box>
             <Typography variant="h5">Appointments</Typography>
             <Typography variant="body2" color="text.secondary">
-              Department ID: {departmentId} &mdash; {localStorage.getItem('deptDepartmentName') || ''}
+              {localStorage.getItem('deptDepartmentName') || departmentSlug}
             </Typography>
           </Box>
           <Stack direction="row" spacing={1}>
             <Button variant="contained" onClick={() => { setBookKey((k) => k + 1); setBookOpen(true); }}>
               + Book Appointment
             </Button>
-            <Button variant="outlined" onClick={() => navigate(`/department/${departmentId}/dashboard`)}>
+            <Button variant="outlined" onClick={() => navigate(`/department/${departmentSlug}/dashboard`)}>
               Dashboard
             </Button>
           </Stack>
@@ -806,17 +821,22 @@ const DepartmentAppointments = () => {
                   <TableRow key={appt.id}>
                     <TableCell>{appt.id}</TableCell>
                     <TableCell>
-                      <Button
-                        size="small"
-                        variant="text"
-                        sx={{ p: 0, textTransform: 'none', fontWeight: 500, justifyContent: 'flex-start', minWidth: 0 }}
-                        onClick={() => openPatientPanel(appt)}
-                      >
-                        {appt.patientName || appt.patient_name || `#${appt.patient_id ?? appt.patientId ?? '—'}`}
-                      </Button>
+                      <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
+                        <Button
+                          size="small"
+                          variant="text"
+                          sx={{ p: 0, textTransform: 'none', fontWeight: 500, justifyContent: 'flex-start', minWidth: 0 }}
+                          onClick={() => openPatientPanel(appt)}
+                        >
+                          {appt.patientName || appt.patient_name || `#${appt.patient_id ?? appt.patientId ?? '—'}`}
+                        </Button>
+                        {appt.patient_role && appt.patient_role !== 'patient' && (
+                          <Chip label={appt.patient_role} size="small" color="warning" variant="outlined" />
+                        )}
+                      </Stack>
                     </TableCell>
                     <TableCell>
-                      {providerMap[appt.doctor_id] || providerMap[appt.provider_id] || appt.doctor_id || appt.provider_id || '—'}
+                      {appt.doctorName || providerMap[appt.doctor_id] || providerMap[appt.provider_id] || (appt.doctor_id ? `Provider #${appt.doctor_id}` : appt.provider_id ? `Provider #${appt.provider_id}` : '—')}
                     </TableCell>
                     <TableCell>
                       {appt.appointment_date
@@ -1232,7 +1252,7 @@ const DepartmentAppointments = () => {
     </Container>
 
     {/* ─── Patient Panel Drawer ────────────────────────────────────── */}
-    <Drawer anchor="right" open={patientPanelOpen} onClose={() => setPatientPanelOpen(false)}>
+    <Drawer anchor="right" open={patientPanelOpen} onClose={() => setPatientPanelOpen(false)} disableEnforceFocus>
       <Box sx={{ width: { xs: '100vw', sm: 540 }, display: 'flex', flexDirection: 'column', height: '100%' }}>
 
         {/* Sticky Header */}
@@ -1417,7 +1437,7 @@ const DepartmentAppointments = () => {
     </Drawer>
 
     {/* ─── Visit Drawer (Doctor View) ──────────────────────────────────── */}
-    <Drawer anchor="right" open={Boolean(visitAppt)} onClose={closeVisit}>
+    <Drawer anchor="right" open={Boolean(visitAppt)} onClose={closeVisit} disableEnforceFocus>
       <Box sx={{ width: { xs: '100vw', sm: 480 }, p: { xs: 2, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Box>

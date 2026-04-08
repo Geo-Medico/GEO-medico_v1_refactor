@@ -13,6 +13,8 @@ import Consents from './pages/Consents';
 import PatientProfile from './pages/PatientProfile';
 import AdminUsers from './pages/AdminUsers';
 import HospitalAdmin from './pages/HospitalAdmin';
+import HospitalDashboard from './pages/HospitalDashboard';
+import AdminDashboard from './components/AdminDashboard';
 import HospitalDepartment from './pages/HospitalDepartment';
 import GeoAdmin from './pages/GeoAdmin';
 import DepartmentLogin from './pages/DepartmentLogin';
@@ -24,9 +26,13 @@ import VirtualCareAdmin from './pages/VirtualCareAdmin';
 import VirtualCareCenter from './pages/VirtualCareCenter';
 import RequestDemo from './pages/RequestDemo';
 import LabPartner from './pages/LabPartner';
+import HospitalPartner from './pages/HospitalPartner';
+import DoctorPartner from './pages/DoctorPartner';
+import PatientPartner from './pages/PatientPartner';
 import Labs from './pages/Labs';
 import LabPortal from './pages/LabPortal';
 import VideoCall from './pages/VideoCall';
+import DoctorProfile from './pages/DoctorProfile';
 import ChatbotWidget from './components/ChatbotWidget';
 import { useAuth } from './context/AuthContext';
 import Landing from './pages/Landing';
@@ -43,8 +49,8 @@ function App() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Navigation />
-      {/* Global AI Chatbot — floats bottom-right on all pages */}
-      <ChatbotWidget />
+      {/* Global AI Chatbot — only shown when logged in */}
+      {user && <ChatbotWidget user={user} />}
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 1, sm: 2, md: 3 }, mt: { xs: 7, sm: 8 } }}>
         <Routes>
           <Route index element={user ? <Navigate to="/dashboard" /> : <Landing />} />
@@ -53,15 +59,20 @@ function App() {
           <Route path="/register" element={user ? <Navigate to="/dashboard" /> : <Register />} />
           <Route path="/request-demo" element={<RequestDemo />} />
           <Route path="/lab-partner" element={<LabPartner />} />
+          <Route path="/hospital-partner" element={<HospitalPartner />} />
+          <Route path="/doctor-partner" element={<DoctorPartner />} />
+          <Route path="/patient-partner" element={<PatientPartner />} />
           <Route path="/labs" element={user ? <Labs /> : <Navigate to="/login" />} />
-          <Route path="/dashboard" element={user ? <Dashboard /> : <Navigate to="/login" />} />
+          <Route path="/dashboard" element={user ? (user.role === 'hospital' ? <Navigate to="/hospital/dashboard" replace /> : user.role === 'admin' ? <Navigate to="/admin/dashboard" replace /> : <Dashboard />) : <Navigate to="/login" />} />
+          <Route path="/hospital/dashboard" element={user ? (user.role === 'hospital' ? <HospitalDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/admin/dashboard" element={user ? (user.role === 'admin' ? <AdminDashboard user={user} /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route path="/providers" element={user ? <Providers /> : <Navigate to="/login" />} />
           <Route path="/appointments" element={user ? <Appointments /> : <Navigate to="/login" />} />
           <Route path="/records" element={user ? <MedicalRecords /> : <Navigate to="/login" />} />
           <Route
             path="/profile"
             element={
-              user ? (user.role === 'patient' ? <PatientProfile /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />
+              user ? (user.role === 'patient' ? <PatientProfile /> : (user.role === 'doctor' || user.role === 'provider') ? <DoctorProfile /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />
             }
           />
           <Route path="/billing" element={user ? <Billing /> : <Navigate to="/login" />} />
@@ -83,9 +94,10 @@ function App() {
             element={user ? (user.role === 'hospital' ? <HospitalDepartment /> : <Navigate to="/" />) : <Navigate to="/login" />}
           />
           <Route path="/department/access" element={<DepartmentAccess />} />
-          <Route path="/department/:departmentId/login" element={<DepartmentLogin />} />
-          <Route path="/department/:departmentId/dashboard" element={<DepartmentDashboard />} />
-          <Route path="/department/:departmentId/appointments" element={<DepartmentAppointments />} />
+          <Route path="/department/:departmentSlug/login" element={<DepartmentLogin />} />
+          <Route path="/department/:departmentSlug/dashboard" element={<DepartmentDashboard />} />
+          <Route path="/department/:departmentSlug/appointments" element={<DepartmentAppointments />} />
+          <Route path="/hospital/dashboard/department/:departmentSlug" element={user ? (user.role === 'hospital' ? <DepartmentDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route
             path="/nurse/dashboard"
             element={user ? (user.role === 'nurse' ? <NurseDashboard /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />}

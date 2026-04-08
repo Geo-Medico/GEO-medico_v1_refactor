@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -14,15 +14,15 @@ import {
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
+import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
-
-const userApiBase = import.meta.env.VITE_USER_API_URL || 'http://localhost:3001/api';
 
 const defaultFormState = {
   firstName: '',
@@ -58,7 +58,7 @@ const parseNumericInput = (value) => {
 const mapProfileToForm = (profile) => ({
   firstName: profile?.firstName || '',
   lastName: profile?.lastName || '',
-  dateOfBirth: profile?.dateOfBirth || '',
+  dateOfBirth: (profile?.dateOfBirth || '').slice(0, 10),
   gender: profile?.gender || '',
   bloodGroup: profile?.bloodGroup || '',
   abhaNumber: profile?.abhaNumber || '',
@@ -80,13 +80,64 @@ const PatientProfile = () => {
   const queryClient = useQueryClient();
   const [formState, setFormState] = useState(defaultFormState);
   const [alert, setAlert] = useState(null);
+  const [avatarSrc, setAvatarSrc] = useState(null);
+  const [avatarLoading, setAvatarLoading] = useState(false);
+  const fileInputRef = useRef(null);
+
+  // Load saved avatar from user context
+  useEffect(() => {
+    if (user?.avatarUrl) setAvatarSrc(user.avatarUrl);
+  }, [user?.avatarUrl]);
+
+  // Resize image to max 256×256 and return base64 data URL
+  const resizeImage = (file) =>
+    new Promise((resolve, reject) => {
+      const MAX = 256;
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const ratio = Math.min(MAX / img.width, MAX / img.height, 1);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * ratio);
+        canvas.height = Math.round(img.height * ratio);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
+
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setAlert({ type: 'error', message: 'Please select an image file.' });
+      return;
+    }
+    setAvatarLoading(true);
+    setAlert(null);
+    try {
+      const base64 = await resizeImage(file);
+      setAvatarSrc(base64);
+      const res = await api.patch('/users/me/avatar', { avatar: base64 });
+      if (res.data?.user && updateUser) {
+        updateUser({ ...user, avatarUrl: base64 });
+      }
+      setAlert({ type: 'success', message: 'Profile photo updated!' });
+    } catch (err) {
+      setAlert({ type: 'error', message: err.response?.data?.error || 'Failed to upload photo.' });
+    } finally {
+      setAvatarLoading(false);
+    }
+  };
 
   const isPatient = user?.role === 'patient';
 
   const profileQuery = useQuery(
     ['patient-profile'],
     async () => {
-      const response = await api.get('/patients/me', { baseURL: userApiBase });
+      const response = await api.get('/patients/me');
       return response.data.profile;
     },
     { enabled: isPatient }
@@ -100,7 +151,7 @@ const PatientProfile = () => {
 
   const mutation = useMutation(
     async (payload) => {
-      const response = await api.put('/patients/me', payload, { baseURL: userApiBase });
+      const response = await api.put('/patients/me', payload);
       return response.data;
     },
     {
@@ -111,6 +162,7 @@ const PatientProfile = () => {
         }
         if (data.user && updateUser) {
           updateUser({
+            ...user,
             id: data.user.id,
             email: data.user.email,
             firstName: data.user.firstName,
@@ -223,11 +275,47 @@ const PatientProfile = () => {
           }}
         >
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="center">
-            <Avatar
-              sx={{ width: 96, height: 96, bgcolor: 'rgba(255,255,255,0.2)', fontSize: 36, fontWeight: 600 }}
-            >
-              {(formState.firstName || user?.firstName || '?').charAt(0).toUpperCase()}
-            </Avatar>
+            {/* Clickable avatar with camera overlay */}
+            <Box sx={{ position: 'relative', flexShrink: 0 }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleAvatarChange}
+              />
+              <Tooltip title="Click to change photo">
+                <Box
+                  onClick={() => !avatarLoading && fileInputRef.current?.click()}
+                  sx={{ cursor: 'pointer', position: 'relative', display: 'inline-block' }}
+                >
+                  <Avatar
+                    src={avatarSrc || undefined}
+                    sx={{ width: 96, height: 96, bgcolor: 'rgba(255,255,255,0.2)', fontSize: 36, fontWeight: 600 }}
+                  >
+                    {!avatarSrc && (formState.firstName || user?.firstName || '?').charAt(0).toUpperCase()}
+                  </Avatar>
+                  {/* Camera overlay */}
+                  <Box
+                    sx={{
+                      position: 'absolute', inset: 0, borderRadius: '50%',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      bgcolor: 'rgba(0,0,0,0.35)',
+                      opacity: avatarLoading ? 1 : 0,
+                      transition: 'opacity 0.2s',
+                      '&:hover': { opacity: 1 },
+                    }}
+                  >
+                    {avatarLoading
+                      ? <CircularProgress size={28} sx={{ color: 'white' }} />
+                      : <PhotoCameraIcon sx={{ color: 'white', fontSize: 28 }} />}
+                  </Box>
+                </Box>
+              </Tooltip>
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.8, textAlign: 'center' }}>
+                Change photo
+              </Typography>
+            </Box>
             <Box sx={{ flexGrow: 1 }}>
               <Typography variant="h4" sx={{ fontFamily: '"Space Grotesk", "Segoe UI", sans-serif', fontWeight: 600 }}>
                 {formState.firstName || user?.firstName || 'Patient'} {formState.lastName || user?.lastName || ''}

@@ -9,6 +9,7 @@ const { initDatabase } = require('./config/database');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
 const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
+const { startAutoNoShow } = require('./schedulers/autoNoShow');
 
 const app = express();
 const PORT = process.env.PORT || 3003;
@@ -71,7 +72,10 @@ const startServer = (retriesLeft = 5) => {
 };
 
 initDatabase()
-  .then(() => startServer())
+  .then(() => {
+    startAutoNoShow();
+    startServer();
+  })
   .catch((err) => {
     console.error('Failed to initialize database:', err);
     process.exit(1);

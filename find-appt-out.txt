@@ -1,0 +1,4 @@
+421       'appt.mySchedule': 'My Schedule',
+857       'appt.noAppts': 'No appointments found.',
+1833       'appt.noAppts': 'कोई अपॉइंटमेंट नहीं मिला।',
+2809       'appt.noAppts': '\u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B28

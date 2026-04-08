@@ -16,7 +16,9 @@ import {
   TableBody,
   Chip,
   Divider,
+  InputAdornment,
 } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -34,6 +36,10 @@ const AdminUsers = () => {
   const [nurseStatus, setNurseStatus] = useState({ type: '', message: '' });
   const [providerForm, setProviderForm] = useState(null);
   const [providerStatus, setProviderStatus] = useState({ type: '', message: '' });
+  const [patientEditForm, setPatientEditForm] = useState(null);
+  const [patientStatus, setPatientStatus] = useState({ type: '', message: '' });
+  const [providerSearch, setProviderSearch] = useState('');
+  const [providerTypeFilter, setProviderTypeFilter] = useState('');
   const [departments, setDepartments] = useState([]);
 
   const [formData, setFormData] = useState({
@@ -59,6 +65,17 @@ const AdminUsers = () => {
   const [singletonRoleTaken, setSingletonRoleTaken] = useState({});
 
   const SINGLETON_ROLES = ['admin', 'virtualcare_admin', 'virtualhome_admin'];
+
+  const MEDICAL_SPECIALIZATIONS = [
+    'General Practice', 'Family Medicine', 'Internal Medicine', 'Emergency Medicine',
+    'Cardiology', 'Dermatology', 'Endocrinology', 'Gastroenterology',
+    'Hematology', 'Infectious Disease', 'Nephrology', 'Neurology',
+    'Oncology', 'Ophthalmology', 'Orthopedics', 'Otolaryngology (ENT)',
+    'Pediatrics', 'Psychiatry', 'Pulmonology', 'Radiology',
+    'Rheumatology', 'Surgery (General)', 'Urology', 'Obstetrics & Gynecology',
+    'Anesthesiology', 'Geriatrics', 'Sports Medicine', 'Palliative Care',
+    'Physiotherapy', 'Dentistry', 'Dietetics & Nutrition', 'Pathology',
+  ];
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -216,6 +233,8 @@ const AdminUsers = () => {
       email: nurse.email || '',
       firstName: nurse.first_name || '',
       lastName: nurse.last_name || '',
+      phone: nurse.user_phone || '',
+      userIntId: nurse.user_int_id || null,
     });
   };
 
@@ -241,6 +260,14 @@ const AdminUsers = () => {
         isVerified: nurseEditForm.isVerified,
         availabilityStatus: nurseEditForm.availabilityStatus || null,
       });
+      if (nurseEditForm.userIntId) {
+        await api.put(`/users/${nurseEditForm.userIntId}`, {
+          email: nurseEditForm.email || null,
+          firstName: nurseEditForm.firstName || null,
+          lastName: nurseEditForm.lastName || null,
+          phone: nurseEditForm.phone || null,
+        });
+      }
       await loadNurses();
       setNurseStatus({ type: 'success', message: 'Nurse profile updated.' });
     } catch (error) {
@@ -321,6 +348,19 @@ const AdminUsers = () => {
     }
   };
 
+  const filteredProviders = providers.filter((p) => {
+    const q = providerSearch.toLowerCase();
+    const matchesSearch =
+      !q ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.email || '').toLowerCase().includes(q) ||
+      (p.specialization || '').toLowerCase().includes(q) ||
+      (p.city || '').toLowerCase().includes(q) ||
+      (p.type || '').toLowerCase().includes(q);
+    const matchesType = !providerTypeFilter || p.type === providerTypeFilter;
+    return matchesSearch && matchesType;
+  });
+
   const doctorHasProvider = (u) => {
     if (!u?.email) return false;
     return providers.some((p) => (p.email || '').toLowerCase() === u.email.toLowerCase());
@@ -343,7 +383,15 @@ const AdminUsers = () => {
       email: provider.email || '',
       bio: provider.bio || '',
       is_active: provider.is_active !== false,
-        services: Array.isArray(provider.services) ? provider.services : provider.services ? [provider.services].filter(Boolean) : [],
+      services: (() => {
+        const s = provider.services;
+        if (!s) return [];
+        if (Array.isArray(s)) return s.filter(Boolean);
+        if (typeof s === 'string') {
+          try { const p = JSON.parse(s); return Array.isArray(p) ? p.filter(Boolean) : []; } catch { return []; }
+        }
+        return [];
+      })(),
       departmentIds: provider.departmentIds
         ? provider.departmentIds
         : provider.department_id
@@ -369,7 +417,18 @@ const AdminUsers = () => {
     if (!ok) return;
     setProviderStatus({ type: '', message: '' });
     try {
+      // Find the provider record so we can also remove the linked user account
+      const providerRecord = providers.find((p) => p.id === id);
       await api.delete(`/providers/${id}`);
+      // If this is a hospital/lab provider, also delete the linked user account
+      if (providerRecord?.email) {
+        const linkedUser = allUsers.find(
+          (u) => (u.email || '').toLowerCase() === (providerRecord.email || '').toLowerCase()
+        );
+        if (linkedUser) {
+          await api.delete(`/users/${linkedUser.id}`).catch(() => {/* non-fatal */});
+        }
+      }
       await loadDoctorsAndProviders();
       setProviderForm(null);
       setProviderStatus({ type: 'success', message: 'Provider deleted.' });
@@ -404,6 +463,20 @@ const AdminUsers = () => {
         is_active: providerForm.is_active,
       };
       await api.put(`/providers/${providerForm.id}`, payload);
+
+      // Also sync email/phone back to the users table for the linked user account
+      if (providerForm.email) {
+        const linkedUser = allUsers.find(
+          (u) => u.role === 'doctor' && (u.email || '').toLowerCase() === (providers.find((p) => p.id === providerForm.id)?.email || '').toLowerCase()
+        ) || allUsers.find((u) => u.role === 'doctor' && u.id === providerForm.userId);
+        if (linkedUser) {
+          await api.put(`/users/${linkedUser.id}`, {
+            email: providerForm.email,
+            phone: providerForm.phone || null,
+          }).catch(() => {/* non-fatal */});
+        }
+      }
+
       await loadDoctorsAndProviders();
       setProviderStatus({ type: 'success', message: 'Provider updated' });
     } catch (error) {
@@ -437,15 +510,59 @@ const AdminUsers = () => {
     }
   };
 
+  const openPatientEdit = (u) => {
+    setPatientStatus({ type: '', message: '' });
+    setPatientEditForm({
+      id: u.id,
+      email: u.email,
+      firstName: u.first_name || '',
+      lastName: u.last_name || '',
+      phone: u.phone || '',
+      address: u.address || '',
+      dateOfBirth: u.date_of_birth ? u.date_of_birth.split('T')[0] : '',
+      gender: u.gender || '',
+      bloodGroup: u.blood_group || '',
+      abhaNumber: u.abha_number || '',
+      isActive: u.is_active ?? true,
+      role: u.role,
+    });
+  };
+
+  const savePatient = async () => {
+    if (!patientEditForm?.id) return;
+    setPatientStatus({ type: '', message: '' });
+    try {
+      await api.put(`/users/${patientEditForm.id}`, {
+        email: patientEditForm.email,
+        firstName: patientEditForm.firstName,
+        lastName: patientEditForm.lastName,
+        phone: patientEditForm.phone || null,
+        address: patientEditForm.address || null,
+        dateOfBirth: patientEditForm.dateOfBirth || null,
+        gender: patientEditForm.gender || null,
+        bloodGroup: patientEditForm.bloodGroup || null,
+        abhaNumber: patientEditForm.abhaNumber || null,
+        is_active: patientEditForm.isActive,
+      });
+      await loadDoctorsAndProviders();
+      setPatientStatus({ type: 'success', message: 'Patient updated successfully.' });
+    } catch (error) {
+      setPatientStatus({ type: 'error', message: error.response?.data?.error || 'Failed to update patient' });
+    }
+  };
+
   const handleDeleteUser = async (u) => {
     if (!window.confirm(`Delete user account for ${u.email}? This cannot be undone.`)) return;
     try {
-      // Also delete linked provider if one exists
-      const linkedProvider = providers.find(
-        (p) => (p.email || '').toLowerCase() === u.email.toLowerCase()
+      // Delete all linked provider records (match by email OR explicit userId field)
+      const linkedProviders = providers.filter(
+        (p) =>
+          (p.email || '').toLowerCase() === (u.email || '').toLowerCase() ||
+          p.userId === u.id ||
+          p.user_id === u.id
       );
-      if (linkedProvider) {
-        await api.delete(`/providers/${linkedProvider.id}`);
+      for (const lp of linkedProviders) {
+        await api.delete(`/providers/${lp.id}`).catch(() => {/* non-fatal */});
       }
       await api.delete(`/users/${u.id}`);
       await loadDoctorsAndProviders();
@@ -701,6 +818,35 @@ const AdminUsers = () => {
             <Stack spacing={2}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
+                  label="First Name"
+                  value={nurseEditForm.firstName}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, firstName: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="Last Name"
+                  value={nurseEditForm.lastName}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, lastName: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Email"
+                  type="email"
+                  value={nurseEditForm.email}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, email: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="Phone"
+                  value={nurseEditForm.phone}
+                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, phone: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
                   label="Registration Number"
                   value={nurseEditForm.registrationNumber}
                   onChange={(e) => setNurseEditForm({ ...nurseEditForm, registrationNumber: e.target.value })}
@@ -920,9 +1066,40 @@ const AdminUsers = () => {
       </Paper>
 
       <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="h6" gutterBottom>
-          Manage providers
-        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ mb: 2 }}>
+          <Typography variant="h6">Manage Providers</Typography>
+          <Typography variant="body2" color="text.secondary">{filteredProviders.length} of {providers.length} shown</Typography>
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
+          <TextField
+            size="small"
+            placeholder="Search by name, email, specialty, city…"
+            value={providerSearch}
+            onChange={(e) => setProviderSearch(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            }}
+            sx={{ flexGrow: 1 }}
+          />
+          <TextField
+            select
+            size="small"
+            label="Filter by type"
+            value={providerTypeFilter}
+            onChange={(e) => setProviderTypeFilter(e.target.value)}
+            sx={{ minWidth: 160 }}
+          >
+            <MenuItem value="">All types</MenuItem>
+            <MenuItem value="doctor">Doctor</MenuItem>
+            <MenuItem value="hospital">Hospital</MenuItem>
+            <MenuItem value="lab">Lab</MenuItem>
+            <MenuItem value="pharmacy">Pharmacy</MenuItem>
+          </TextField>
+        </Stack>
         {providerStatus.message && (
           <Alert severity={providerStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
             {providerStatus.message}
@@ -943,7 +1120,7 @@ const AdminUsers = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {providers.map((p) => (
+            {filteredProviders.map((p) => (
               <TableRow key={p.id} hover>
                 <TableCell>{p.name}</TableCell>
                 <TableCell>{p.type}</TableCell>
@@ -969,11 +1146,11 @@ const AdminUsers = () => {
                 </TableCell>
               </TableRow>
             ))}
-            {providers.length === 0 && (
+            {filteredProviders.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} align="center">
+                <TableCell colSpan={9} align="center">
                   <Typography variant="body2" color="text.secondary">
-                    No providers found.
+                    {providers.length === 0 ? 'No providers found.' : 'No providers match your search.'}
                   </Typography>
                 </TableCell>
               </TableRow>
@@ -1010,12 +1187,33 @@ const AdminUsers = () => {
                   fullWidth
                 />
                 <TextField
-                  label="Specialty / Department"
+                  label="Primary Specialty"
                   value={providerForm.specialization}
                   onChange={(e) => setProviderForm({ ...providerForm, specialization: e.target.value })}
                   fullWidth
+                  helperText="Main specialization shown on public profile"
                 />
               </Stack>
+              <TextField
+                select
+                label="Practice Areas / Service Lines"
+                SelectProps={{
+                  multiple: true,
+                  value: Array.isArray(providerForm.services) ? providerForm.services : [],
+                  onChange: handleEditServicesChange,
+                  renderValue: (selected) => selected.join(', '),
+                }}
+                helperText="Select all specializations this provider practices"
+                fullWidth
+              >
+                {MEDICAL_SPECIALIZATIONS.map((s) => (
+                  <MenuItem key={s} value={s}
+                    sx={{ fontWeight: (Array.isArray(providerForm.services) && providerForm.services.includes(s)) ? 700 : 400 }}
+                  >
+                    {s}
+                  </MenuItem>
+                ))}
+              </TextField>
               <TextField
                 select
                 label="Service Lines / Departments"
@@ -1241,6 +1439,15 @@ const AdminUsers = () => {
                         Reject
                       </Button>
                     )}
+                    {(u.role === 'patient' || u.role === 'staff') && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => openPatientEdit(u)}
+                      >
+                        Edit
+                      </Button>
+                    )}
                     <Button
                       size="small"
                       variant="outlined"
@@ -1262,6 +1469,111 @@ const AdminUsers = () => {
             )}
           </TableBody>
         </Table>
+
+        {patientEditForm && (
+          <Box sx={{ mt: 3 }}>
+            <Divider sx={{ mb: 2 }} />
+            <Typography variant="subtitle1" gutterBottom>
+              Edit User — {patientEditForm.firstName} {patientEditForm.lastName} ({patientEditForm.email})
+            </Typography>
+            {patientStatus.message && (
+              <Alert severity={patientStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                {patientStatus.message}
+              </Alert>
+            )}
+            <Stack spacing={2}>
+              <TextField
+                label="Email Address"
+                type="email"
+                value={patientEditForm.email}
+                onChange={(e) => setPatientEditForm({ ...patientEditForm, email: e.target.value })}
+                fullWidth
+              />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="First Name"
+                  value={patientEditForm.firstName}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, firstName: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="Last Name"
+                  value={patientEditForm.lastName}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, lastName: e.target.value })}
+                  fullWidth
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Phone"
+                  value={patientEditForm.phone}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, phone: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="Date of Birth"
+                  type="date"
+                  value={patientEditForm.dateOfBirth}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, dateOfBirth: e.target.value })}
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  select
+                  label="Gender"
+                  value={patientEditForm.gender}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, gender: e.target.value })}
+                  fullWidth
+                >
+                  {['Male','Female','Other','Prefer not to say'].map((g) => (
+                    <MenuItem key={g} value={g}>{g}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  label="Blood Group"
+                  value={patientEditForm.bloodGroup}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, bloodGroup: e.target.value })}
+                  fullWidth
+                >
+                  {['A+','A-','B+','B-','AB+','AB-','O+','O-'].map((b) => (
+                    <MenuItem key={b} value={b}>{b}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  label="ABHA Number"
+                  value={patientEditForm.abhaNumber}
+                  onChange={(e) => setPatientEditForm({ ...patientEditForm, abhaNumber: e.target.value })}
+                  fullWidth
+                  helperText="14-digit ABHA / Health ID"
+                />
+              </Stack>
+              <TextField
+                label="Address"
+                value={patientEditForm.address}
+                onChange={(e) => setPatientEditForm({ ...patientEditForm, address: e.target.value })}
+                fullWidth
+                multiline
+                rows={2}
+              />
+              <Stack direction="row" spacing={2}>
+                <Button
+                  variant={patientEditForm.isActive ? 'contained' : 'outlined'}
+                  color={patientEditForm.isActive ? 'primary' : 'error'}
+                  onClick={() => setPatientEditForm({ ...patientEditForm, isActive: !patientEditForm.isActive })}
+                >
+                  {patientEditForm.isActive ? 'Active' : 'Inactive'}
+                </Button>
+              </Stack>
+              <Stack direction="row" spacing={2}>
+                <Button variant="contained" onClick={savePatient}>Save Changes</Button>
+                <Button variant="text" onClick={() => { setPatientEditForm(null); setPatientStatus({ type: '', message: '' }); }}>Cancel</Button>
+              </Stack>
+            </Stack>
+          </Box>
+        )}
       </Paper>
     </Container>
   );

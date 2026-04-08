@@ -30,16 +30,16 @@ app.get('/health', (req, res) => {
   res.json({ status: 'UP', service: 'api-gateway' });
 });
 
-// Service routes configuration
+// Service routes configuration — all URLs required via environment variables
 const services = {
-  auth: 'http://localhost:3001',
-  user: 'http://localhost:3001',
-  provider: 'http://localhost:3002',
-  appointment: 'http://localhost:3003',
-  'medical-records': 'http://localhost:3004',
-  consent: 'http://localhost:3005',
-  billing: 'http://localhost:3006',
-  analytics: 'http://localhost:3007',
+  auth:              process.env.USER_SERVICE_URL     || 'http://user-service:3001',
+  user:              process.env.USER_SERVICE_URL     || 'http://user-service:3001',
+  provider:          process.env.PROVIDER_SERVICE_URL || 'http://provider-service:3002',
+  appointment:       process.env.APPOINTMENT_SERVICE_URL || 'http://appointment-service:3003',
+  'medical-records': process.env.MEDICAL_RECORDS_SERVICE_URL || 'http://medical-records-service:3004',
+  consent:           process.env.CONSENT_SERVICE_URL  || 'http://consent-service:3005',
+  billing:           process.env.BILLING_SERVICE_URL  || 'http://billing-service:3006',
+  analytics:         process.env.ANALYTICS_SERVICE_URL || 'http://analytics-service:3007',
 };
 
 // Swagger / OpenAPI setup
@@ -69,11 +69,11 @@ const swaggerSpec = swaggerJsdoc({
       examples: {
         authLoginCurl: {
           summary: 'curl login',
-          value: 'curl -X POST "http://localhost:8088/api/auth/login" -H "Content-Type: application/json" -d "{\"email\":\"user@example.com\",\"password\":\"secret\"}"',
+          value: 'curl -X POST "<API_BASE>/api/auth/login" -H "Content-Type: application/json" -d "{\"email\":\"user@example.com\",\"password\":\"<PASSWORD>\"}"',
         },
         createRecordCurl: {
           summary: 'curl create record',
-          value: 'curl -X POST "http://localhost:8088/api/medical-records/records" -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" -d "{\"patientId\":1,\"providerId\":1,\"recordType\":\"visit\",\"title\":\"Test\",\"description\":\"check\"}"',
+          value: 'curl -X POST "<API_BASE>/api/medical-records/records" -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" -d "{\"patientId\":1,\"providerId\":1,\"recordType\":\"visit\",\"title\":\"Test\",\"description\":\"check\"}"',
         },
       },
     },
@@ -388,6 +388,7 @@ app.use('/api/vitals', createProxy(services['medical-records'], { '^/api/vitals'
 app.use('/api/consents', createProxy(services.consent));
 app.use('/api/billing', createProxy(services.billing));
 app.use('/api/analytics', createProxy(services.analytics));
+app.use('/api/notifications', createProxy(services.user));
 
 // Lightweight LLM endpoint for chatbot greeting (non-streaming)
 app.post('/api/llm/greeting', async (req, res) => {
@@ -488,6 +489,11 @@ app.post('/api/llm/chat', async (req, res) => {
     return res.status(400).json({ error: 'messages array is required' });
   }
 
+  // Extract system message from client (e.g. doctor sends their own clinical prompt)
+  const clientSystemMsg = rawMessages.find(
+    (m) => m.role === 'system' && typeof m.content === 'string' && m.content.trim()
+  );
+
   // Sanitise: only allow role=user|assistant, content must be non-empty string
   const messages = rawMessages
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
@@ -497,11 +503,17 @@ app.post('/api/llm/chat', async (req, res) => {
     return res.status(400).json({ error: 'No valid messages provided' });
   }
 
-  // Optional context injected into system prompt (providers list, booked state)
+  // Use client-provided system prompt (e.g. doctor persona) or fall back to receptionist
   const contextNote = (typeof req.body?.context === 'string' ? req.body.context : '').slice(0, 1000);
-  const systemContent = contextNote
-    ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
-    : RECEPTIONIST_SYSTEM_PROMPT;
+  let systemContent;
+  if (clientSystemMsg) {
+    systemContent = clientSystemMsg.content.trim().slice(0, 4000);
+    if (contextNote) systemContent += `\n\nContext:\n${contextNote}`;
+  } else {
+    systemContent = contextNote
+      ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
+      : RECEPTIONIST_SYSTEM_PROMPT;
+  }
 
   const payload = {
     model: OLLAMA_MODEL,

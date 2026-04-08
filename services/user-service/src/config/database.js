@@ -129,6 +129,11 @@ const initDatabase = async () => {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number IS NOT NULL;
     `);
 
+    // Avatar column migration (idempotent)
+    await client.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT;
+    `);
+
     // Approval workflow migration (idempotent)
     await client.query(`
       ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'approved';
@@ -155,6 +160,45 @@ const initDatabase = async () => {
       );
       CREATE INDEX IF NOT EXISTS idx_demo_requests_email  ON demo_requests(email);
       CREATE INDEX IF NOT EXISTS idx_demo_requests_status ON demo_requests(status);
+    `);
+
+    // Notifications table (shared with appointment-service; idempotent)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(80) NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT,
+        recipient_user_id INTEGER,
+        appointment_id INTEGER,
+        is_read BOOLEAN DEFAULT false,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_user_id);
+      CREATE INDEX IF NOT EXISTS idx_notifications_appt ON notifications(appointment_id);
+    `);
+
+    // Appointment messages (patient ↔ doctor chat)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS appointment_messages (
+        id SERIAL PRIMARY KEY,
+        appointment_id INTEGER NOT NULL,
+        sender_id INTEGER NOT NULL,
+        sender_role VARCHAR(20) NOT NULL,
+        message TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_appt_messages_appt ON appointment_messages(appointment_id);
+    `);
+
+    // Tracks when each user last read messages for an appointment (for unread badge)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS message_reads (
+        appointment_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (appointment_id, user_id)
+      );
     `);
 
     console.log('User Service database initialized');

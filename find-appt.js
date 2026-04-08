@@ -1,0 +1,2 @@
+﻿var ls=require('fs').readFileSync('c:/Myproject/geo_medmain/frontend/src/i18n.js','utf8').split('\n');
+ls.forEach(function(l,i){if(l.includes('appt.noAppts')||l.includes('appt.mySchedule'))console.log(i,l.substring(0,60));});

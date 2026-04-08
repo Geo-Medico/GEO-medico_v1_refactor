@@ -54,6 +54,7 @@ class MedicalRecordModel {
       isSensitive,
       aiSuggested,
       voiceTranscript,
+      symptomCategory,
     } = recordData;
 
     // Backward compat: old code passed providerId for the doctor; new code passes doctorId
@@ -63,8 +64,8 @@ class MedicalRecordModel {
     const result = await pool.query(
       `INSERT INTO medical_records 
        (patient_id, doctor_id, provider_id, appointment_id, record_type, title, description, diagnosis, medications, 
-        lab_results, file_url, file_type, visit_date, is_sensitive, ai_suggested, voice_transcript)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
+        lab_results, file_url, file_type, visit_date, is_sensitive, ai_suggested, voice_transcript, symptom_category)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
       [
         patientId,
         actualDoctorId,
@@ -82,6 +83,7 @@ class MedicalRecordModel {
         isSensitive,
         aiSuggested,
         voiceTranscript || null,
+        symptomCategory || null,
       ]
     );
     const record = normalizeRecordRow(result.rows[0]);
@@ -221,6 +223,7 @@ class MedicalRecordModel {
       aiSuggested: 'ai_suggested',
       appointmentId: 'appointment_id',
       voiceTranscript: 'voice_transcript',
+      symptomCategory: 'symptom_category',
     };
 
     const fields = [];

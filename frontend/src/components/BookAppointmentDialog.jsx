@@ -230,11 +230,11 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
         appointmentDate: selectedSlot.isoTime,
         type: apptType,
         reason: apptReason,
-        status: 'scheduled',
+        status: 'pending',
         ...(mode === 'hospital' && deptId ? { departmentId: Number(deptId) } : {}),
         ...(mode === 'hospital' && hospitalId ? { hospitalId: Number(hospitalId) } : {}),
       });
-      setBookStatus({ type: 'success', message: 'Appointment booked successfully!' });
+      setBookStatus({ type: 'success', message: 'Appointment request sent! Awaiting doctor approval.' });
       onBooked && onBooked();
       setTimeout(onClose, 1400);
     } catch (e) {

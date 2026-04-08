@@ -57,12 +57,25 @@ class UserModel {
 
   static async findById(id) {
     const result = await pool.query(
-      `SELECT id, email, first_name, last_name, role, phone, date_of_birth, address, 
-              is_active, email_verified, approval_status, approved_by, approved_at, rejection_reason, created_at, updated_at 
+      `SELECT id, email, first_name, last_name, role, phone, date_of_birth, address,
+              is_active, email_verified, approval_status, approved_by, approved_at,
+              rejection_reason, avatar, created_at, updated_at
        FROM users WHERE id = $1`,
       [id]
     );
     return result.rows[0];
+  }
+
+  static async updateAvatar(id, avatarData) {
+    const result = await pool.query(
+      `UPDATE users SET avatar = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING id, email, first_name, last_name, role, avatar`,
+      [avatarData, id]
+    );
+    const user = result.rows[0];
+    if (user) await syncToMongo(user);
+    return user;
   }
 
   static async update(id, userData) {
@@ -93,6 +106,13 @@ class UserModel {
   }
 
   static async delete(id) {
+    // Fetch the user's UUID (user_id) so we can delete dependent records first
+    const userResult = await pool.query('SELECT user_id FROM users WHERE id = $1', [id]);
+    if (userResult.rows.length > 0) {
+      const userUuid = userResult.rows[0].user_id;
+      // Delete the patient profile linked by UUID (no CASCADE on this FK)
+      await pool.query('DELETE FROM patients WHERE user_id = $1', [userUuid]);
+    }
     await pool.query('DELETE FROM users WHERE id = $1', [id]);
     await removeFromMongo(id);
   }

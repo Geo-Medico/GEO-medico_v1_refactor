@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   AppBar, Toolbar, Typography, Button, Box, FormControl, InputLabel, Select, MenuItem,
   IconButton, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Divider, useMediaQuery, Tooltip,
+  Paper, Popper, Grow, ClickAwayListener, MenuList,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -17,6 +18,12 @@ import PaymentIcon from '@mui/icons-material/Payment';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
+import PersonIcon from '@mui/icons-material/Person';
+import ApartmentIcon from '@mui/icons-material/Apartment';
+import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
+import HomeIcon from '@mui/icons-material/Home';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { useTranslation } from 'react-i18next';
 
 import ScienceIcon from '@mui/icons-material/Science';
@@ -27,6 +34,22 @@ const toFlagEmoji = (code) =>
     ? String.fromCodePoint(...[...code.toUpperCase()].map((c) => 127397 + c.charCodeAt(0)))
     : '';
 
+const ALL_LANGUAGES = [
+  { code: 'en', label: 'English',     abbr: 'EN' },
+  { code: 'hi', label: 'हिन्दी',       abbr: 'हि' },
+  { code: 'or', label: 'ଓଡ଼ିଆ',       abbr: 'ଓ'  },
+  { code: 'ta', label: 'தமிழ்',       abbr: 'த'  },
+  { code: 'te', label: 'తెలుగు',       abbr: 'తె' },
+  { code: 'bn', label: 'বাংলা',        abbr: 'বা' },
+  { code: 'mr', label: 'मराठी',       abbr: 'म'  },
+  { code: 'gu', label: 'ગુજરાતી',     abbr: 'ગુ' },
+  { code: 'kn', label: 'ಕನ್ನಡ',        abbr: 'ಕ'  },
+  { code: 'ml', label: 'മലയാളം',      abbr: 'മ'  },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ',      abbr: 'ਪੰ' },
+  { code: 'ur', label: 'اردو',         abbr: 'ار' },
+];
+const BASE_LANG_CODES = ['en', 'hi', 'or'];
+
 const Navigation = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -36,6 +59,22 @@ const Navigation = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [geoFlag, setGeoFlag] = useState({ emoji: '', name: '' });
+  const [loginMenuOpen, setLoginMenuOpen] = useState(false);
+  const loginAnchorRef = useRef(null);
+  const [drawerLoginOpen, setDrawerLoginOpen] = useState(false);
+  const [isIndia, setIsIndia] = useState(() => {
+    try { return localStorage.getItem('geo_country_code') === 'IN'; } catch { return false; }
+  });
+
+  const LOGIN_SEGMENTS = [
+    { label: 'Patient',      icon: <PersonIcon fontSize="small" />,          path: '/login?persona=patient',          color: '#00796B' },
+    { label: 'Doctor',       icon: <MedicalServicesIcon fontSize="small" />,  path: '/login?persona=doctor',           color: '#1565C0' },
+    { label: 'Hospital Admin', icon: <LocalHospitalIcon fontSize="small" />,  path: '/hospital-partner',               color: '#E64A19' },
+    { label: 'Department',   icon: <ApartmentIcon fontSize="small" />,        path: '/department/access',              color: '#6A1B9A' },
+    { label: 'Lab / Diagnostics', icon: <ScienceIcon fontSize="small" />,     path: '/login?persona=lab',              color: '#2E7D32' },
+    { label: 'Virtual Care', icon: <VideocamIcon fontSize="small" />,         path: '/login?persona=virtualcare_admin', color: '#00838F' },
+    { label: 'Home Care',    icon: <HomeIcon fontSize="small" />,             path: '/login?persona=virtualhome_admin', color: '#6D4C41' },
+  ];
 
   useEffect(() => {
     // Use cached value from Landing page geo-detection if available
@@ -43,6 +82,7 @@ const Navigation = () => {
     const cachedName = localStorage.getItem('geo_country_name');
     if (cached) {
       setGeoFlag({ emoji: toFlagEmoji(cached), name: cachedName || '' });
+      setIsIndia(cached === 'IN');
       return;
     }
     // Otherwise fetch independently (e.g. user lands directly on /dashboard)
@@ -56,6 +96,7 @@ const Navigation = () => {
           localStorage.setItem('geo_country_code', code);
           localStorage.setItem('geo_country_name', name);
           setGeoFlag({ emoji: toFlagEmoji(code), name });
+          setIsIndia(code === 'IN');
         }
       })
       .catch(() => {});
@@ -94,6 +135,22 @@ const Navigation = () => {
     setDrawerOpen(false);
   };
 
+  const isDeptUser = location.pathname.startsWith('/department/') && !!localStorage.getItem('deptToken');
+  const deptSlug = localStorage.getItem('deptDepartmentSlug') || location.pathname.split('/')[2] || '';
+
+  const handleDeptLogout = () => {
+    ['deptToken', 'deptDepartmentId', 'deptDepartmentName', 'deptHospitalName', 'deptDepartmentSlug', 'deptUserRole', 'deptUserId'].forEach((k) => localStorage.removeItem(k));
+    navigate('/department/access');
+    setDrawerOpen(false);
+  };
+
+  const deptNavLinks = deptSlug
+    ? [
+        { to: `/department/${deptSlug}/dashboard`, label: 'Dashboard', icon: <DashboardIcon /> },
+        { to: `/department/${deptSlug}/appointments`, label: 'Appointments', icon: <EventIcon /> },
+      ]
+    : [];
+
   const handleLangChange = (e) => {
     const nextLang = e.target.value;
     i18n.changeLanguage(nextLang);
@@ -102,11 +159,15 @@ const Navigation = () => {
     }
   };
 
+  const availableLangs = isIndia
+    ? ALL_LANGUAGES
+    : ALL_LANGUAGES.filter((l) => BASE_LANG_CODES.includes(l.code));
+
   const CLINICAL_ROLES = ['patient', 'doctor', 'staff', 'hospital', 'provider'];
 
   const navLinks = user
     ? [
-        { to: '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> },
+        ...(user?.role !== 'admin' ? [{ to: user?.role === 'hospital' ? '/hospital/dashboard' : '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> }] : []),
         ...(CLINICAL_ROLES.includes(user?.role)
           ? [
               { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
@@ -123,20 +184,25 @@ const Navigation = () => {
               { to: '/consents', label: t('nav.consents'), icon: <VerifiedUserIcon /> },
             ]
           : []),
+        ...((user?.role === 'doctor' || user?.role === 'provider')
+          ? [{ to: '/profile', label: 'My Profile', icon: <AccountCircleIcon /> }]
+          : []),
         ...(CLINICAL_ROLES.includes(user?.role)
           ? [{ to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> }]
           : []),
         ...(user?.role === 'admin' ? [
+          { to: '/admin/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> },
           { to: '/geo-admin', label: 'GEO Admin', icon: <AdminPanelSettingsIcon /> },
           { to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> },
         ] : []),
-        ...(user?.role === 'hospital' ? [{ to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> }] : []),
+        ...(user?.role === 'hospital' && !location.pathname.startsWith('/hospital/dashboard') ? [
+          { to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> },
+        ] : []),
         ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),
         ...(user?.role === 'lab' ? [{ to: '/lab/portal', label: 'Lab Portal', icon: <ScienceIcon /> }] : []),
         ...(['virtualcare_admin', 'virtualhome_admin'].includes(user?.role) ? [{ to: '/virtual-care/admin', label: 'Virtual Admin', icon: <AdminPanelSettingsIcon /> }] : []),
       ]
     : [
-        { to: '/login', label: t('nav.login'), icon: <DashboardIcon /> },
         { to: '/register', label: t('nav.register'), icon: <PeopleIcon /> },
       ];
 
@@ -152,9 +218,7 @@ const Navigation = () => {
           <FormControl size="small" fullWidth>
             <InputLabel>{t('nav.language')}</InputLabel>
             <Select value={i18n.language} label={t('nav.language')} onChange={handleLangChange}>
-              <MenuItem value="en">English</MenuItem>
-              <MenuItem value="hi">हिन्दी</MenuItem>
-              <MenuItem value="or">ଓଡିଆ</MenuItem>
+              {availableLangs.map((l) => <MenuItem key={l.code} value={l.code}>{l.label}</MenuItem>)}
             </Select>
           </FormControl>
         </Box>
@@ -165,12 +229,37 @@ const Navigation = () => {
               <ListItemText primary={t('nav.home')} />
             </ListItemButton>
           )}
-          {!user && (
-            <ListItemButton component={Link} to="/department/access" onClick={() => setDrawerOpen(false)}>
-              <ListItemText primary={t('nav.departmentAccess')} />
-            </ListItemButton>
-          )}
           {navLinks.map((link) => (
+            <ListItemButton key={link.to} component={Link} to={link.to} onClick={() => setDrawerOpen(false)}
+              selected={location.pathname === link.to}>
+              <ListItemIcon sx={{ minWidth: 36 }}>{link.icon}</ListItemIcon>
+              <ListItemText primary={link.label} />
+            </ListItemButton>
+          ))}
+          {!user && (
+            <>
+              <ListItemButton onClick={() => setDrawerLoginOpen((v) => !v)}>
+                <ListItemIcon sx={{ minWidth: 36 }}><PersonIcon /></ListItemIcon>
+                <ListItemText primary="Login" />
+                <ArrowDropDownIcon sx={{ color: 'text.secondary', transform: drawerLoginOpen ? 'rotate(180deg)' : 'none', transition: '0.2s' }} />
+              </ListItemButton>
+              {drawerLoginOpen && (
+                <Box sx={{ pl: 4, bgcolor: '#F7F9FC' }}>
+                  {LOGIN_SEGMENTS.map((seg) => (
+                    <ListItemButton
+                      key={seg.label}
+                      onClick={() => { navigate(seg.path); setDrawerOpen(false); setDrawerLoginOpen(false); }}
+                      sx={{ py: 0.75 }}
+                    >
+                      <ListItemIcon sx={{ minWidth: 32, color: seg.color }}>{seg.icon}</ListItemIcon>
+                      <ListItemText primary={seg.label} primaryTypographyProps={{ variant: 'body2', color: seg.color, fontWeight: 600 }} />
+                    </ListItemButton>
+                  ))}
+                </Box>
+              )}
+            </>
+          )}
+          {isDeptUser && deptNavLinks.map((link) => (
             <ListItemButton key={link.to} component={Link} to={link.to} onClick={() => setDrawerOpen(false)}
               selected={location.pathname === link.to}>
               <ListItemIcon sx={{ minWidth: 36 }}>{link.icon}</ListItemIcon>
@@ -179,6 +268,12 @@ const Navigation = () => {
           ))}
           {user && (
             <ListItemButton onClick={handleLogout}>
+              <ListItemIcon sx={{ minWidth: 36 }}><LogoutIcon /></ListItemIcon>
+              <ListItemText primary={t('nav.logout')} />
+            </ListItemButton>
+          )}
+          {!user && isDeptUser && (
+            <ListItemButton onClick={handleDeptLogout}>
               <ListItemIcon sx={{ minWidth: 36 }}><LogoutIcon /></ListItemIcon>
               <ListItemText primary={t('nav.logout')} />
             </ListItemButton>
@@ -228,15 +323,12 @@ const Navigation = () => {
                 onChange={handleLangChange}
                 sx={{ color: 'white', borderColor: 'white', '.MuiOutlinedInput-notchedOutline': { borderColor: 'white' } }}
               >
-                <MenuItem value="en">English</MenuItem>
-                <MenuItem value="hi">हिन्दी</MenuItem>
-                <MenuItem value="or">ଓଡିଆ</MenuItem>
+                {availableLangs.map((l) => <MenuItem key={l.code} value={l.code}>{l.label}</MenuItem>)}
               </Select>
             </FormControl>
             {(!user || user.subscriptionTier === 'gold') && (
               <Button color="inherit" component={Link} to="/" size="small">{t('nav.home')}</Button>
             )}
-            {!user && <Button color="inherit" component={Link} to="/department/access" size="small">{t('nav.departmentAccess')}</Button>}
             {user ? (
               <>
                 {navLinks.map((link) => (
@@ -246,9 +338,64 @@ const Navigation = () => {
                   {t('nav.logout')}
                 </Button>
               </>
+            ) : isDeptUser ? (
+              <>
+                {deptNavLinks.map((link) => (
+                  <Button key={link.to} color="inherit" component={Link} to={link.to} size="small">{link.label}</Button>
+                ))}
+                <Button color="inherit" onClick={handleDeptLogout} startIcon={<LogoutIcon />} size="small">
+                  {t('nav.logout')}
+                </Button>
+              </>
             ) : (
               <>
-                <Button color="inherit" component={Link} to="/login" size="small">{t('nav.login')}</Button>
+                {/* Login dropdown */}
+                <Button
+                  ref={loginAnchorRef}
+                  color="inherit"
+                  size="small"
+                  endIcon={<ArrowDropDownIcon />}
+                  onClick={() => setLoginMenuOpen((v) => !v)}
+                  aria-controls={loginMenuOpen ? 'login-menu' : undefined}
+                  aria-haspopup="true"
+                >
+                  {t('nav.login')}
+                </Button>
+                <Popper
+                  open={loginMenuOpen}
+                  anchorEl={loginAnchorRef.current}
+                  role={undefined}
+                  placement="bottom-end"
+                  transition
+                  disablePortal
+                  style={{ zIndex: 1300 }}
+                >
+                  {({ TransitionProps }) => (
+                    <Grow {...TransitionProps} style={{ transformOrigin: 'right top' }}>
+                      <Paper elevation={4} sx={{ borderRadius: 2, overflow: 'hidden', minWidth: 220, mt: 0.5 }}>
+                        <ClickAwayListener onClickAway={() => setLoginMenuOpen(false)}>
+                          <MenuList id="login-menu" dense disablePadding>
+                            <Box sx={{ px: 2, py: 1, bgcolor: 'primary.main' }}>
+                              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1 }}>
+                                Sign in as
+                              </Typography>
+                            </Box>
+                            {LOGIN_SEGMENTS.map((seg) => (
+                              <MenuItem
+                                key={seg.label}
+                                onClick={() => { navigate(seg.path); setLoginMenuOpen(false); }}
+                                sx={{ gap: 1.5, py: 1.2, '&:hover': { bgcolor: seg.color + '12' } }}
+                              >
+                                <Box sx={{ color: seg.color, display: 'flex', alignItems: 'center' }}>{seg.icon}</Box>
+                                <Typography variant="body2" sx={{ fontWeight: 600, color: seg.color }}>{seg.label}</Typography>
+                              </MenuItem>
+                            ))}
+                          </MenuList>
+                        </ClickAwayListener>
+                      </Paper>
+                    </Grow>
+                  )}
+                </Popper>
                 <Button color="inherit" component={Link} to="/register" size="small">{t('nav.register')}</Button>
               </>
             )}
@@ -263,9 +410,7 @@ const Navigation = () => {
               onChange={handleLangChange}
               sx={{ color: 'white', '.MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.5)' }, '.MuiSvgIcon-root': { color: 'white' } }}
             >
-              <MenuItem value="en">EN</MenuItem>
-              <MenuItem value="hi">हि</MenuItem>
-              <MenuItem value="or">OR</MenuItem>
+              {availableLangs.map((l) => <MenuItem key={l.code} value={l.code}>{l.abbr}</MenuItem>)}
             </Select>
           </FormControl>
         )}

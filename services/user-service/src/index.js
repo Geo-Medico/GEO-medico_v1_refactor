@@ -10,6 +10,9 @@ const geoAdminRoutes = require('./routes/geoAdmin');
 const nurseRoutes         = require('./routes/nurses');
 const virtualCareRoutes   = require('./routes/virtualCare');
 const demoRequestsRoutes  = require('./routes/demoRequests');
+const notificationsRoutes = require('./routes/notifications');
+const messagesRoutes      = require('./routes/messages');
+const syncAgentRoutes     = require('./routes/syncAgent');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -21,7 +24,7 @@ const PORT = process.env.PORT || 3001;
 // Middleware
 app.use(helmet());
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(fhirMiddleware);
 registerFhirDiagnostics(app);
@@ -56,6 +59,9 @@ app.use('/api/geo-admin', geoAdminRoutes);
 app.use('/api/nurses',        nurseRoutes);
 app.use('/api/virtual-care',  virtualCareRoutes);
 app.use('/api/demo-requests', demoRequestsRoutes);
+app.use('/api/notifications', notificationsRoutes);
+app.use('/api/messages',      messagesRoutes);
+app.use('/api/sync',          syncAgentRoutes);
 
 // Error handling
 app.use(errorHandler);

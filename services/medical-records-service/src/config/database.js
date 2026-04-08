@@ -63,6 +63,9 @@ const initDatabase = async () => {
       ALTER TABLE medical_records
         ADD COLUMN IF NOT EXISTS provider_id INTEGER;
 
+      ALTER TABLE medical_records
+        ADD COLUMN IF NOT EXISTS symptom_category VARCHAR(100);
+
       CREATE INDEX IF NOT EXISTS idx_records_patient ON medical_records(patient_id);
       CREATE INDEX IF NOT EXISTS idx_records_provider ON medical_records(doctor_id);
       CREATE INDEX IF NOT EXISTS idx_records_type ON medical_records(record_type);

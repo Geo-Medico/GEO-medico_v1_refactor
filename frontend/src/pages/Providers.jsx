@@ -20,6 +20,7 @@ import {
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 
 const BLANK_FORM = {
   name: '',
@@ -47,6 +48,19 @@ const Providers = () => {
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [profilePending, setProfilePending] = useState(false);
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const urlSpecialization = searchParams.get('specialization') || '';
+  const urlDepartmentId = searchParams.get('departmentId') || '';   // legacy single
+  const urlDepartmentIds = searchParams.get('departmentIds') || ''; // new multi
+  const urlHospitalId = searchParams.get('hospitalId') || '';
+  const urlHospitalName = searchParams.get('hospitalName') || '';
+  const urlDeptNames = searchParams.get('deptNames') || '';         // display only
+  const urlUnmapped = searchParams.get('unmapped') === 'true';
+  // Resolved dept IDs to filter by (prefer new multi param)
+  const activeDeptIds = urlDepartmentIds
+    ? urlDepartmentIds.split(',').map((s) => s.trim()).filter(Boolean)
+    : urlDepartmentId ? [urlDepartmentId] : [];
 
   const canCreateProfile = user?.role === 'doctor' || user?.role === 'hospital';
 
@@ -59,22 +73,61 @@ const Providers = () => {
 
   useEffect(() => {
     fetchProviders();
-  }, [filterType, user?.role, user?.email]);
+  }, [filterType, user?.role, user?.email, urlSpecialization, urlDepartmentIds, urlDepartmentId, urlHospitalId, urlUnmapped]);
 
   const fetchProviders = async () => {
+    // Unmapped service — no providers to show
+    if (urlUnmapped) {
+      setProviders([]);
+      return;
+    }
     try {
-      const params = filterType ? { type: filterType } : {};
-      const response = await api.get('/providers', { params });
-      let list = response.data.providers || [];
-
-      if (user?.role === 'doctor') {
-        const email = (user.email || '').toLowerCase();
-        list = list.filter(
-          (p) => p.type === 'hospital' || (p.type === 'doctor' && p.email && p.email.toLowerCase() === email)
+      let list = [];
+      // When hospitalId is set (Quick Services), filter by hospital only —
+      // departmentId is skipped because deptAssignments in work_schedule may not
+      // match the abbreviated dept names, and specialization values in DB differ
+      // from the service tile label (e.g. 'Cardiologist' vs 'Cardiology').
+      const hasContextFilter = !!urlHospitalId;
+      if (activeDeptIds.length > 1 && !hasContextFilter) {
+        // Multi-dept fetch only when no hospitalId (legacy path)
+        const results = await Promise.allSettled(
+          activeDeptIds.map((dId) => {
+            const p = {};
+            if (filterType) p.type = filterType;
+            p.departmentId = dId;
+            return api.get('/providers', { params: p });
+          })
         );
-      } else if (user?.role === 'hospital') {
-        const email = (user.email || '').toLowerCase();
-        list = list.filter((p) => p.type === 'hospital' && p.email && p.email.toLowerCase() === email);
+        const seen = new Set();
+        results.forEach((r) => {
+          if (r.status === 'fulfilled') {
+            (r.value.data?.providers || []).forEach((p) => {
+              if (!seen.has(p.id)) { seen.add(p.id); list.push(p); }
+            });
+          }
+        });
+      } else {
+        const params = {};
+        if (filterType) params.type = filterType;
+        // Only send specialization when no hospital/dept context filter active
+        if (!hasContextFilter && urlSpecialization) params.specialization = urlSpecialization;
+        if (!hasContextFilter && activeDeptIds[0]) params.departmentId = activeDeptIds[0];
+        if (urlHospitalId) params.hospitalId = urlHospitalId;
+        const response = await api.get('/providers', { params });
+        list = response.data.providers || [];
+      }
+
+      // Apply role-based filter only when not browsing via Quick Services
+      if (!urlSpecialization && activeDeptIds.length === 0 && !urlHospitalId) {
+        if (user?.role === 'doctor') {
+          const email = (user.email || '').toLowerCase();
+          list = list.filter(
+            (p) => p.type === 'hospital' || (p.type === 'doctor' && p.email && p.email.toLowerCase() === email)
+          );
+        } else if (user?.role === 'hospital') {
+          const email = (user.email || '').toLowerCase();
+          list = list.filter((p) => p.type === 'hospital' && p.email && p.email.toLowerCase() === email);
+        }
       }
 
       setProviders(list);
@@ -162,26 +215,64 @@ const Providers = () => {
             Your provider profile has been submitted and is awaiting admin approval. You will be able to see your profile once an admin approves it.
           </Alert>
         )}
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-          <TextField
-            select
-            label="Filter by Type"
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            sx={{ minWidth: 200 }}
-          >
-            <MenuItem value="">All</MenuItem>
-            <MenuItem value="hospital">Hospital</MenuItem>
-            <MenuItem value="doctor">Doctor</MenuItem>
-            <MenuItem value="lab">Lab</MenuItem>
-            <MenuItem value="pharmacy">Pharmacy</MenuItem>
-          </TextField>
-          {canCreateProfile && !hasOwnProfile && !profilePending && (
-            <Button variant="contained" color="primary" onClick={openCreate}>
-              {t('providers.createProfile')}
-            </Button>
-          )}
-        </Box>
+        {urlUnmapped && (
+          <Alert severity="warning" sx={{ mb: 2 }} onClose={() => navigate('/providers')}>
+            <Typography variant="body2" fontWeight={600}>Not Linked to Any Department</Typography>
+            <Typography variant="body2">
+              <strong>{urlSpecialization || 'This specialty'}</strong> is not linked to any hospital or department in your current assignments.
+              Contact your administrator to update your department assignments.
+            </Typography>
+          </Alert>
+        )}
+        {urlSpecialization && !urlUnmapped && (
+          <Box sx={{ mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              {urlHospitalName && (
+                <Chip
+                  label={urlHospitalName}
+                  size="small"
+                  sx={{ bgcolor: '#e3f2fd', color: '#0984e3', fontWeight: 700 }}
+                />
+              )}
+              {urlDeptNames && urlDeptNames.split(',').map((dn, i) => (
+                <Chip
+                  key={i}
+                  label={dn.trim()}
+                  size="small"
+                  sx={{ bgcolor: '#f0f4ff', color: '#6c63ff', fontWeight: 600 }}
+                />
+              ))}
+              <Chip
+                label={urlSpecialization}
+                color="primary"
+                variant="outlined"
+                onDelete={() => navigate('/providers')}
+              />
+            </Box>
+          </Box>
+        )}
+        {!urlSpecialization && !urlUnmapped && (
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            <TextField
+              select
+              label="Filter by Type"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              sx={{ minWidth: 200 }}
+            >
+              <MenuItem value="">All</MenuItem>
+              <MenuItem value="hospital">Hospital</MenuItem>
+              <MenuItem value="doctor">Doctor</MenuItem>
+              <MenuItem value="lab">Lab</MenuItem>
+              <MenuItem value="pharmacy">Pharmacy</MenuItem>
+            </TextField>
+            {canCreateProfile && !hasOwnProfile && !profilePending && (
+              <Button variant="contained" color="primary" onClick={openCreate}>
+                {t('providers.createProfile')}
+              </Button>
+            )}
+          </Box>
+        )}
       </Box>
 
       <Grid container spacing={3}>

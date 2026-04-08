@@ -25,22 +25,56 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, expectedRole) => {
     try {
       const authBase = import.meta.env.VITE_AUTH_API_URL || import.meta.env.VITE_USER_API_URL || '/api';
-      const response = await api.post('/auth/login', { email, password }, { baseURL: authBase });
+      const response = await api.post('/auth/login', { email, password, ...(expectedRole && { expectedRole }) }, { baseURL: authBase });
+      const { mfaRequired, mfaToken, message } = response.data;
+
+      // MFA step — credentials OK, OTP sent to email
+      if (mfaRequired) {
+        return { success: false, mfaRequired: true, mfaToken, message };
+      }
+
+      // Direct login (e.g. legacy path — shouldn't happen now but kept for safety)
       const { token, user: userData } = response.data;
-      
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
-      
       return { success: true };
     } catch (error) {
-      return { 
-        success: false, 
-        error: error.response?.data?.error || 'Login failed' 
+      return {
+        success: false,
+        error: error.response?.data?.error || 'Login failed'
       };
+    }
+  };
+
+  const verifyOtp = async (mfaToken, otp) => {
+    try {
+      const authBase = import.meta.env.VITE_AUTH_API_URL || import.meta.env.VITE_USER_API_URL || '/api';
+      const response = await api.post('/auth/verify-otp', { mfaToken, otp }, { baseURL: authBase });
+      const { token, user: userData } = response.data;
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(userData));
+      setUser(userData);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.error || 'Invalid code' };
+    }
+  };
+
+  const googleLogin = async (credential, expectedRole) => {
+    try {
+      const authBase = import.meta.env.VITE_AUTH_API_URL || import.meta.env.VITE_USER_API_URL || '/api';
+      const response = await api.post('/auth/google-login', { credential, ...(expectedRole && { expectedRole }) }, { baseURL: authBase });
+      const { token, user: userData } = response.data;
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(userData));
+      setUser(userData);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.error || 'Google login failed' };
     }
   };
 
@@ -96,7 +130,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, loading, updateUser }}>
+    <AuthContext.Provider value={{ user, login, verifyOtp, googleLogin, register, logout, loading, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

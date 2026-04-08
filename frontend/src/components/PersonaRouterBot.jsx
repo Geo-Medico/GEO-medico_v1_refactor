@@ -76,6 +76,15 @@ const PersonaRouterBot = ({ open, onToggle }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const BOT_NAME = (() => {
+    const role = user?.role;
+    if (role === 'doctor' || role === 'provider') return 'Abhi Clinical Consultant';
+    if (role === 'patient')                        return 'Abhi Appointment Specialist';
+    if (role === 'hospital')                       return 'Abhi Health Specialist';
+    if (role === 'lab')                            return 'Abhi Lab Specialist';
+    return 'Abhi';
+  })();
+
   const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
   const sendMessage = async (text) => {
@@ -172,7 +181,7 @@ const PersonaRouterBot = ({ open, onToggle }) => {
           <SmartToyIcon sx={{ fontSize: 18 }} />
         </Avatar>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ lineHeight: 1.2 }}>Abhi</Typography>
+          <Typography variant="subtitle2" fontWeight={700} sx={{ lineHeight: 1.2 }}>{BOT_NAME}</Typography>
           <Typography variant="caption" sx={{ opacity: 0.75, fontSize: '0.65rem' }}>
             {t('persona.bot.abhi.status')}
           </Typography>

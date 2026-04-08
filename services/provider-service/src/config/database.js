@@ -77,14 +77,32 @@ const initDatabase = async () => {
       CREATE TABLE IF NOT EXISTS department_users (
         id SERIAL PRIMARY KEY,
         department_id INTEGER NOT NULL,
-        email VARCHAR(255) NOT NULL UNIQUE,
+        email VARCHAR(255) NOT NULL,
         password_hash TEXT NOT NULL,
         name VARCHAR(255),
         role VARCHAR(50) DEFAULT 'department_admin',
         is_active BOOLEAN DEFAULT true,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (email, department_id)
       );
+      -- Migration: drop old single-column unique on email if it still exists
+      DO $deptuq$ BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.table_constraints tc
+          JOIN information_schema.key_column_usage kcu
+            ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+          WHERE tc.constraint_type = 'UNIQUE'
+            AND tc.table_name = 'department_users'
+            AND kcu.column_name = 'email'
+            AND NOT EXISTS (
+              SELECT 1 FROM information_schema.key_column_usage kcu2
+              WHERE kcu2.constraint_name = tc.constraint_name AND kcu2.column_name = 'department_id'
+            )
+        ) THEN
+          ALTER TABLE department_users DROP CONSTRAINT IF EXISTS department_users_email_key;
+        END IF;
+      END $deptuq$;
       CREATE INDEX IF NOT EXISTS idx_department_users_department_id ON department_users(department_id);
 
       -- -------------------------------------------------------

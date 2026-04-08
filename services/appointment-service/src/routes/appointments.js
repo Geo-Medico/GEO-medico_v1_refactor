@@ -7,6 +7,34 @@ const pool = new Pool({ host: process.env.DB_HOST, port: process.env.DB_PORT, da
 
 const router = express.Router();
 
+// ── Notification helpers — direct DB insert; works without PubSub ────────────
+const getProviderUserId = async (providerId) => {
+  if (!providerId) return null;
+  try {
+    const r = await pool.query(
+      `SELECT u.id FROM users u
+       JOIN providers p ON LOWER(p.email) = LOWER(u.email)
+       WHERE p.id = $1 LIMIT 1`,
+      [providerId]
+    );
+    return r.rows[0]?.id || null;
+  } catch (_) { return null; }
+};
+
+const insertNotification = async (type, title, body, recipientUserId, appointmentId) => {
+  if (!recipientUserId) return;
+  try {
+    await pool.query(
+      `INSERT INTO notifications (type, title, body, recipient_user_id, appointment_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [type, title, body, recipientUserId, appointmentId]
+    );
+  } catch (e) {
+    console.error('insertNotification failed:', e.message);
+  }
+};
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Get all appointments
 router.get('/', async (req, res, next) => {
   try {
@@ -155,15 +183,28 @@ router.post(
         );
       }
 
-      // Publish event
+      // Publish event to appointment-events topic
       await publishEvent('appointment-events', {
-        type: 'APPOINTMENT_CREATED',
+        type: 'APPOINTMENT_REQUESTED',
         appointmentId: appointment.id,
         patientId: appointment.patient_id,
         providerId: appointment.doctor_id,
         appointmentDate: appointment.appointment_date,
         timestamp: new Date().toISOString(),
       });
+
+      // Notify the doctor via DB (reliable fallback, works without PubSub)
+      const doctorUserId = await getProviderUserId(appointment.doctor_id);
+      const apptDateStr = appointment.appointment_date
+        ? new Date(appointment.appointment_date).toLocaleDateString('en-US', { dateStyle: 'medium' })
+        : 'TBD';
+      await insertNotification(
+        'APPOINTMENT_REQUESTED',
+        'New Appointment Request',
+        `${appointment.patient_name || 'A patient'} requested a ${appointment.type || 'consultation'} on ${apptDateStr}`,
+        doctorUserId,
+        appointment.id
+      );
 
       res.status(201).json({
         message: 'Appointment created successfully',
@@ -203,6 +244,23 @@ router.put('/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Appointment not found' });
     }
 
+    // Notify patient when appointment is rescheduled by the doctor
+    if (status === 'rescheduled') {
+      const apptDateStr = appointment.appointment_date
+        ? new Date(appointment.appointment_date).toLocaleDateString('en-US', { dateStyle: 'medium' })
+        : 'TBD';
+      const apptTimeStr = appointment.appointment_date
+        ? new Date(appointment.appointment_date).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+        : '';
+      await insertNotification(
+        'APPOINTMENT_RESCHEDULED',
+        'Appointment Rescheduled',
+        `Your appointment has been rescheduled to ${apptDateStr}${apptTimeStr ? ' at ' + apptTimeStr : ''} by your doctor.`,
+        appointment.patient_id,
+        appointment.id
+      );
+    }
+
     await publishEvent('appointment-events', {
       type: 'APPOINTMENT_UPDATED',
       appointmentId: appointment.id,
@@ -234,6 +292,98 @@ router.post('/:id/cancel', async (req, res, next) => {
     });
 
     res.json({ message: 'Appointment cancelled successfully', appointment });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /appointments/:id/status  — quick status update (accept / reject / etc.)
+router.patch('/:id/status', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    const VALID = ['scheduled', 'cancelled', 'served', 'completed', 'pending', 'proposed', 'no-show'];
+    if (!status || !VALID.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID.join(', ')}` });
+    }
+
+    const appointment = await AppointmentModel.update(id, { status });
+    if (!appointment) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+
+    // Notify patient when doctor accepts or rejects
+    const apptDateStr = appointment.appointment_date
+      ? new Date(appointment.appointment_date).toLocaleDateString('en-US', { dateStyle: 'medium' })
+      : 'TBD';
+    if (status === 'scheduled') {
+      await insertNotification(
+        'APPOINTMENT_ACCEPTED',
+        'Appointment Confirmed ✅',
+        `Your appointment on ${apptDateStr} has been confirmed by the doctor.`,
+        appointment.patient_id,
+        appointment.id
+      );
+    } else if (status === 'cancelled') {
+      await insertNotification(
+        'APPOINTMENT_REJECTED',
+        'Appointment Request Declined',
+        'Your appointment request has been declined by the doctor.',
+        appointment.patient_id,
+        appointment.id
+      );
+    }
+
+    const evtType = status === 'scheduled' ? 'APPOINTMENT_ACCEPTED'
+      : status === 'cancelled' ? 'APPOINTMENT_DECLINED'
+      : 'APPOINTMENT_UPDATED';
+
+    await publishEvent('appointment-events', {
+      type: evtType,
+      appointmentId: appointment.id,
+      status,
+      timestamp: new Date().toISOString(),
+    });
+
+    res.json({ message: 'Appointment status updated', appointment });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /appointments/:id/propose-time — doctor proposes an alternative time
+router.patch('/:id/propose-time', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { proposedTime, note } = req.body;
+
+    if (!proposedTime) return res.status(400).json({ error: 'proposedTime is required (ISO 8601)' });
+
+    const appointment = await AppointmentModel.update(id, {
+      status: 'proposed',
+      proposedTime,
+      proposedNote: note || null,
+    });
+    if (!appointment) return res.status(404).json({ error: 'Appointment not found' });
+
+    const timeStr = new Date(proposedTime).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    await insertNotification(
+      'TIME_PROPOSED',
+      'Doctor proposed a new appointment time 📅',
+      `Proposed time: ${timeStr}${note ? ' — ' + note : ''}`,
+      appointment.patient_id,
+      appointment.id
+    );
+
+    await publishEvent('appointment-events', {
+      type: 'APPOINTMENT_TIME_PROPOSED',
+      appointmentId: appointment.id,
+      proposedTime,
+      timestamp: new Date().toISOString(),
+    });
+
+    res.json({ message: 'New time proposed', appointment });
   } catch (error) {
     next(error);
   }

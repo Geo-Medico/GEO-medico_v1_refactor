@@ -86,6 +86,12 @@ services:
     expose:
       - "9100"
 
+  peerjs-server:
+    restart: always
+    ports: []
+    expose:
+      - "9000"
+
   api-gateway:
     restart: always
     environment:

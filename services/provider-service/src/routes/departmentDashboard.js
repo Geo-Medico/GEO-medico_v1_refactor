@@ -7,18 +7,17 @@ const router = express.Router();
 
 router.get('/:departmentId', departmentAuth, async (req, res) => {
   try {
-    const { departmentId } = req.params;
-    const authDeptId = req.departmentAuth?.departmentId;
-    if (String(authDeptId) !== String(departmentId)) {
+    // Always use the JWT's departmentId — it's cryptographically verified.
+    // The URL param may be stale (e.g. cached from a different dept session).
+    const deptIdInt = parseInt(req.departmentAuth?.departmentId, 10);
+    if (!deptIdInt) {
       return res.status(403).json({ error: 'Forbidden' });
     }
-
-    const deptIdInt = parseInt(departmentId, 10);
 
     // Run all three queries in parallel for speed
     const [providersResult, bedsResult, apptResult] = await Promise.all([
       // Doctors/providers in this department
-      ProviderModel.list({ departmentId }),
+      ProviderModel.list({ departmentId: deptIdInt }),
 
       // Bed counts: total, occupied (ADMITTED), available
       pool.query(

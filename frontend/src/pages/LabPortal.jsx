@@ -253,6 +253,7 @@ export default function LabPortal() {
       out = out.filter(
         (l) =>
           l.name?.toLowerCase().includes(q) ||
+          (l.patient_name || '').toLowerCase().includes(q) ||
           String(l.patient_id).includes(q) ||
           String(l.id).includes(q) ||
           l.notes?.toLowerCase().includes(q)
@@ -409,10 +410,10 @@ export default function LabPortal() {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
           <TextField
             size="small"
-            placeholder="Search by test name, patient ID…"
+            placeholder="Search by test name, patient name…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            sx={{ minWidth: 260 }}
+            sx={{ minWidth: { xs: 'unset', sm: 260 }, width: { xs: '100%', sm: 'auto' } }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
           />
           <TextField
@@ -421,7 +422,7 @@ export default function LabPortal() {
             label="Status filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            sx={{ minWidth: 160 }}
+            sx={{ minWidth: { xs: 'unset', sm: 160 }, width: { xs: '100%', sm: 'auto' } }}
             InputProps={{ startAdornment: <InputAdornment position="start"><FilterIcon fontSize="small" /></InputAdornment> }}
           >
             <MenuItem value="">All statuses</MenuItem>
@@ -574,6 +575,7 @@ export default function LabPortal() {
               const sample = labs[0];
               const visitDate = sample?.visit_date ? sample.visit_date.slice(0, 10) : null;
               const patientId = sample?.patient_id;
+              const patientName = sample?.patient_name;
 
               return (
                 <Paper key={apptKey} elevation={2} sx={{ borderRadius: 3, overflow: 'hidden' }}>
@@ -601,9 +603,9 @@ export default function LabPortal() {
                         sx={{ bgcolor: 'rgba(255,255,255,0.15)', color: 'white', fontWeight: 600 }}
                       />
                     )}
-                    {patientId && (
+                    {(patientName || patientId) && (
                       <Chip
-                        label={`Patient ID: ${patientId}`}
+                        label={patientName ? `Patient: ${patientName}` : `Patient ID: ${patientId}`}
                         size="small"
                         sx={{ bgcolor: 'rgba(255,255,255,0.12)', color: 'white' }}
                       />
@@ -670,7 +672,7 @@ export default function LabPortal() {
           {saveError && <Alert severity="error" sx={{ mb: 2 }}>{saveError}</Alert>}
           <Stack spacing={1.5} sx={{ mt: 1 }}>
             <Typography variant="caption" color="text.secondary">
-              Patient ID: <strong>{currentLab?.patient_id}</strong>
+              Patient: <strong>{currentLab?.patient_name || currentLab?.patient_id}</strong>
               {currentLab?.visit_date && <> · Visit: <strong>{currentLab.visit_date.slice(0, 10)}</strong></>}
             </Typography>
             <TextField

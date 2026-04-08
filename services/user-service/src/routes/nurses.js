@@ -1,6 +1,7 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const { pool } = require('../config/database');
+const { getCollection } = require('../config/mongo');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
@@ -89,7 +90,7 @@ router.get('/', authMiddleware, roleMiddleware('admin', 'hospital'), async (req,
     params.push(parseInt(limit), parseInt(offset));
 
     const result = await pool.query(
-      `SELECT n.*, u.first_name, u.last_name, u.email, u.phone AS user_phone, u.is_active AS user_active
+      `SELECT n.*, u.id AS user_int_id, u.first_name, u.last_name, u.email, u.phone AS user_phone, u.is_active AS user_active
        FROM nurses n
        JOIN users u ON n.user_id = u.user_id
        ${where}
@@ -306,6 +307,27 @@ router.put('/:id', authMiddleware, async (req, res, next) => {
       values
     );
     if (!result.rows[0]) return res.status(404).json({ error: 'Nurse not found' });
+
+    // Sync department assignment to MongoDB user document
+    if (departmentId !== undefined) {
+      try {
+        const col = getCollection('users');
+        if (col) {
+          const nurseRow = result.rows[0];
+          const userRes = await pool.query('SELECT id FROM users WHERE user_id = $1', [nurseRow.user_id]);
+          if (userRes.rows[0]) {
+            await col.updateOne(
+              { _id: Number(userRes.rows[0].id) },
+              { $set: { department_id: nurseRow.department_id } },
+              { upsert: false }
+            );
+          }
+        }
+      } catch (mongoErr) {
+        console.error('[nurses] MongoDB dept sync error:', mongoErr.message);
+      }
+    }
+
     res.json({ message: 'Nurse profile updated', nurse: result.rows[0] });
   } catch (error) {
     next(error);

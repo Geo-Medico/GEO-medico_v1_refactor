@@ -2,6 +2,7 @@ const express = require('express');
 const { body, query, param, validationResult } = require('express-validator');
 const LabRequestModel = require('../models/LabRequest');
 const { publishLabEvent, localBus } = require('../config/pubsub');
+const { pool } = require('../config/database');
 
 const router = express.Router();
 
@@ -81,6 +82,24 @@ router.get('/pending', async (req, res, next) => {
   try {
     const requests = await LabRequestModel.listPending();
     res.json({ requests, count: requests.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Admin: aggregate lab request counts by status ─────────────────────────────
+router.get('/stats', async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT status, COUNT(*)::int AS count FROM lab_requests GROUP BY status`
+    );
+    const counts = { total: 0, pending: 0, accepted: 0 };
+    result.rows.forEach(({ status, count }) => {
+      counts.total += count;
+      if (status === 'pending')  counts.pending  = count;
+      if (status === 'accepted') counts.accepted = count;
+    });
+    res.json(counts);
   } catch (err) {
     next(err);
   }

@@ -321,12 +321,12 @@ export default function Labs() {
             placeholder="Search test name, patient, result, diagnostic center…"
             value={filterSearch}
             onChange={(e) => setFilterSearch(e.target.value)}
-            sx={{ minWidth: 240 }}
+            sx={{ minWidth: { xs: 'unset', sm: 240 }, width: { xs: '100%', sm: 'auto' } }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 18, color: GRAY }} /></InputAdornment> }}
           />
           <TextField
             select size="small" label="Status" value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)} sx={{ minWidth: 150 }}
+            onChange={(e) => setFilterStatus(e.target.value)} sx={{ minWidth: { xs: 'unset', sm: 150 }, width: { xs: '100%', sm: 'auto' } }}
           >
             <MenuItem value="">All Statuses</MenuItem>
             {Object.entries(STATUS_CONFIG).map(([k, v]) => (

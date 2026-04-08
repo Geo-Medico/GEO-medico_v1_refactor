@@ -4,6 +4,7 @@ import {
   TextField, MenuItem, Stepper, Step, StepLabel, StepContent,
   Accordion, AccordionSummary, AccordionDetails, Divider, Avatar,
   List, ListItem, ListItemIcon, ListItemText,
+  Alert, CircularProgress, InputAdornment, IconButton,
 } from '@mui/material';
 import {
   Science as ScienceIcon,
@@ -22,99 +23,26 @@ import {
   LocalHospital as LocalHospitalIcon,
   Person as PersonIcon,
   MedicalServices as MedicalServicesIcon,
+  Visibility,
+  VisibilityOff,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 
 // ── colour palette (matches Landing.jsx) ───────────────────────────────────
-const TEAL       = '#00796B';
-const TEAL_DARK  = '#004D40';
-const TEAL_LIGHT = '#E0F2F1';
-const PURPLE     = '#6A1B9A';
-const PURPLE_DARK= '#4A148C';
-const PURPLE_LIGHT='#F3E5F5';
+const TEAL       = '#1E7A4A';
+const TEAL_DARK  = '#145C35';
+const TEAL_LIGHT = '#E8F5EE';
+const PURPLE     = '#1E7A4A';
+const PURPLE_DARK= '#145C35';
+const PURPLE_LIGHT='#E8F5EE';
 const NAVY       = '#1A2332';
 const GRAY       = '#6B7A8D';
 const BG         = '#F7F9FC';
-const CORAL      = '#FF6B6B';
-
-// ── workflow steps ─────────────────────────────────────────────────────────
-const WORKFLOW_STEPS = [
-  {
-    label: 'Test Request Received',
-    icon: <AssignmentIcon sx={{ color: PURPLE }} />,
-    description:
-      'Doctors and hospitals transmit diagnostic test orders directly into your lab queue via our integration layer — zero phone calls, zero faxes.',
-  },
-  {
-    label: 'Assign & Schedule',
-    icon: <PersonSearchIcon sx={{ color: PURPLE }} />,
-    description:
-      'Lab staff review the queue, assign tests to technicians, and confirm turnaround estimates. Patients receive automated SMS/email notifications.',
-  },
-  {
-    label: 'Perform & Upload Results',
-    icon: <BiotechIcon sx={{ color: PURPLE }} />,
-    description:
-      'Technicians log result values or attach PDF/image reports. AI-assisted normal-range flagging highlights critical values instantly.',
-  },
-  {
-    label: 'Doctor & Patient Notified',
-    icon: <NotificationsIcon sx={{ color: PURPLE }} />,
-    description:
-      "Results are pushed to the requesting doctor's dashboard and patient portal in real time. Doctors can act on findings and update medications without leaving the platform.",
-  },
-];
-
-// ── feature cards ──────────────────────────────────────────────────────────
-const FEATURES = [
-  {
-    icon: <AssignmentIcon sx={{ fontSize: 36, color: PURPLE }} />,
-    title: 'Unified Test Queue',
-    desc: 'Receive test requests from hospitals, clinics, virtual care centres, and individual doctors in a single organised queue.',
-  },
-  {
-    icon: <BiotechIcon sx={{ fontSize: 36, color: TEAL }} />,
-    title: 'Result Entry & Attachments',
-    desc: 'Enter structured result values with units and normal ranges, or upload scanned reports — all version-controlled.',
-  },
-  {
-    icon: <IntegrationIcon sx={{ fontSize: 36, color: CORAL }} />,
-    title: 'Multi-Source Integration',
-    desc: 'Connects seamlessly with appointment data, virtual-care sessions, and home-care workflows via REST & HL7-compatible APIs.',
-  },
-  {
-    icon: <BarChartIcon sx={{ fontSize: 36, color: '#1565C0' }} />,
-    title: 'Analytics Dashboard',
-    desc: 'Track test volumes, turnaround time, pending requests, and technician workload with built-in charts and exports.',
-  },
-  {
-    icon: <SecurityIcon sx={{ fontSize: 36, color: '#2E7D32' }} />,
-    title: 'Compliance & Audit Trail',
-    desc: 'Every action is timestamped and attributed, satisfying HIPAA, ISO 15189, and local regulatory requirements.',
-  },
-  {
-    icon: <SpeedIcon sx={{ fontSize: 36, color: '#E65100' }} />,
-    title: 'Faster TAT',
-    desc: 'Digital handoffs eliminate manual transcription errors and cut average turnaround time by up to 40%.',
-  },
-];
-
-// ── integration ecosystem ──────────────────────────────────────────────────
-const ECOSYSTEM = [
-  { label: 'Hospital / Clinic', icon: <LocalHospitalIcon />, color: CORAL },
-  { label: 'Virtual Care', icon: <MedicalServicesIcon />, color: '#00838F' },
-  { label: 'Individual Doctor', icon: <PersonIcon />, color: '#1565C0' },
-];
-
-// ── status lifecycle ───────────────────────────────────────────────────────
-const STATUS_LIFECYCLE = [
-  { label: 'pending',     color: '#FF8F00', desc: 'Test request created by doctor.' },
-  { label: 'assigned',    color: '#1565C0', desc: 'Technician assigned; sample collection scheduled.' },
-  { label: 'in_progress', color: '#6A1B9A', desc: 'Sample analysis underway in the lab.' },
-  { label: 'completed',   color: '#2E7D32', desc: 'Results entered and verified.' },
-  { label: 'delivered',   color: '#00796B', desc: 'Doctor and patient notified; record updated.' },
-];
+const CORAL      = '#1E7A4A';
 
 // ── registration form fields ───────────────────────────────────────────────
 const SPECIALIZATIONS = [
@@ -149,6 +77,35 @@ const TESTIMONIALS = [
 export default function LabPartner() {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { register, login } = useAuth();
+
+  // ── translated static data (inside component so they re-render on lang change)
+  const WORKFLOW_STEPS = [
+    { label: t('lab.step0.label'), icon: <AssignmentIcon sx={{ color: PURPLE }} />, description: t('lab.step0.desc') },
+    { label: t('lab.step1.label'), icon: <PersonSearchIcon sx={{ color: PURPLE }} />, description: t('lab.step1.desc') },
+    { label: t('lab.step2.label'), icon: <BiotechIcon sx={{ color: PURPLE }} />, description: t('lab.step2.desc') },
+    { label: t('lab.step3.label'), icon: <NotificationsIcon sx={{ color: PURPLE }} />, description: t('lab.step3.desc') },
+  ];
+  const FEATURES = [
+    { icon: <AssignmentIcon sx={{ fontSize: 36, color: PURPLE }} />, title: t('lab.feat0.title'), desc: t('lab.feat0.desc') },
+    { icon: <BiotechIcon sx={{ fontSize: 36, color: TEAL }} />, title: t('lab.feat1.title'), desc: t('lab.feat1.desc') },
+    { icon: <IntegrationIcon sx={{ fontSize: 36, color: '#3B6EA5' }} />, title: t('lab.feat2.title'), desc: t('lab.feat2.desc') },
+    { icon: <BarChartIcon sx={{ fontSize: 36, color: '#1E4D8C' }} />, title: t('lab.feat3.title'), desc: t('lab.feat3.desc') },
+    { icon: <SecurityIcon sx={{ fontSize: 36, color: '#0D6E7A' }} />, title: t('lab.feat4.title'), desc: t('lab.feat4.desc') },
+    { icon: <SpeedIcon sx={{ fontSize: 36, color: '#4A4FA8' }} />, title: t('lab.feat5.title'), desc: t('lab.feat5.desc') },
+  ];
+  const ECOSYSTEM = [
+    { label: t('lab.eco0'), icon: <LocalHospitalIcon />, color: '#0D6E7A' },
+    { label: t('lab.eco1'), icon: <MedicalServicesIcon />, color: '#1E4D8C' },
+    { label: t('lab.eco2'), icon: <PersonIcon />, color: '#3B6EA5' },
+  ];
+  const STATUS_LIFECYCLE = [
+    { label: 'pending',     color: '#3B6EA5', desc: t('lab.status0.desc') },
+    { label: 'assigned',    color: '#1E4D8C', desc: t('lab.status1.desc') },
+    { label: 'in_progress', color: '#4A4FA8', desc: t('lab.status2.desc') },
+    { label: 'completed',   color: '#1E7A4A', desc: t('lab.status3.desc') },
+    { label: 'delivered',   color: '#0D6E7A', desc: t('lab.status4.desc') },
+  ];
 
   const [form, setForm] = useState({
     lab_name: '',
@@ -159,9 +116,35 @@ export default function LabPartner() {
     address: '',
     specialization: '',
     message: '',
+    password: '',
+    confirmPassword: '',
   });
   const [submitted, setSubmitted] = useState(false);
   const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // ── sign-in tab state ────────────────────────────────────────────────
+  const [activeTab, setActiveTab] = useState(0); // 0 = Sign In, 1 = Register
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [showLoginPwd, setShowLoginPwd] = useState(false);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+    const result = await login(loginEmail, loginPassword);
+    setLoginLoading(false);
+    if (result.success) {
+      navigate('/dashboard');
+    } else {
+      setLoginError(result.error || 'Invalid credentials.');
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -177,24 +160,43 @@ export default function LabPartner() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) next.email = 'Enter a valid email.';
     if (!form.phone.trim())        next.phone        = 'Phone is required.';
     if (!form.license_number.trim()) next.license_number = 'License / registration number is required.';
+    if (!form.password)            next.password        = 'Password is required.';
+    else if (form.password.length < 8) next.password   = 'Password must be at least 8 characters.';
+    if (form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match.';
     return next;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const v = validate();
     if (Object.keys(v).length) { setErrors(v); return; }
-    // Navigate to /request-demo with prefilled state so RequestDemo can pick it up
-    navigate('/request-demo', {
-      state: {
-        prefill: {
-          name:    form.contact_name,
-          email:   form.email,
-          phone:   form.phone,
-          message: `Lab: ${form.lab_name} | License: ${form.license_number} | Specialization: ${form.specialization}\n\n${form.message}`,
-        },
-      },
-    });
+    setLoading(true);
+    setFormError('');
+    try {
+      const payload = {
+        role: 'lab',
+        firstName: form.contact_name,
+        lastName: '',
+        email: form.email,
+        password: form.password,
+        phone: form.phone,
+        labName: form.lab_name,
+        registrationNumber: form.license_number,
+        specialization: form.specialization,
+        address: form.address,
+        subscriptionTier: 'silver',
+      };
+      const result = await register(payload);
+      if (result.success) {
+        setSubmitted(true);
+      } else {
+        setFormError(result.error || 'Registration failed. Please try again.');
+      }
+    } catch (err) {
+      setFormError('An unexpected error occurred.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -231,15 +233,14 @@ export default function LabPartner() {
           <Grid container spacing={6} alignItems="center">
             <Grid item xs={12} md={7}>
               <Chip
-                label="Lab & Diagnostics Partner Programme"
+                label={t('lab.hero.tag')}
                 sx={{ bgcolor: 'rgba(255,255,255,0.15)', color: '#fff', mb: 2, fontWeight: 600 }}
               />
               <Typography variant="h2" sx={{ fontWeight: 800, lineHeight: 1.15, mb: 2, fontSize: { xs: '2rem', md: '3rem' } }}>
-                Power Your Lab with Smart Diagnostics
+                {t('lab.hero.title')}
               </Typography>
               <Typography variant="h6" sx={{ opacity: 0.88, mb: 4, fontWeight: 400, lineHeight: 1.6 }}>
-                Connect your laboratory to hospitals, doctors, and patients on a single platform.
-                Receive digital test orders, deliver results instantly, and grow your referral network — all without extra paperwork.
+                {t('lab.hero.sub')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
                 <Button
@@ -252,7 +253,7 @@ export default function LabPartner() {
                     px: 4, borderRadius: 2,
                   }}
                 >
-                  Join as Lab Partner
+                  {t('lab.hero.cta')}
                 </Button>
                 <Button
                   variant="outlined"
@@ -260,7 +261,7 @@ export default function LabPartner() {
                   onClick={() => navigate('/request-demo')}
                   sx={{ borderColor: 'rgba(255,255,255,0.7)', color: '#fff', fontWeight: 600, px: 4, borderRadius: 2, '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.1)' } }}
                 >
-                  Request a Demo
+                  {t('lab.hero.demo')}
                 </Button>
               </Box>
             </Grid>
@@ -269,10 +270,10 @@ export default function LabPartner() {
             <Grid item xs={12} md={5}>
               <Grid container spacing={2}>
                 {[
-                  { value: '40%', label: 'Faster turnaround time' },
-                  { value: '0',   label: 'Paper forms required' },
-                  { value: '24/7', label: 'Real-time result push' },
-                  { value: '100%', label: 'Audit-trail compliance' },
+                  { value: '40%',   label: t('lab.hero.stat0') },
+                  { value: '0',     label: t('lab.hero.stat1') },
+                  { value: '24/7',  label: t('lab.hero.stat2') },
+                  { value: '100%',  label: t('lab.hero.stat3') },
                 ].map((s) => (
                   <Grid item xs={6} key={s.label}>
                     <Paper
@@ -293,10 +294,10 @@ export default function LabPartner() {
       {/* ── HOW IT WORKS ───────────────────────────────────────────────── */}
       <Container maxWidth="md" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-          How It Works
+          {t('lab.workflow.title')}
         </Typography>
         <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-          From test order to result delivery in four seamless steps.
+          {t('lab.workflow.sub')}
         </Typography>
 
         <Stepper orientation="vertical" nonLinear activeStep={-1}>
@@ -331,10 +332,10 @@ export default function LabPartner() {
       <Box sx={{ bgcolor: '#fff', py: { xs: 6, md: 10 } }}>
         <Container maxWidth="lg">
           <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-            Everything Your Lab Needs
+            {t('lab.features.title')}
           </Typography>
           <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-            Purpose-built tools for modern diagnostic laboratories.
+            {t('lab.features.sub')}
           </Typography>
           <Grid container spacing={3}>
             {FEATURES.map((f) => (
@@ -361,22 +362,22 @@ export default function LabPartner() {
       {/* ── INTEGRATION ECOSYSTEM ─────────────────────────────────────── */}
       <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-          Integration Ecosystem
+          {t('lab.ecosystem.title')}
         </Typography>
         <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-          Your lab sits at the centre of the clinical workflow.
+          {t('lab.ecosystem.sub')}
         </Typography>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
           {/* sources */}
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: { xs: '100%', sm: 'auto' } }}>
             {ECOSYSTEM.map((e) => (
               <Paper
                 key={e.label}
                 elevation={0}
                 sx={{
                   p: 2, borderRadius: 2, border: `2px solid ${e.color}`,
-                  display: 'flex', alignItems: 'center', gap: 1, minWidth: 160,
+                  display: 'flex', alignItems: 'center', gap: 1, minWidth: { xs: 'unset', sm: 160 }, width: { xs: '100%', sm: 'auto' },
                 }}
               >
                 <Box sx={{ color: e.color }}>{e.icon}</Box>
@@ -386,9 +387,9 @@ export default function LabPartner() {
           </Box>
 
           {/* arrow */}
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', px: 1 }}>
-            <ArrowForwardIcon sx={{ color: GRAY, fontSize: 32 }} />
-            <Typography variant="caption" sx={{ color: GRAY }}>test orders</Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', px: { xs: 0, sm: 1 } }}>
+            <ArrowForwardIcon sx={{ color: GRAY, fontSize: 32, transform: { xs: 'rotate(90deg)', sm: 'none' } }} />
+            <Typography variant="caption" sx={{ color: GRAY }}>{t('lab.ecosystem.orders')}</Typography>
           </Box>
 
           {/* lab hub */}
@@ -398,33 +399,33 @@ export default function LabPartner() {
               p: 3, borderRadius: 3,
               background: `linear-gradient(135deg, ${PURPLE_LIGHT}, #EDE7F6)`,
               border: `2px solid ${PURPLE}`,
-              textAlign: 'center', minWidth: 140,
+              textAlign: 'center', minWidth: { xs: 'unset', sm: 140 }, width: { xs: '100%', sm: 'auto' },
             }}
           >
             <ScienceIcon sx={{ fontSize: 40, color: PURPLE, mb: 0.5 }} />
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: PURPLE_DARK }}>
-              Your Lab
+              {t('lab.ecosystem.yourLab')}
             </Typography>
           </Paper>
 
           {/* arrow */}
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', px: 1 }}>
-            <ArrowForwardIcon sx={{ color: GRAY, fontSize: 32 }} />
-            <Typography variant="caption" sx={{ color: GRAY }}>results</Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', px: { xs: 0, sm: 1 } }}>
+            <ArrowForwardIcon sx={{ color: GRAY, fontSize: 32, transform: { xs: 'rotate(90deg)', sm: 'none' } }} />
+            <Typography variant="caption" sx={{ color: GRAY }}>{t('lab.ecosystem.results')}</Typography>
           </Box>
 
           {/* destinations */}
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, width: { xs: '100%', sm: 'auto' } }}>
             {[
-              { label: 'Patient Portal',  icon: <PersonIcon />,          color: TEAL   },
-              { label: 'Doctor Dashboard',icon: <MedicalServicesIcon />,  color: '#1565C0' },
+              { label: t('lab.ecosystem.dest0'), icon: <PersonIcon />,          color: TEAL   },
+              { label: t('lab.ecosystem.dest1'), icon: <MedicalServicesIcon />,  color: '#1565C0' },
             ].map((d) => (
               <Paper
                 key={d.label}
                 elevation={0}
                 sx={{
                   p: 2, borderRadius: 2, border: `2px solid ${d.color}`,
-                  display: 'flex', alignItems: 'center', gap: 1, minWidth: 160,
+                  display: 'flex', alignItems: 'center', gap: 1, minWidth: { xs: 'unset', sm: 160 }, width: { xs: '100%', sm: 'auto' },
                 }}
               >
                 <Box sx={{ color: d.color }}>{d.icon}</Box>
@@ -448,10 +449,10 @@ export default function LabPartner() {
       <Box sx={{ bgcolor: '#fff', py: { xs: 6, md: 8 } }}>
         <Container maxWidth="md">
           <Typography variant="h5" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-            Test Lifecycle States
+            {t('lab.status.title')}
           </Typography>
           <Typography sx={{ color: GRAY, textAlign: 'center', mb: 4 }}>
-            Full visibility at every stage — nothing falls through the cracks.
+            {t('lab.status.sub')}
           </Typography>
           {STATUS_LIFECYCLE.map((s) => (
             <Accordion
@@ -474,11 +475,11 @@ export default function LabPartner() {
                 <List dense disablePadding>
                   <ListItem disableGutters>
                     <ListItemIcon sx={{ minWidth: 28 }}><CheckCircleIcon sx={{ fontSize: 16, color: s.color }} /></ListItemIcon>
-                    <ListItemText primary="Automated notification dispatched to relevant parties." />
+                    <ListItemText primary={t('lab.status.detail0')} />
                   </ListItem>
                   <ListItem disableGutters>
                     <ListItemIcon sx={{ minWidth: 28 }}><CheckCircleIcon sx={{ fontSize: 16, color: s.color }} /></ListItemIcon>
-                    <ListItemText primary="State change recorded in immutable audit log." />
+                    <ListItemText primary={t('lab.status.detail1')} />
                   </ListItem>
                 </List>
               </AccordionDetails>
@@ -490,7 +491,7 @@ export default function LabPartner() {
       {/* ── TESTIMONIALS ──────────────────────────────────────────────── */}
       <Container maxWidth="md" sx={{ py: { xs: 6, md: 8 } }}>
         <Typography variant="h5" sx={{ fontWeight: 700, color: NAVY, mb: 5, textAlign: 'center' }}>
-          Trusted by Lab Partners
+          {t('lab.trusted')}
         </Typography>
         <Grid container spacing={3}>
           {TESTIMONIALS.map((t) => (
@@ -519,33 +520,102 @@ export default function LabPartner() {
 
       <Divider />
 
-      {/* ── REGISTRATION FORM ─────────────────────────────────────────── */}
+      {/* ── AUTH FORM (Sign In + Register tabs) ──────────────────────── */}
       <Box
         id="lab-register-form"
         sx={{ bgcolor: PURPLE_LIGHT, py: { xs: 6, md: 10 } }}
       >
         <Container maxWidth="sm">
-          <Box sx={{ textAlign: 'center', mb: 5 }}>
+          <Box sx={{ textAlign: 'center', mb: 4 }}>
             <ScienceIcon sx={{ fontSize: 48, color: PURPLE, mb: 1 }} />
             <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1 }}>
-              Join the Lab Partner Network
+              Lab Partner Portal
             </Typography>
             <Typography sx={{ color: GRAY }}>
-              Fill in the form and our team will get in touch within one business day.
+              Sign in to your lab dashboard or register a new lab.
             </Typography>
           </Box>
 
-          {submitted ? (
+          {/* tab switcher */}
+          <Box sx={{ mb: 3 }}>
+            <Tabs
+              value={activeTab}
+              onChange={(_, v) => setActiveTab(v)}
+              variant="fullWidth"
+              sx={{
+                bgcolor: '#fff',
+                borderRadius: 2,
+                '& .MuiTab-root': { fontWeight: 700, py: 1.5 },
+                '& .Mui-selected': { color: PURPLE },
+                '& .MuiTabs-indicator': { bgcolor: PURPLE, height: 3 },
+              }}
+            >
+              <Tab label="Sign In" />
+              <Tab label="Register Your Lab" />
+            </Tabs>
+          </Box>
+
+          {/* ── SIGN IN PANEL ── */}
+          {activeTab === 0 && (
+            <Paper elevation={0} sx={{ p: { xs: 3, sm: 4 }, borderRadius: 3, border: `1.5px solid ${PURPLE}33` }}>
+              {loginError && <Alert severity="error" sx={{ mb: 2 }}>{loginError}</Alert>}
+              <Box component="form" onSubmit={handleLogin}>
+                <TextField
+                  fullWidth required margin="normal"
+                  label="Email Address" type="email"
+                  autoComplete="email" autoFocus
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                />
+                <TextField
+                  fullWidth required margin="normal"
+                  label="Password"
+                  type={showLoginPwd ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton size="small" onClick={() => setShowLoginPwd((v) => !v)} edge="end">
+                          {showLoginPwd ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+                <Button
+                  type="submit" fullWidth variant="contained" size="large"
+                  disabled={loginLoading}
+                  sx={{ mt: 3, mb: 2, bgcolor: PURPLE, fontWeight: 700, borderRadius: 2, py: 1.5, '&:hover': { bgcolor: PURPLE_DARK } }}
+                >
+                  {loginLoading ? <CircularProgress size={22} color="inherit" /> : 'Sign In to Lab Dashboard'}
+                </Button>
+                <Typography variant="body2" sx={{ textAlign: 'center', color: GRAY }}>
+                  Don't have an account?{' '}
+                  <Box component="span" onClick={() => setActiveTab(1)}
+                    sx={{ color: PURPLE, fontWeight: 700, cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
+                  >
+                    Register your lab
+                  </Box>
+                </Typography>
+              </Box>
+            </Paper>
+          )}
+
+          {/* ── REGISTER PANEL ── */}
+          {activeTab === 1 && (
+          <>{submitted ? (
             <Paper elevation={0} sx={{ p: 4, borderRadius: 3, textAlign: 'center' }}>
               <CheckCircleIcon sx={{ fontSize: 56, color: TEAL, mb: 2 }} />
               <Typography variant="h6" sx={{ fontWeight: 700, color: NAVY, mb: 1 }}>
-                Application Received!
+                {t('lab.form.success.title')}
               </Typography>
               <Typography sx={{ color: GRAY, mb: 3 }}>
-                We'll review your details and reach out within one business day.
+                {t('lab.form.success.sub')}
               </Typography>
               <Button variant="outlined" onClick={() => navigate('/')} sx={{ borderColor: PURPLE, color: PURPLE }}>
-                Back to Home
+                {t('lab.form.backHome')}
               </Button>
             </Paper>
           ) : (
@@ -555,7 +625,7 @@ export default function LabPartner() {
                   <Grid item xs={12}>
                     <TextField
                       fullWidth required
-                      label="Lab / Organisation Name"
+                      label={t('lab.form.name')}
                       name="lab_name"
                       value={form.lab_name}
                       onChange={handleChange}
@@ -567,7 +637,7 @@ export default function LabPartner() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth required
-                      label="Contact Person Name"
+                      label={t('lab.form.contact')}
                       name="contact_name"
                       value={form.contact_name}
                       onChange={handleChange}
@@ -579,7 +649,7 @@ export default function LabPartner() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth required
-                      label="Work Email"
+                      label={t('lab.form.email')}
                       name="email"
                       type="email"
                       value={form.email}
@@ -592,7 +662,7 @@ export default function LabPartner() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth required
-                      label="Phone Number"
+                      label={t('lab.form.phone')}
                       name="phone"
                       value={form.phone}
                       onChange={handleChange}
@@ -604,7 +674,7 @@ export default function LabPartner() {
                   <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth required
-                      label="License / Registration No."
+                      label={t('lab.form.license')}
                       name="license_number"
                       value={form.license_number}
                       onChange={handleChange}
@@ -613,10 +683,45 @@ export default function LabPartner() {
                       size="small"
                     />
                   </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth required
+                      label={t('lab.form.password')}
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={form.password}
+                      onChange={handleChange}
+                      error={!!errors.password}
+                      helperText={errors.password || t('lab.form.passwordHint')}
+                      size="small"
+                      InputProps={{
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <IconButton size="small" onClick={() => setShowPassword((v) => !v)} edge="end">
+                              {showPassword ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                            </IconButton>
+                          </InputAdornment>
+                        ),
+                      }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth required
+                      label={t('lab.form.confirm')}
+                      name="confirmPassword"
+                      type="password"
+                      value={form.confirmPassword}
+                      onChange={handleChange}
+                      error={!!errors.confirmPassword}
+                      helperText={errors.confirmPassword}
+                      size="small"
+                    />
+                  </Grid>
                   <Grid item xs={12}>
                     <TextField
                       fullWidth
-                      label="Lab Address"
+                      label={t('lab.form.address')}
                       name="address"
                       value={form.address}
                       onChange={handleChange}
@@ -626,7 +731,7 @@ export default function LabPartner() {
                   <Grid item xs={12}>
                     <TextField
                       fullWidth select
-                      label="Specialization"
+                      label={t('lab.form.spec')}
                       name="specialization"
                       value={form.specialization}
                       onChange={handleChange}
@@ -641,41 +746,49 @@ export default function LabPartner() {
                   <Grid item xs={12}>
                     <TextField
                       fullWidth multiline rows={3}
-                      label="Additional Notes (optional)"
+                      label={t('lab.form.notes')}
                       name="message"
                       value={form.message}
                       onChange={handleChange}
                       size="small"
-                      placeholder="Describe your lab's current test volume, integration needs, or any questions…"
+                      placeholder={t('lab.form.notesPh')}
                     />
                   </Grid>
+                  {formError && (
+                    <Grid item xs={12}>
+                      <Alert severity="error">{formError}</Alert>
+                    </Grid>
+                  )}
                   <Grid item xs={12}>
                     <Button
                       type="submit"
                       fullWidth variant="contained" size="large"
+                      disabled={loading}
+                      startIcon={loading ? <CircularProgress size={18} sx={{ color: '#fff' }} /> : null}
                       sx={{
                         bgcolor: PURPLE, fontWeight: 700, borderRadius: 2, py: 1.5,
                         '&:hover': { bgcolor: PURPLE_DARK },
                       }}
                     >
-                      Submit Application
+                      {loading ? t('lab.form.creating') : t('lab.form.submit')}
                     </Button>
                   </Grid>
                   <Grid item xs={12}>
                     <Typography variant="caption" sx={{ color: GRAY, display: 'block', textAlign: 'center' }}>
-                      Already registered?{' '}
+                      {t('lab.form.alreadyReg')}{' '}
                       <Box
                         component="span"
-                        onClick={() => navigate('/login')}
+                        onClick={() => setActiveTab(0)}
                         sx={{ color: PURPLE, cursor: 'pointer', fontWeight: 600, '&:hover': { textDecoration: 'underline' } }}
                       >
-                        Sign in here
+                        {t('lab.form.signinLink')}
                       </Box>
                     </Typography>
                   </Grid>
                 </Grid>
               </Box>
             </Paper>
+          )}</>
           )}
         </Container>
       </Box>

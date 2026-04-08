@@ -1,18 +1,65 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const UserModel = require('../models/User');
 const PatientModel = require('../models/Patient');
 const { publishEvent } = require('../config/pubsub');
 const { pool } = require('../config/database');
+const { OAuth2Client } = require('google-auth-library');
 
 const router = express.Router();
+
+// ── OTP column migration (idempotent) ─────────────────────────────────────
+pool.query(`
+  ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS otp_code VARCHAR(6),
+    ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+`).catch((e) => console.warn('OTP migration warning:', e.message));
+
+// ── OTP helpers ───────────────────────────────────────────────────────────
+function generateOtp() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+async function sendOtpEmail(toEmail, otp) {
+  const host = process.env.SMTP_HOST;
+  if (!host) {
+    // Dev fallback — print to console
+    console.log(`[MFA OTP] To: ${toEmail}  Code: ${otp}`);
+    return;
+  }
+  try {
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      host,
+      port: parseInt(process.env.SMTP_PORT || '587'),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || 'noreply@geomedico.com',
+      to: toEmail,
+      subject: 'GeoMedico — Your verification code',
+      html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #e0e0e0;border-radius:8px">
+        <h2 style="color:#1a1a2e">GeoMedico — Verification Code</h2>
+        <p>Enter this code to complete your login:</p>
+        <div style="font-size:40px;font-weight:bold;letter-spacing:10px;color:#6c63ff;text-align:center;padding:20px;background:#f0eeff;border-radius:8px;margin:16px 0">${otp}</div>
+        <p style="color:#888;font-size:13px">This code expires in <strong>10 minutes</strong>. Never share it with anyone.</p>
+      </div>`,
+    });
+  } catch (e) {
+    console.error('Failed to send OTP email:', e.message);
+    console.log(`[MFA OTP fallback] To: ${toEmail}  Code: ${otp}`);
+  }
+}
 
 // Register
 router.post(
   '/register',
   [
-    body('email').isEmail().normalizeEmail(),
+    body('email').isEmail().normalizeEmail({ gmail_remove_dots: false }),
     body('password').isLength({ min: 8 }),
     body('firstName')
       .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
@@ -24,9 +71,9 @@ router.post(
       .notEmpty(),
     body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'lab', 'virtualcare_admin', 'virtualhome_admin']),
     body('dateOfBirth').optional({ checkFalsy: true }).isISO8601(),
-    body('gender').optional().isLength({ max: 10 }).trim(),
-    body('bloodGroup').optional().isLength({ max: 5 }).trim(),
-    body('abhaNumber').optional().isLength({ max: 14 }).trim(),
+    body('gender').optional().isLength({ max: 20 }).trim(),
+    body('bloodGroup').optional().isLength({ max: 20 }).trim(),
+    body('abhaNumber').optional().isLength({ max: 17 }).trim(),
   ],
   async (req, res, next) => {
     try {
@@ -68,6 +115,7 @@ router.post(
         return res.status(409).json({ error: 'Email already registered' });
       }
 
+      const autoApproveRoles = ['hospital', 'lab', 'virtualcare_admin', 'virtualhome_admin'];
       const user = await UserModel.create({
         email,
         password,
@@ -77,7 +125,7 @@ router.post(
         phone,
         dateOfBirth,
         address,
-        approvalStatus: 'pending',
+        approvalStatus: autoApproveRoles.includes(role) ? 'approved' : 'pending',
         subscriptionTier: subscriptionTier || 'silver',
       });
 
@@ -168,7 +216,7 @@ router.post(
 // Login
 router.post(
   '/login',
-  [body('email').isEmail().normalizeEmail(), body('password').notEmpty()],
+  [body('email').isEmail().normalizeEmail({ gmail_remove_dots: false }), body('password').notEmpty()],
   async (req, res, next) => {
     try {
       const errors = validationResult(req);
@@ -176,7 +224,7 @@ router.post(
         return res.status(400).json({ errors: errors.array() });
       }
 
-      const { email, password } = req.body;
+      const { email, password, expectedRole } = req.body;
 
       const user = await UserModel.findByEmail(email);
       if (!user) {
@@ -199,13 +247,51 @@ router.post(
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
-      // Publish event (non-blocking)
+      // ── Role restriction ─────────────────────────────────────────────────
+      if (expectedRole && user.role !== expectedRole) {
+        const portalName = expectedRole.charAt(0).toUpperCase() + expectedRole.slice(1);
+        return res.status(403).json({
+          error: `This portal is for ${portalName}s only. Please use the correct login portal for your account type.`,
+        });
+      }
+
+      // ── MFA: only for users with mfa_enabled = true ───────────────────
+      if (user.mfa_enabled) {
+        const otp = generateOtp();
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        await pool.query(
+          'UPDATE users SET otp_code=$1, otp_expires_at=$2 WHERE id=$3',
+          [otp, expiresAt, user.id]
+        );
+        await sendOtpEmail(user.email, otp);
+
+        const mfaToken = jwt.sign(
+          { userId: user.id, mfa: true },
+          process.env.JWT_SECRET,
+          { expiresIn: '30m' }
+        );
+
+        publishEvent('auth-events', {
+          type: 'USER_LOGIN_MFA_INITIATED',
+          userId: user.id,
+          email: user.email,
+          timestamp: new Date().toISOString(),
+        }).catch(() => {});
+
+        return res.json({
+          mfaRequired: true,
+          mfaToken,
+          message: 'A 6-digit verification code has been sent to your registered email address.',
+        });
+      }
+
+      // ── No MFA — issue full JWT directly ─────────────────────────────────
       publishEvent('auth-events', {
         type: 'USER_LOGIN',
         userId: user.id,
         email: user.email,
         timestamp: new Date().toISOString(),
-      }).catch(err => console.error('Failed to publish event:', err));
+      }).catch(() => {});
 
       const token = jwt.sign(
         { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
@@ -213,7 +299,7 @@ router.post(
         { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
       );
 
-      res.json({
+      return res.json({
         message: 'Login successful',
         user: {
           id: user.id,
@@ -222,6 +308,186 @@ router.post(
           lastName: user.last_name,
           role: user.role,
           subscriptionTier: user.subscription_tier,
+          avatarUrl: user.avatar || null,
+        },
+        token,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// Verify OTP (complete MFA login)
+router.post(
+  '/verify-otp',
+  [body('mfaToken').notEmpty(), body('otp').isLength({ min: 6, max: 6 }).isNumeric()],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      const { mfaToken, otp } = req.body;
+
+      let decoded;
+      try {
+        decoded = jwt.verify(mfaToken, process.env.JWT_SECRET);
+      } catch {
+        return res.status(401).json({ error: 'Session expired. Please log in again.' });
+      }
+
+      if (!decoded.mfa) {
+        return res.status(401).json({ error: 'Invalid MFA session.' });
+      }
+
+      const userRow = await pool.query(
+        `SELECT id, email, first_name, last_name, role, is_active, subscription_tier,
+                avatar, otp_code, otp_expires_at
+         FROM users WHERE id = $1`,
+        [decoded.userId]
+      );
+      const user = userRow.rows[0];
+      if (!user) return res.status(404).json({ error: 'User not found.' });
+
+      if (!user.otp_code || !user.otp_expires_at || new Date() > new Date(user.otp_expires_at)) {
+        return res.status(400).json({ error: 'OTP has expired. Please log in again.' });
+      }
+
+      if (user.otp_code !== otp) {
+        return res.status(400).json({ error: 'Invalid code. Please try again.' });
+      }
+
+      // Clear OTP after successful verification
+      await pool.query('UPDATE users SET otp_code=NULL, otp_expires_at=NULL WHERE id=$1', [user.id]);
+
+      // Publish successful login event
+      publishEvent('auth-events', {
+        type: 'USER_LOGIN',
+        userId: user.id,
+        email: user.email,
+        timestamp: new Date().toISOString(),
+      }).catch(() => {});
+
+      // Issue full JWT
+      const token = jwt.sign(
+        { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
+        process.env.JWT_SECRET,
+        { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
+      );
+
+      return res.json({
+        message: 'Login successful',
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.first_name,
+          lastName: user.last_name,
+          role: user.role,
+          subscriptionTier: user.subscription_tier,
+          avatarUrl: user.avatar || null,
+        },
+        token,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// Google OAuth SSO login
+router.post(
+  '/google-login',
+  [body('credential').notEmpty()],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+      }
+
+      const { credential, expectedRole } = req.body;
+      const clientId = process.env.GOOGLE_CLIENT_ID;
+      if (!clientId) {
+        return res.status(503).json({ error: 'Google OAuth is not configured on this server.' });
+      }
+
+      // Verify the Google ID token
+      const client = new OAuth2Client(clientId);
+      let payload;
+      try {
+        const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
+        payload = ticket.getPayload();
+      } catch {
+        return res.status(401).json({ error: 'Invalid Google credentials. Please try again.' });
+      }
+
+      const { email, given_name, family_name, picture } = payload;
+      if (!email) return res.status(400).json({ error: 'Google account has no email address.' });
+
+      let user = await UserModel.findByEmail(email);
+
+      if (!user) {
+        // Auto-register new Google user
+        const role = expectedRole || 'patient';
+        user = await UserModel.create({
+          email,
+          password: crypto.randomBytes(32).toString('hex'), // unguessable random password
+          firstName: given_name || '',
+          lastName: family_name || '',
+          role,
+          approvalStatus: 'approved', // Google-verified users are auto-approved
+        });
+
+        // Bootstrap patient profile if registering as patient
+        if (role === 'patient') {
+          try {
+            await PatientModel.upsertProfile(user.id, {
+              firstName: given_name || '',
+              lastName: family_name || '',
+              email,
+            });
+          } catch (_) {}
+        }
+      }
+
+      // Role restriction check
+      if (expectedRole && user.role !== expectedRole) {
+        const portalName = expectedRole.charAt(0).toUpperCase() + expectedRole.slice(1);
+        return res.status(403).json({
+          error: `This portal is for ${portalName}s only. Your Google account is registered as a ${user.role}.`,
+        });
+      }
+
+      if (!user.is_active) return res.status(403).json({ error: 'Account is disabled.' });
+      if (user.approval_status === 'rejected') return res.status(403).json({ error: 'Account rejected. Contact support.' });
+      if (user.approval_status === 'pending') return res.status(403).json({ error: 'Account pending approval.' });
+
+      const token = jwt.sign(
+        { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
+        process.env.JWT_SECRET,
+        { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
+      );
+
+      publishEvent('auth-events', {
+        type: 'USER_LOGIN',
+        userId: user.id,
+        email: user.email,
+        method: 'google_oauth',
+        timestamp: new Date().toISOString(),
+      }).catch(() => {});
+
+      return res.json({
+        message: 'Login successful',
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.first_name,
+          lastName: user.last_name,
+          role: user.role,
+          subscriptionTier: user.subscription_tier,
+          avatarUrl: user.avatar || picture || null,
         },
         token,
       });

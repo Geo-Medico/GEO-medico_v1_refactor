@@ -1,4 +1,6 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
+const { pool } = require('../config/database');
 const ProviderModel = require('../models/Provider');
 const DepartmentModel = require('../models/Department');
 const DepartmentRolePolicy = require('../models/DepartmentRolePolicy');
@@ -41,6 +43,53 @@ router.post('/departments', async (req, res) => {
   } catch (err) {
     console.error('Error adding hospital department', err);
     res.status(500).json({ error: 'Failed to add department' });
+  }
+});
+
+/**
+ * PUT /api/hospital-admin/departments/:departmentId
+ * Rename the department and/or reset all department_users passwords for it.
+ * Body: { hospitalProviderId, name?, newPassword? }
+ */
+router.put('/departments/:departmentId', async (req, res) => {
+  try {
+    const { departmentId } = req.params;
+    const { hospitalProviderId, name, newPassword } = req.body;
+    if (!hospitalProviderId) {
+      return res.status(400).json({ error: 'hospitalProviderId is required' });
+    }
+
+    // Confirm this hospital actually owns the department
+    const linkCheck = await pool.query(
+      `SELECT 1 FROM hospital_departments WHERE hospital_provider_id = $1 AND department_id = $2`,
+      [hospitalProviderId, departmentId]
+    );
+    if (!linkCheck.rows[0]) {
+      return res.status(403).json({ error: 'Access denied: department not linked to this hospital' });
+    }
+
+    // Rename
+    if (name && name.trim()) {
+      await pool.query(
+        `UPDATE departments SET name = $1 WHERE id = $2`,
+        [name.trim(), departmentId]
+      );
+    }
+
+    // Reset password for all department_users in this department
+    if (newPassword && newPassword.length >= 6) {
+      const hash = await bcrypt.hash(newPassword, 10);
+      await pool.query(
+        `UPDATE department_users SET password_hash = $1, updated_at = NOW() WHERE department_id = $2`,
+        [hash, departmentId]
+      );
+    }
+
+    const departments = await DepartmentModel.getForHospital(hospitalProviderId);
+    res.json({ message: 'Department updated', departments });
+  } catch (err) {
+    console.error('Error updating department', err);
+    res.status(500).json({ error: 'Failed to update department' });
   }
 });
 
@@ -135,6 +184,89 @@ router.delete('/providers/:id', async (req, res) => {
   } catch (err) {
     console.error('Error deleting hospital provider', err);
     res.status(500).json({ error: 'Failed to delete provider' });
+  }
+});
+
+// ─── Department User Management ──────────────────────────────────────────────
+
+// GET /api/hospital-admin/departments/:departmentId/users
+// List all portal users for this department (admin view — passwords excluded)
+router.get('/departments/:departmentId/users', async (req, res) => {
+  try {
+    const { hospitalProviderId } = req.query;
+    const { departmentId } = req.params;
+    if (!hospitalProviderId) return res.status(400).json({ error: 'hospitalProviderId is required' });
+    const link = await pool.query(
+      `SELECT 1 FROM hospital_departments WHERE hospital_provider_id = $1 AND department_id = $2`,
+      [hospitalProviderId, departmentId]
+    );
+    if (!link.rows[0]) return res.status(403).json({ error: 'Access denied' });
+    const result = await pool.query(
+      `SELECT id, email, name, role, is_active, created_at FROM department_users WHERE department_id = $1 ORDER BY id`,
+      [departmentId]
+    );
+    res.json({ users: result.rows });
+  } catch (err) {
+    console.error('Error fetching dept users', err);
+    res.status(500).json({ error: 'Failed to fetch department users' });
+  }
+});
+
+// PATCH /api/hospital-admin/departments/:departmentId/users/:userId
+// Update a specific dept user's email and/or password
+router.patch('/departments/:departmentId/users/:userId', async (req, res) => {
+  try {
+    const { hospitalProviderId, newEmail, newPassword } = req.body;
+    const { departmentId, userId } = req.params;
+    if (!hospitalProviderId) return res.status(400).json({ error: 'hospitalProviderId is required' });
+
+    const link = await pool.query(
+      `SELECT 1 FROM hospital_departments WHERE hospital_provider_id = $1 AND department_id = $2`,
+      [hospitalProviderId, departmentId]
+    );
+    if (!link.rows[0]) return res.status(403).json({ error: 'Access denied' });
+
+    const userRow = await pool.query(
+      `SELECT id FROM department_users WHERE id = $1 AND department_id = $2`,
+      [userId, departmentId]
+    );
+    if (!userRow.rows[0]) return res.status(404).json({ error: 'User not found' });
+
+    if (!newEmail && !newPassword) {
+      return res.status(400).json({ error: 'Provide newEmail and/or newPassword.' });
+    }
+    if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      return res.status(400).json({ error: 'Invalid email address.' });
+    }
+    if (newPassword && newPassword.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    }
+
+    // Check email uniqueness within the department
+    if (newEmail) {
+      const dup = await pool.query(
+        `SELECT id FROM department_users WHERE email = $1 AND department_id = $2 AND id <> $3`,
+        [newEmail.toLowerCase(), departmentId, userId]
+      );
+      if (dup.rows[0]) return res.status(409).json({ error: 'That email is already used by another user in this department.' });
+    }
+
+    const setClauses = [];
+    const values = [];
+    let idx = 1;
+    if (newEmail)    { setClauses.push(`email = $${idx++}`);         values.push(newEmail.toLowerCase()); }
+    if (newPassword) { setClauses.push(`password_hash = $${idx++}`); values.push(await bcrypt.hash(newPassword, 10)); }
+    setClauses.push(`updated_at = NOW()`);
+    values.push(userId);
+
+    const updated = await pool.query(
+      `UPDATE department_users SET ${setClauses.join(', ')} WHERE id = $${idx} RETURNING id, email, name, role, is_active`,
+      values
+    );
+    res.json({ user: updated.rows[0] });
+  } catch (err) {
+    console.error('Error updating dept user', err);
+    res.status(500).json({ error: 'Failed to update department user' });
   }
 });
 

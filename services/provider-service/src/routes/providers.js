@@ -1,7 +1,9 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
+const axios = require('axios');
 const ProviderModel = require('../models/Provider');
 const DepartmentModel = require('../models/Department');
+const deptSpecAgent = require('../agents/deptSpecializationAgent');
 const { publishEvent } = require('../config/pubsub');
 const { authMiddleware } = require('../middleware/auth');
 const { Pool } = require('pg');
@@ -18,6 +20,25 @@ const pool = new Pool({
 const ONLINE_TIMEOUT_MS = 2 * 60 * 1000;
 
 const router = express.Router();
+
+// ── Dept-Spec Agent admin routes ──────────────────────────────────────────────
+
+/** GET /api/providers/agent/dept-spec/status — view agent status (admin only) */
+router.get('/agent/dept-spec/status', (req, res) => {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  res.json(deptSpecAgent.getStatus());
+});
+
+/** POST /api/providers/agent/dept-spec/run — trigger a full sync now (admin only) */
+router.post('/agent/dept-spec/run', async (req, res) => {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  const result = await deptSpecAgent.runSync();
+  res.json({ message: 'Dept-spec agent sync complete', result });
+});
 
 // ── Online presence ───────────────────────────────────────────────────────────
 
@@ -113,7 +134,7 @@ router.post('/:id/heartbeat', authMiddleware, async (req, res, next) => {
 // Get all providers
 router.get('/', authMiddleware, async (req, res, next) => {
   try {
-    const { type, city, specialization, isVerified, limit, offset, departmentId, showAll } = req.query;
+    const { type, city, specialization, isVerified, limit, offset, departmentId, hospitalId, showAll } = req.query;
     const isAdmin = req.user?.role === 'admin';
 
     const providers = await ProviderModel.list({
@@ -124,12 +145,28 @@ router.get('/', authMiddleware, async (req, res, next) => {
       limit: limit ? parseInt(limit) : undefined,
       offset: offset ? parseInt(offset) : undefined,
       departmentId: departmentId ? parseInt(departmentId) : undefined,
+      hospitalId: hospitalId ? parseInt(hospitalId) : undefined,
       includeInactive: showAll === 'true' && isAdmin,
     });
 
     res.json({ providers, count: providers.length });
   } catch (error) {
     next(error);
+  }
+});
+
+// Public directory — all active onboarded providers (used by landing page marquee)
+router.get('/directory', async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, specialization, type, city
+       FROM providers
+       WHERE is_active = TRUE
+       ORDER BY name ASC`
+    );
+    res.json({ providers: result.rows, count: result.rows.length });
+  } catch (err) {
+    next(err);
   }
 });
 
@@ -284,6 +321,25 @@ router.put('/:id', async (req, res, next) => {
       providerId: provider.id,
       timestamp: new Date().toISOString(),
     });
+
+    // If department assignment changed:
+    //   1. Immediately sync specialization via agent
+    //   2. Immediately sync department_id to MongoDB via user-service
+    if (req.body.departmentId !== undefined && provider.department_id) {
+      // Fetch the department name so the agent can match the specialization
+      pool.query('SELECT name FROM departments WHERE id = $1', [provider.department_id])
+        .then(({ rows }) => {
+          if (rows[0]) deptSpecAgent.syncOne(provider.id, rows[0].name);
+        })
+        .catch(() => {});
+    }
+    if (req.body.departmentId !== undefined && provider.email) {
+      const userServiceUrl = process.env.USER_SERVICE_URL || 'http://user-service:3001';
+      axios.post(`${userServiceUrl}/api/sync/dept-update`, {
+        email: provider.email,
+        departmentId: provider.department_id,
+      }).catch((err) => console.error('[provider PUT] MongoDB dept sync error:', err.message));
+    }
 
     res.json({
       message: 'Provider updated successfully',

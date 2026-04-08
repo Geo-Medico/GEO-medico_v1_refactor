@@ -1,0 +1,26 @@
+Final depth: 2
+Open braces remaining (last 5):
+Line 30 depth 1 : const resources = {
+Line 32 depth 2 : en: {
+
+Anomalies (depth > 3):
+Line 35 depth 3 : 
+Line 36 depth 3 : 'common.loading': 'Loading...',
+Line 37 depth 3 : 
+Line 38 depth 3 : 'nav.home': 'Home',
+Line 39 depth 3 : 
+Line 40 depth 3 : 'common.close': 'Close',
+Line 41 depth 3 : 
+Line 42 depth 3 : 'nav.departmentAccess': 'Department Access',
+Line 43 depth 3 : 
+Line 44 depth 3 : 'nav.dashboard': 'Dashboard',
+Line 45 depth 3 : 
+Line 46 depth 3 : 'nav.providers': 'Providers',
+Line 47 depth 3 : 
+Line 48 depth 3 : 'nav.appointments': 'Appointments',
+Line 49 depth 3 : 
+Line 50 depth 3 : 'nav.records': 'Records',
+Line 51 depth 3 : 
+Line 52 depth 3 : 'nav.profile': 'Profile',
+Line 53 depth 3 : 
+Line 54 depth 3 : 'nav.consents': 'Consents',

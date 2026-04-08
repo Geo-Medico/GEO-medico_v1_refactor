@@ -174,6 +174,7 @@ const services = {
   consent: process.env.CONSENT_SERVICE_URL || 'http://localhost:3005',
   billing: process.env.BILLING_SERVICE_URL || 'http://localhost:3006',
   analytics: process.env.ANALYTICS_SERVICE_URL || 'http://localhost:3007',
+  peerjs:    process.env.PEERJS_SERVER_URL     || 'http://peerjs-server:9000',
 };
 
 // Proxy configuration
@@ -444,6 +445,39 @@ app.use(
   })
 );
 
+app.use(
+  '/api/notifications',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/notifications': '/api/notifications' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/messages',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/messages': '/api/messages' },
+    ...proxyOptions,
+  })
+);
+
+// PeerJS signaling — WebSocket + HTTP, no auth required
+app.use(
+  '/peerjs',
+  createProxyMiddleware({
+    target: services.peerjs,
+    pathRewrite: { '^/peerjs': '' },
+    changeOrigin: true,
+    ws: true,
+    onError: (err, req, res) => {
+      console.error('PeerJS proxy error:', err.message);
+      if (res?.status) res.status(503).json({ error: 'PeerJS server unavailable' });
+    },
+  })
+);
+
 // Build a static greeting so we always return 200 even when Ollama is down
 const staticGreeting = (name) => {
   const hour = new Date().getHours();
@@ -550,7 +584,7 @@ app.post('/api/llm/clinical', async (req, res) => {
     const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0.3 } }),
+      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0.3, num_predict: 250 } }),
       signal,
     });
     if (!response.ok) return res.status(503).json({ error: 'LLM unavailable' });
@@ -586,6 +620,11 @@ app.post('/api/llm/chat', async (req, res) => {
     return res.status(400).json({ error: 'messages array is required' });
   }
 
+  // Extract system message from client (e.g. doctor sends their own clinical prompt)
+  const clientSystemMsg = rawMessages.find(
+    (m) => m.role === 'system' && typeof m.content === 'string' && m.content.trim()
+  );
+
   // Sanitise: only allow role=user|assistant, content must be non-empty string
   const messages = rawMessages
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
@@ -600,15 +639,23 @@ app.post('/api/llm/chat', async (req, res) => {
     : typeof req.body?.systemContext === 'string'
     ? req.body.systemContext
     : '').slice(0, 2000);
-  const systemContent = contextNote
-    ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
-    : RECEPTIONIST_SYSTEM_PROMPT;
+
+  // Use client-provided system prompt (e.g. doctor persona) or fall back to receptionist
+  let systemContent;
+  if (clientSystemMsg) {
+    systemContent = clientSystemMsg.content.trim().slice(0, 4000);
+    if (contextNote) systemContent += `\n\nContext:\n${contextNote}`;
+  } else {
+    systemContent = contextNote
+      ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
+      : RECEPTIONIST_SYSTEM_PROMPT;
+  }
 
   const payload = {
     model: OLLAMA_MODEL,
     messages: [{ role: 'system', content: systemContent }, ...messages],
     stream: false,
-    options: { temperature: 0.4, num_predict: 120 },
+    options: { temperature: 0.4, num_predict: 70 },
   };
 
   try {

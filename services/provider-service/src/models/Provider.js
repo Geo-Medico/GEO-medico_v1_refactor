@@ -60,7 +60,7 @@ class ProviderModel {
         latitude,
         longitude,
         operatingHours,
-        services,
+        services ? JSON.stringify(services) : null,
         hospitalId || null,
         departmentId || null,
         isActive,
@@ -82,49 +82,56 @@ class ProviderModel {
   }
 
   static async list(filters = {}) {
+    const baseSelect = 'SELECT p.*, u.avatar FROM providers p LEFT JOIN users u ON u.email = p.email';
     let query = filters.includeInactive
-      ? 'SELECT * FROM providers WHERE 1=1'
-      : 'SELECT * FROM providers WHERE is_active = true';
+      ? `${baseSelect} WHERE 1=1`
+      : `${baseSelect} WHERE p.is_active = true`;
     const values = [];
     let paramIndex = 1;
 
     if (filters.type) {
-      query += ` AND type = $${paramIndex}`;
+      query += ` AND p.type = $${paramIndex}`;
       values.push(filters.type);
       paramIndex++;
     }
 
     if (filters.city) {
-      query += ` AND city ILIKE $${paramIndex}`;
+      query += ` AND p.city ILIKE $${paramIndex}`;
       values.push(`%${filters.city}%`);
       paramIndex++;
     }
 
     if (filters.specialization) {
-      query += ` AND specialization ILIKE $${paramIndex}`;
+      query += ` AND p.specialization ILIKE $${paramIndex}`;
       values.push(`%${filters.specialization}%`);
       paramIndex++;
     }
 
     if (filters.hospitalId) {
-      query += ` AND hospital_id = $${paramIndex}`;
+      query += ` AND p.hospital_id = $${paramIndex}`;
       values.push(filters.hospitalId);
       paramIndex++;
     }
 
     if (filters.departmentId) {
-      query += ` AND department_id = $${paramIndex}`;
+      // Match providers whose primary department_id matches OR whose
+      // work_schedule.deptAssignments JSONB array contains this department
+      // (multi-department assignments stored by HospitalAdmin).
+      query += ` AND (p.department_id = $${paramIndex} OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(COALESCE(p.work_schedule->'deptAssignments', '[]'::jsonb)) AS _da
+        WHERE _da->>'deptId' = $${paramIndex}::text
+      ))`;
       values.push(filters.departmentId);
       paramIndex++;
     }
 
     if (filters.isVerified !== undefined) {
-      query += ` AND is_verified = $${paramIndex}`;
+      query += ` AND p.is_verified = $${paramIndex}`;
       values.push(filters.isVerified);
       paramIndex++;
     }
 
-    query += ` ORDER BY rating DESC, name ASC`;
+    query += ` ORDER BY p.rating DESC, p.name ASC`;
 
     if (filters.limit) {
       query += ` LIMIT $${paramIndex}`;
@@ -190,8 +197,8 @@ class ProviderModel {
         const column = mapping[key];
         const val = providerData[key];
         fields.push(`${column} = $${paramIndex}`);
-        // Serialize plain objects to JSON string for JSONB columns
-        values.push((val !== null && typeof val === 'object' && !Array.isArray(val)) ? JSON.stringify(val) : val);
+        // Serialize objects AND arrays to JSON string for JSONB columns
+        values.push((val !== null && typeof val === 'object') ? JSON.stringify(val) : val);
         paramIndex++;
       }
     });
@@ -212,6 +219,13 @@ class ProviderModel {
   }
 
   static async delete(id) {
+    // Remove patient_admissions that reference beds belonging to this provider
+    await pool.query(`
+      DELETE FROM patient_admissions
+      WHERE bed_id IN (
+        SELECT id FROM department_beds WHERE hospital_provider_id = $1
+      )
+    `, [id]);
     await pool.query('DELETE FROM providers WHERE id = $1', [id]);
   }
 

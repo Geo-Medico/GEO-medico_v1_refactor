@@ -12,6 +12,7 @@
  */
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import Peer from 'peerjs';
 import {
   Box, IconButton, Tooltip, Typography, Paper, Chip, CircularProgress, Alert,
   Dialog, DialogTitle, DialogContent, DialogActions, Button,
@@ -20,18 +21,6 @@ import {
   Mic, MicOff, Videocam, VideocamOff, CallEnd, ChatBubbleOutline,
   Fullscreen, FullscreenExit, Person,
 } from '@mui/icons-material';
-
-// Dynamically load PeerJS from CDN so we don't need an npm dependency
-function loadPeerJS() {
-  return new Promise((resolve, reject) => {
-    if (window.Peer) { resolve(window.Peer); return; }
-    const s = document.createElement('script');
-    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-    s.onload = () => resolve(window.Peer);
-    s.onerror = reject;
-    document.head.appendChild(s);
-  });
-}
 
 export default function VideoCall() {
   const [searchParams] = useSearchParams();
@@ -47,9 +36,10 @@ export default function VideoCall() {
   const [fullscreen,   setFullscreen]   = useState(false);
   const [remoteName,   setRemoteName]   = useState(role === 'doctor' ? 'Patient' : 'Doctor');
   const [errorMsg,     setErrorMsg]     = useState('');
-  const [endDialog,    setEndDialog]    = useState(false);
+  const [errorType,    setErrorType]    = useState('');   // 'permission' | 'notfound' | 'inuse' | 'insecure' | 'other'
   const [callDuration, setCallDuration] = useState(0);
   const [chatOpen,     setChatOpen]     = useState(false);
+  const [retryCount,   setRetryCount]   = useState(0);
 
   const localVideoRef  = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -57,6 +47,7 @@ export default function VideoCall() {
   const streamRef      = useRef(null);
   const callRef        = useRef(null);
   const timerRef       = useRef(null);
+  const callRetryRef   = useRef(null);   // interval that retries patient→doctor call
 
   const myPeerId    = roomId + '-' + role;                           // e.g. <uuid>-doctor
   const remotePeerId = roomId + '-' + (role === 'doctor' ? 'patient' : 'doctor');
@@ -71,7 +62,9 @@ export default function VideoCall() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ role }),
       });
-    } catch (_) { /* non-fatal */ }
+    } catch (err) { /* non-fatal — server notification failure should not end the call */
+      if (import.meta.env.DEV) console.warn('notifyServer non-fatal error:', err);
+    }
   }, [appointmentId, role]);
 
   // ── Start call timer ───────────────────────────────────────────────────────
@@ -96,6 +89,7 @@ export default function VideoCall() {
   // ── Cleanup ────────────────────────────────────────────────────────────────
   const cleanup = useCallback(() => {
     clearInterval(timerRef.current);
+    clearInterval(callRetryRef.current);
     callRef.current?.close();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     peerRef.current?.destroy();
@@ -104,13 +98,26 @@ export default function VideoCall() {
 
   // ── Initialise PeerJS and get user media ──────────────────────────────────
   useEffect(() => {
-    if (!roomId) { setStatus('error'); setErrorMsg('Invalid room link — no room ID found.'); return; }
+    if (!roomId) { setStatus('error'); setErrorType('other'); setErrorMsg('Invalid room link — no room ID found.'); return; }
 
     let destroyed = false;
 
     (async () => {
       try {
-        const Peer = await loadPeerJS();
+        // Check for secure context — getUserMedia requires HTTPS (or localhost)
+        if (!window.isSecureContext) {
+          setErrorType('insecure');
+          setErrorMsg('Camera access requires a secure connection (HTTPS). Please contact support.');
+          setStatus('error');
+          return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia) {
+          setErrorType('insecure');
+          setErrorMsg('Your browser does not support camera access on this connection. Please use HTTPS.');
+          setStatus('error');
+          return;
+        }
 
         // Get local camera + mic
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -119,41 +126,84 @@ export default function VideoCall() {
 
         if (destroyed) { stream.getTracks().forEach((t) => t.stop()); return; }
 
-        // Create Peer
+        // Create Peer — self-hosted signaling server (no public cloud dependency)
         const peer = new Peer(myPeerId, {
-          // Use PeerJS public cloud server (free, for dev/POC).
-          // For production, self-host: https://github.com/peers/peerjs-server
-          debug: 1,
+          host:   window.location.hostname,
+          port:   window.location.port || (window.location.protocol === 'https:' ? 443 : 80),
+          path:   '/peerjs',
+          secure: window.location.protocol === 'https:',
+          debug:  import.meta.env.DEV ? 1 : 0,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+            ],
+          },
         });
         peerRef.current = peer;
 
+        // Safety timeout — if PeerJS doesn't connect in 15 s, show error
+        const connectTimeout = setTimeout(() => {
+          if (!destroyed && peerRef.current && !peerRef.current.disconnected) {
+            setErrorType('other');
+            setErrorMsg('Could not reach the video signaling server. Please check your connection and try again.');
+            setStatus('error');
+          }
+        }, 15000);
+
+        // ── Helper: patient dials doctor ───────────────────────────────────
+        const dialDoctor = () => {
+          if (destroyed || !peerRef.current || peerRef.current.destroyed) return;
+          // Don't open a second call if one is already active
+          if (callRef.current) return;
+          const call = peerRef.current.call(remotePeerId, stream, { metadata: { name: displayName } });
+          if (!call) return;
+          callRef.current = call;
+          call.on('stream', (s) => {
+            clearInterval(callRetryRef.current);  // connected — stop retrying
+            attachRemoteStream(s);
+          });
+          call.on('close', () => { callRef.current = null; setStatus('ended'); });
+          call.on('error', () => { callRef.current = null; }); // will retry via interval
+        };
+
         peer.on('open', () => {
+          clearTimeout(connectTimeout);
           setStatus('waiting');
           notifyServer('join');
 
-          // Doctor waits; patient initiates the call
           if (role === 'patient') {
-            const call = peer.call(remotePeerId, stream, { metadata: { name: displayName } });
-            callRef.current = call;
-            call.on('stream', attachRemoteStream);
-            call.on('close', () => setStatus('ended'));
-            call.on('error', (e) => { setErrorMsg(e.message); setStatus('error'); });
+            // Call immediately, then retry every 3 s until the doctor answers
+            dialDoctor();
+            callRetryRef.current = setInterval(() => {
+              if (callRef.current || destroyed) {
+                clearInterval(callRetryRef.current);
+                return;
+              }
+              dialDoctor();
+            }, 3000);
           }
         });
 
-        // Accept incoming call (doctor side)
+        // Accept incoming call (doctor side — or patient if doctor calls back)
         peer.on('call', (call) => {
+          clearInterval(callRetryRef.current);  // stop any retry loop
+          // Close a stale outgoing call if both sides dialled simultaneously
+          if (callRef.current && callRef.current !== call) {
+            callRef.current.close();
+          }
           callRef.current = call;
           call.answer(stream);
           call.on('stream', attachRemoteStream);
-          call.on('close', () => setStatus('ended'));
+          call.on('close', () => { callRef.current = null; setStatus('ended'); });
           call.on('error', (e) => { setErrorMsg(e.message); setStatus('error'); });
           if (call.metadata?.name) setRemoteName(call.metadata.name);
         });
 
         peer.on('error', (err) => {
           if (err.type === 'peer-unavailable') {
-            // Remote hasn't joined yet — keep waiting
+            // Remote hasn't joined yet — retry loop handles it, just stay on waiting
+            callRef.current = null;
             setStatus('waiting');
           } else {
             setErrorMsg(`Connection error: ${err.message}`);
@@ -161,9 +211,17 @@ export default function VideoCall() {
           }
         });
       } catch (err) {
-        if (err.name === 'NotAllowedError') {
-          setErrorMsg('Camera/microphone access was denied. Please allow permissions and reload.');
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          setErrorType('permission');
+          setErrorMsg('Camera or microphone access was denied.');
+        } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          setErrorType('notfound');
+          setErrorMsg('No camera or microphone found on this device.');
+        } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+          setErrorType('inuse');
+          setErrorMsg('Camera or microphone is already in use by another app. Close it and try again.');
         } else {
+          setErrorType('other');
           setErrorMsg(err.message || 'Could not start video call.');
         }
         setStatus('error');
@@ -172,7 +230,7 @@ export default function VideoCall() {
 
     return () => { destroyed = true; cleanup(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId]);
+  }, [roomId, retryCount]);
 
   // ── Controls ───────────────────────────────────────────────────────────────
   const toggleMute = () => {
@@ -187,9 +245,13 @@ export default function VideoCall() {
 
   const handleHangup = () => {
     cleanup();
-    setStatus('ended');
-    setEndDialog(false);
-    setTimeout(() => navigate(-1), 1500);
+    navigate('/appointments', { replace: true });
+  };
+
+  // During connecting/waiting, leave immediately without confirm dialog
+  const handleLeave = () => {
+    cleanup();
+    navigate('/appointments', { replace: true });
   };
 
   // ── Duration formatter ─────────────────────────────────────────────────────
@@ -239,18 +301,55 @@ export default function VideoCall() {
             <Typography sx={{ color: '#ccc' }}>
               {status === 'connecting' ? 'Setting up camera & microphone…' : `Waiting for ${remoteName} to join…`}
             </Typography>
+            <Button
+              variant="outlined"
+              size="small"
+              sx={{ color: '#aaa', borderColor: '#555', mt: 1 }}
+              onClick={handleLeave}
+            >
+              Leave
+            </Button>
           </Box>
         ) : null}
 
         {status === 'error' && (
-          <Alert severity="error" sx={{ maxWidth: 420 }}>{errorMsg}</Alert>
+          <Box sx={{ maxWidth: 480, width: '100%', px: 2 }}>
+            <Alert severity="error" sx={{ mb: 2 }}>{errorMsg}</Alert>
+
+            {errorType === 'permission' && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                <strong>How to allow camera &amp; microphone:</strong>
+                <ul style={{ margin: '8px 0 0 0', paddingLeft: 20 }}>
+                  <li><strong>Chrome / Edge:</strong> Click the camera icon in the address bar → Allow → Reload</li>
+                  <li><strong>Firefox:</strong> Click the lock icon in the address bar → Permissions → Allow camera &amp; microphone</li>
+                  <li><strong>Safari:</strong> Safari menu → Settings for This Website → Allow camera &amp; microphone</li>
+                </ul>
+              </Alert>
+            )}
+
+            {errorType === 'inuse' && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                Close any other apps using your camera (Zoom, Teams, other browser tabs) then click Try Again.
+              </Alert>
+            )}
+
+            {(errorType === 'permission' || errorType === 'inuse' || errorType === 'notfound') && (
+              <Button
+                variant="contained"
+                fullWidth
+                onClick={() => { setStatus('connecting'); setErrorMsg(''); setErrorType(''); setRetryCount((n) => n + 1); }}
+              >
+                Try Again
+              </Button>
+            )}
+          </Box>
         )}
 
         {status === 'ended' && (
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
             <Typography variant="h5" sx={{ color: '#fff' }}>Call ended</Typography>
             <Typography sx={{ color: '#aaa' }}>Duration: {fmtDuration(callDuration)}</Typography>
-            <Button variant="outlined" sx={{ color: '#fff', borderColor: '#555' }} onClick={() => navigate(-1)}>
+            <Button variant="outlined" sx={{ color: '#fff', borderColor: '#555' }} onClick={() => navigate('/appointments', { replace: true })}>
               Back
             </Button>
           </Box>
@@ -311,7 +410,10 @@ export default function VideoCall() {
         </Tooltip>
 
         <Tooltip title="End call">
-          <IconButton onClick={() => setEndDialog(true)} sx={{ bgcolor: '#c62828', color: '#fff', width: 56, height: 56, '&:hover': { bgcolor: '#b71c1c' } }}>
+          <IconButton
+            onClick={handleHangup}
+            sx={{ bgcolor: '#c62828', color: '#fff', width: 56, height: 56, '&:hover': { bgcolor: '#b71c1c' } }}
+          >
             <CallEnd />
           </IconButton>
         </Tooltip>
@@ -323,17 +425,7 @@ export default function VideoCall() {
         </Tooltip>
       </Box>
 
-      {/* ── End call confirm dialog ── */}
-      <Dialog open={endDialog} onClose={() => setEndDialog(false)}>
-        <DialogTitle>End consultation?</DialogTitle>
-        <DialogContent>
-          <Typography>Are you sure you want to end this video consultation?</Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEndDialog(false)}>Cancel</Button>
-          <Button onClick={handleHangup} color="error" variant="contained">End Call</Button>
-        </DialogActions>
-      </Dialog>
+
     </Box>
   );
 }

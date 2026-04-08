@@ -1,0 +1,11 @@
+Final depth: 2
+
+All depth changes:
+L30 0->1 : const resources = {
+L32 1->2 : en: {
+L34 2->3 : translation: {
+L1021 3->4 : translation: {
+L1993 4->5 : translation: {
+L2929 5->4 : },
+L2931 4->3 : },
+L2933 3->2 : };

@@ -75,6 +75,22 @@ const initDatabase = async () => {
 
       ALTER TABLE appointments
         ADD COLUMN IF NOT EXISTS appointment_source VARCHAR(50) DEFAULT 'direct';
+
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS proposed_time TIMESTAMP;
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS proposed_note TEXT;
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(80) NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT,
+        recipient_user_id INTEGER,
+        appointment_id INTEGER,
+        is_read BOOLEAN DEFAULT false,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_user_id);
+      CREATE INDEX IF NOT EXISTS idx_notifications_appt ON notifications(appointment_id);
     `);
     console.log('Appointment Service database initialized');
   } finally {

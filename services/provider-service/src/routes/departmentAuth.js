@@ -11,9 +11,9 @@ router.post('/register', async (req, res) => {
     if (!departmentId || !email || !password) {
       return res.status(400).json({ error: 'departmentId, email, and password are required' });
     }
-    const existing = await DepartmentUserModel.findByEmail(email);
+    const existing = await DepartmentUserModel.findByEmailAndDept(email, departmentId);
     if (existing) {
-      return res.status(409).json({ error: 'Email already registered' });
+      return res.status(409).json({ error: 'Email already registered for this department' });
     }
     const user = await DepartmentUserModel.create({ departmentId, email, password, name });
     const token = jwt.sign({ departmentId, userId: user.id, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
@@ -24,25 +24,35 @@ router.post('/register', async (req, res) => {
   }
 });
 
+const toSlug = (name) => (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 router.post('/login', async (req, res) => {
   try {
-    const { departmentId, email, password } = req.body;
-    if (!departmentId || !email || !password) {
-      return res.status(400).json({ error: 'departmentId, email, and password are required' });
+    const { departmentId, email, password, departmentSlug } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ error: 'email and password are required' });
     }
-    const user = await DepartmentUserModel.findByEmail(email);
+
+    // 1. Try exact department_id match first (DepartmentAccess.jsx dropdown flow)
+    let user = departmentId ? await DepartmentUserModel.findByEmailAndDept(email, departmentId) : null;
+
+    // 2. Fallback: if slug provided (DepartmentLogin.jsx URL flow), search across all
+    //    of this email's department accounts and pick the one whose dept name slug matches.
+    if (!user && departmentSlug) {
+      const allForEmail = await DepartmentUserModel.findAllByEmail(email);
+      user = allForEmail.find((u) => toSlug(u.dept_name) === departmentSlug) || null;
+    }
+
     if (!user) {
-      return res.status(401).json({ error: `No account found for ${email}. Please register first via the Department Access page.` });
-    }
-    if (String(user.department_id) !== String(departmentId)) {
-      return res.status(401).json({ error: `This account is not registered for Department ID ${departmentId}.` });
+      return res.status(401).json({ error: `No account found for ${email} in this department. Please register first via the Department Access page.` });
     }
     const ok = await DepartmentUserModel.validatePassword(user, password);
     if (!ok) {
       return res.status(401).json({ error: 'Incorrect password.' });
     }
-    const token = jwt.sign({ departmentId, userId: user.id, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
-    res.json({ token, user: { id: user.id, departmentId: user.department_id, email: user.email, name: user.name, role: user.role } });
+    const resolvedDeptId = user.department_id;
+    const token = jwt.sign({ departmentId: resolvedDeptId, userId: user.id, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
+    res.json({ token, user: { id: user.id, departmentId: resolvedDeptId, email: user.email, name: user.name, role: user.role } });
   } catch (err) {
     console.error('Department login failed', err);
     res.status(500).json({ error: 'Login failed' });

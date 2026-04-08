@@ -7,9 +7,12 @@ const decodeToken = (req) => {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : auth;
   if (!token) return null;
+  if (!process.env.JWT_SECRET || !process.env.DEPARTMENT_JWT_SECRET) {
+    return null;
+  }
   const secrets = [
-    process.env.JWT_SECRET || 'your-secret-key-change-in-production',
-    process.env.DEPARTMENT_JWT_SECRET || 'dept-secret-change-in-production',
+    process.env.JWT_SECRET,
+    process.env.DEPARTMENT_JWT_SECRET,
   ];
   for (const secret of secrets) {
     try {

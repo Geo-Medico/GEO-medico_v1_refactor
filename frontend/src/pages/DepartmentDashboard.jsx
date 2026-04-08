@@ -15,9 +15,20 @@ import {
 import deptApi from '../utils/deptApi';
 import SymptomBookingBot from '../components/SymptomBookingBot';
 
+const toSlug = (name) => (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// Decode deptId from JWT (client-side, no verification needed — backend still verifies).
+// This ensures stale localStorage values don't cause 403s.
+const getDeptIdFromToken = (token) => {
+  try { return JSON.parse(atob(token.split('.')[1])).departmentId; } catch { return null; }
+};
+
 const DepartmentDashboard = () => {
-  const { departmentId } = useParams();
+  const { departmentSlug } = useParams();
   const navigate = useNavigate();
+  const deptDisplayName = localStorage.getItem('deptDepartmentName') || departmentSlug;
+  // Derive deptId from the signed JWT — always authoritative over stale localStorage
+  const storedDeptId = getDeptIdFromToken(localStorage.getItem('deptToken')) || localStorage.getItem('deptDepartmentId');
   const [stats, setStats] = useState({
     beds: 0, bedsOccupied: 0, bedsAvailable: 0,
     appointments: 0, appointmentsActive: 0, appointmentsCompleted: 0, appointmentsDischarged: 0,
@@ -28,14 +39,16 @@ const DepartmentDashboard = () => {
 
   useEffect(() => {
     const token = localStorage.getItem('deptToken');
-    const storedDept = localStorage.getItem('deptDepartmentId');
-    if (storedDept) {
-      localStorage.setItem('deptDepartmentId', String(storedDept));
-    }
-    if (!token || storedDept !== String(departmentId)) {
-      navigate(`/department/${departmentId}/login`);
+    const storedName = localStorage.getItem('deptDepartmentName');
+    const storedSlug = localStorage.getItem('deptDepartmentSlug') || toSlug(storedName);
+    if (!token || storedSlug !== departmentSlug) {
+      const isHospitalCtx = window.location.pathname.startsWith('/hospital/dashboard/');
+      navigate(isHospitalCtx ? '/hospital/dashboard' : `/department/${departmentSlug}/login`);
       return;
     }
+    // Always sync localStorage with the authoritative JWT value
+    const jwtDeptId = getDeptIdFromToken(token);
+    if (jwtDeptId) localStorage.setItem('deptDepartmentId', String(jwtDeptId));
     tokenRef.current = token;
     loadStats(token);
 
@@ -44,12 +57,13 @@ const DepartmentDashboard = () => {
     const onVisible = () => { if (document.visibilityState === 'visible') loadStats(tokenRef.current); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
-  }, [departmentId, navigate]);
+  }, [departmentSlug, navigate]);
 
   const loadStats = async (token) => {
-    if (!token) return;
+    const storedDeptId = getDeptIdFromToken(token) || localStorage.getItem('deptDepartmentId');
+    if (!token || !storedDeptId) return;
     try {
-      const res = await deptApi.get(`/department-dashboard/${departmentId}`, {
+      const res = await deptApi.get(`/department-dashboard/${storedDeptId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setStats({
@@ -66,6 +80,11 @@ const DepartmentDashboard = () => {
       const message = err.response?.data?.error || 'Failed to load department dashboard';
       setStatus({ type: 'error', message });
     }
+  };
+
+  const handleSignOut = () => {
+    ['deptToken', 'deptDepartmentId', 'deptDepartmentName', 'deptHospitalName', 'deptDepartmentSlug', 'deptUserRole', 'deptUserId'].forEach((k) => localStorage.removeItem(k));
+    navigate('/hospital/dashboard');
   };
 
   const statCards = [
@@ -94,30 +113,33 @@ const DepartmentDashboard = () => {
       <Stack spacing={3}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography variant="h4">Department Dashboard</Typography>
-          <Button variant="text" onClick={() => navigate(`/hospital/departments/${departmentId}`)}>
+          <Button variant="text" onClick={() => navigate(`/hospital/departments/${storedDeptId}`)}>
             Back to hospital view
           </Button>
         </Stack>
         <Typography variant="body2" color="text.secondary">
-          Department ID: {departmentId}
+          {deptDisplayName}
         </Typography>
 
         <Paper sx={{ p: 2.5 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap flexWrap="wrap">
-            <Button variant="contained" onClick={() => navigate(`/hospital/departments/${departmentId}`)}>
+            <Button variant="contained" onClick={() => navigate(`/hospital/departments/${storedDeptId}`)}>
               Doctors / Providers
             </Button>
-            <Button variant="outlined" onClick={() => navigate(`/department/${departmentId}/appointments`)}>
+            <Button variant="outlined" onClick={() => navigate(`/department/${departmentSlug}/appointments`)}>
               Appointments
             </Button>
-            <Button variant="outlined" onClick={() => navigate(`/records?departmentId=${departmentId}`)}>
+            <Button variant="outlined" onClick={() => navigate(`/records?departmentId=${storedDeptId}`)}>
               Records
             </Button>
-            <Button variant="outlined" onClick={() => navigate(`/billing?departmentId=${departmentId}`)}>
+            <Button variant="outlined" onClick={() => navigate(`/billing?departmentId=${storedDeptId}`)}>
               Billing
             </Button>
             <Button variant="text" onClick={() => navigate('/hospital/admin')}>
               Back to Hospital Admin
+            </Button>
+            <Button variant="outlined" color="error" onClick={handleSignOut}>
+              Sign Out from Department
             </Button>
           </Stack>
         </Paper>
@@ -156,8 +178,8 @@ const DepartmentDashboard = () => {
         </Paper>
       </Stack>
       <SymptomBookingBot
-        departmentId={departmentId}
-        departmentName={localStorage.getItem('deptDepartmentName') || ''}
+        departmentId={storedDeptId}
+        departmentName={deptDisplayName}
       />
     </Container>
   );

@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.DEPARTMENT_JWT_SECRET || 'dept-secret';
+if (!process.env.DEPARTMENT_JWT_SECRET) {
+  throw new Error('DEPARTMENT_JWT_SECRET environment variable is required');
+}
+const JWT_SECRET = process.env.DEPARTMENT_JWT_SECRET;
 
 const departmentAuth = (req, res, next) => {
   try {
