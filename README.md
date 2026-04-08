@@ -26,7 +26,7 @@ A full-featured, production-grade healthcare platform built with a microservices
 ## Architecture Overview
 
 - **User Service**: Authentication, user management, nurse & geo-admin management, **Virtual Care system**
-- **Provider Service**: Hospitals, doctors, departments, beds, and patient admissions
+- **Provider Service**: Hospitals, doctors, departments, beds, patient admissions, real-time bed queue, and daily MongoDB bed snapshots
 - **Appointment Service**: Scheduling, admission guard, status lifecycle management
 - **Medical Records Service**: Patient records, diagnoses, consultations, discharge summaries
 - **Consent Service**: Patient consent management for data sharing (HIPAA)
@@ -42,7 +42,7 @@ A full-featured, production-grade healthcare platform built with a microservices
 
 - **Backend**: Node.js 20, Express.js
 - **Frontend**: React 18, Vite, Material-UI
-- **Database**: PostgreSQL 15
+- **Database**: PostgreSQL 15 + MongoDB 7 (bed snapshots & time-series data)
 - **Authentication**: JWT
 - **Message Queue**: Google Pub/Sub
 - **Storage**: Google Cloud Storage
@@ -56,13 +56,14 @@ A full-featured, production-grade healthcare platform built with a microservices
 .
 ├── services/
 │   ├── user-service/           # Port 3001 — auth, users, nurses, geo-admin
-│   ├── provider-service/       # Port 3002 — hospitals, doctors, beds, admissions
+│   ├── provider-service/        # Port 3002 — hospitals, doctors, beds, admissions, bed queue
 │   ├── appointment-service/    # Port 3003 — scheduling, status guard
 │   ├── medical-records-service/# Port 3004 — records, diagnoses, consultations
 │   ├── consent-service/        # Port 3005 — patient consent (HIPAA)
 │   ├── billing-service/        # Port 3006 — billing & subscriptions
 │   ├── analytics-service/      # Port 3007 — usage & event tracking
-│   └── voice-transcriber/      # Whisper/faster-whisper microservice (Python)
+│   ├── voice-transcriber/      # Whisper/faster-whisper microservice (Python)
+│   └── shared/                 # Shared utilities and middleware
 ├── api-gateway/                # Port 8080 — request routing
 ├── frontend/
 │   └── src/
@@ -158,6 +159,7 @@ kubectl apply -f k8s/        # Deploy to Kubernetes
 | Analytics Service | 3007 | http://localhost:3007/health |
 | HL7 Ingester | 3010 | http://localhost:3010/health |
 | FHIR Sync Worker | 3011 | http://localhost:3011/health |
+| MongoDB | 27017 | (bed snapshots, time-series data) |
 
 ## 👥 User Roles
 
@@ -342,7 +344,14 @@ taskkill /PID <PID> /F
 ### Hospital / Department Admin Portal
 ✅ Hospital admin dashboard with live department & appointment stats  
 ✅ Department-level appointment management with patient panel  
-✅ Bed management — admit / discharge patients, auto-link to appointment  
+✅ **Bed management** — admit / discharge patients, auto-link to appointment  
+✅ **Live Bed Queue** — real-time admitted-patient view across all departments, auto-refreshed every 30 s  
+  - Per-department grouping sorted by criticality (CRITICAL → HIGH → MEDIUM → LOW) with color-coded borders  
+  - Patient duration counter (Xd Yh / Xh Ym), red-highlighted for CRITICAL patients  
+  - Quick Discharge dialog from the queue — select discharging doctor, diagnosis, clinical notes, follow-up date  
+  - Recently Discharged panel showing the last 24 h of discharges with length-of-stay  
+✅ **Daily bed snapshots** — MongoDB `bed_daily_snapshots` collection captures per-hospital bed status at midnight; surfaced in a *Daily Snapshot History* accordion when a date range is selected  
+✅ **Date-range bed filter** — beds created after the selected `To Date` are excluded from historical counts (`bedExistsFilter`)  
 ✅ Department role matrix — granular permission configuration per role  
 ✅ Nurse management — assign nurses to departments across hospitals  
 ✅ Department user provisioning with employee codes  
@@ -363,6 +372,9 @@ taskkill /PID <PID> /F
 ✅ FHIR R4 integration via Google Cloud Healthcare API  
 ✅ Real-time event streaming via Google Pub/Sub  
 ✅ GCP Deployment scripts & SQL migration library in `deploy/gcp/`  
+✅ MongoDB integration for time-series bed data — daily cron scheduler, index management, graceful degradation if unavailable  
+✅ `GET /api/beds/queue/:hospitalId` — real-time admitted-patient feed grouped by department  
+✅ `GET /api/beds/snapshots/:hospitalId` — historical daily bed counts from MongoDB  
 
 ---
 
