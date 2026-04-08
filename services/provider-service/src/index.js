@@ -4,7 +4,9 @@ const helmet = require('helmet');
 require('dotenv').config();
 
 const providerRoutes = require('./routes/providers');
-const { initDatabase } = require('./config/database');
+const { initDatabase, pool } = require('./config/database');
+const { connectMongo } = require('./config/mongo');
+const deptSpecAgent = require('./agents/deptSpecializationAgent');
 const { errorHandler } = require('./middleware/errorHandler');
 const { authMiddleware } = require('./middleware/auth');
 const { fhirMiddleware, registerFhirDiagnostics } = require('../../shared/fhirClient');
@@ -13,6 +15,7 @@ const hospitalAdminRoutes = require('./routes/hospitalAdmin');
 const departmentAuthRoutes = require('./routes/departmentAuth');
 const departmentDashboardRoutes = require('./routes/departmentDashboard');
 const bedsRoutes = require('./routes/beds');
+const { scheduleDailySnapshots, ensureIndexes } = require('./jobs/bedSnapshot');
 
 const app = express();
 const PORT = process.env.PORT || 3002;
@@ -42,10 +45,20 @@ app.use(errorHandler);
 
 // Initialize database and start server
 initDatabase()
-  .then(() => {
+  .then(async () => {
+    // Connect to MongoDB (non-fatal if unavailable)
+    try {
+      await connectMongo();
+      await ensureIndexes();
+      scheduleDailySnapshots();
+    } catch (err) {
+      console.warn('[provider-service] MongoDB unavailable, bed snapshots disabled:', err.message);
+    }
     app.listen(PORT, () => {
       console.log(`Provider Service running on port ${PORT}`);
     });
+    // Start department-specialization auto-assignment agent
+    deptSpecAgent.start(pool);
   })
   .catch((err) => {
     console.error('Failed to initialize database:', err);
