@@ -1516,9 +1516,12 @@ const HospitalDashboard = () => {
                     )}
                     <Stack spacing={2} sx={{ mt: 0.5 }}>
                       <TextField
-                        select label="Discharging Doctor *" value={dischargeQueueDialog.doctorId}
+                        select label="Discharging Doctor *" id="discharge-doctor-select"
+                        value={dischargeQueueDialog.doctorId}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, doctorId: e.target.value, error: '' }))}
-                        size="small" fullWidth SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+                        size="small" fullWidth SelectProps={{ native: true }}
+                        InputLabelProps={{ shrink: true, htmlFor: 'discharge-doctor-select' }}
+                        inputProps={{ id: 'discharge-doctor-select' }}>
                         <option value="">— Select doctor —</option>
                         {hospitalDoctors.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}
                       </TextField>
@@ -1778,10 +1781,11 @@ const HospitalDashboard = () => {
                       ) : (
                         <>
                           <TextField select label="Plan Tier" size="small" fullWidth
+                            id="subscribe-plan-tier"
                             value={subscribeDialog.selectedTier}
                             onChange={(e) => setSubscribeDialog((p) => ({ ...p, selectedTier: e.target.value }))}
-                            InputLabelProps={{ style: { color: '#9CA3AF' } }}
-                            inputProps={{ style: { color: '#F9FAFB' } }}
+                            InputLabelProps={{ style: { color: '#9CA3AF' }, htmlFor: 'subscribe-plan-tier' }}
+                            inputProps={{ id: 'subscribe-plan-tier', style: { color: '#F9FAFB' } }}
                             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
                             {subscribeDialog.plans.map((p) => (
                               <MenuItem key={p.plan_tier} value={p.plan_tier}>
@@ -1790,10 +1794,11 @@ const HospitalDashboard = () => {
                             ))}
                           </TextField>
                           <TextField select label="Billing Cycle" size="small" fullWidth
+                            id="subscribe-billing-cycle"
                             value={subscribeDialog.billingCycle}
                             onChange={(e) => setSubscribeDialog((p) => ({ ...p, billingCycle: e.target.value }))}
-                            InputLabelProps={{ style: { color: '#9CA3AF' } }}
-                            inputProps={{ style: { color: '#F9FAFB' } }}
+                            InputLabelProps={{ style: { color: '#9CA3AF' }, htmlFor: 'subscribe-billing-cycle' }}
+                            inputProps={{ id: 'subscribe-billing-cycle', style: { color: '#F9FAFB' } }}
                             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
                             <MenuItem value="MONTHLY">Monthly</MenuItem>
                             <MenuItem value="QUARTERLY">Quarterly (3 months)</MenuItem>
