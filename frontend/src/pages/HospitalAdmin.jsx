@@ -38,6 +38,9 @@ import EditIcon from '@mui/icons-material/Edit';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import SearchIcon from '@mui/icons-material/Search';
+import CreditCardIcon from '@mui/icons-material/CreditCard';
+import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import LinearProgress from '@mui/material/LinearProgress';
 import api from '../utils/api';
 import deptApi from '../utils/deptApi';
 import { useAuth } from '../context/AuthContext';
@@ -104,6 +107,16 @@ const HospitalAdmin = () => {
     pwStatus: { type: '', message: '' },
   });
 
+  // ── Billing & Subscriptions ──────────────────────────────────────────────
+  const [billingData, setBillingData] = useState([]);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingReport, setBillingReport] = useState(null);
+  const [subscribeDialog, setSubscribeDialog] = useState({
+    open: false, departmentId: null, departmentName: '',
+    plans: [], selectedTier: 'BASIC', billingCycle: 'MONTHLY',
+    loading: false, status: { type: '', message: '' },
+  });
+
   // Populate name fields once user is available
   useEffect(() => {
     if (user) {
@@ -128,6 +141,7 @@ const HospitalAdmin = () => {
       loadLinked();
       loadStaff();
       loadNurses();
+      loadBilling(hospitalProviderId);
     }
   }, [hospitalProviderId]);
 
@@ -320,6 +334,63 @@ const HospitalAdmin = () => {
       setNurses(res.data?.nurses || []);
     } catch (err) {
       console.error('Failed to load nurses', err);
+    }
+  };
+
+  const loadBilling = async (hospId) => {
+    if (!hospId) return;
+    setBillingLoading(true);
+    try {
+      const [summaryRes, reportRes] = await Promise.all([
+        api.get(`/hospital-billing/summary/${hospId}`),
+        api.get(`/hospital-billing/financial-report/${hospId}`),
+      ]);
+      setBillingData(summaryRes.data || []);
+      setBillingReport(reportRes.data || null);
+    } catch (err) {
+      console.error('Failed to load billing summary', err);
+    } finally {
+      setBillingLoading(false);
+    }
+  };
+
+  const openSubscribeDialog = async (dept) => {
+    setSubscribeDialog({
+      open: true, departmentId: dept.id, departmentName: dept.name,
+      plans: [], selectedTier: 'BASIC', billingCycle: 'MONTHLY',
+      loading: true, status: { type: '', message: '' },
+    });
+    try {
+      const res = await api.get(`/hospital-billing/plans/${dept.id}`);
+      setSubscribeDialog((p) => ({ ...p, plans: res.data || [], loading: false }));
+    } catch {
+      setSubscribeDialog((p) => ({ ...p, loading: false }));
+    }
+  };
+
+  const handleSubscribe = async () => {
+    const { departmentId, selectedTier, billingCycle } = subscribeDialog;
+    setSubscribeDialog((p) => ({ ...p, loading: true, status: { type: '', message: '' } }));
+    try {
+      await api.post('/hospital-billing/subscribe', {
+        departmentId, planTier: selectedTier, billingCycle, hospitalProviderId,
+      });
+      setSubscribeDialog((p) => ({ ...p, open: false }));
+      await loadBilling(hospitalProviderId);
+    } catch (err) {
+      setSubscribeDialog((p) => ({
+        ...p, loading: false,
+        status: { type: 'error', message: err.response?.data?.error || 'Subscription failed' },
+      }));
+    }
+  };
+
+  const handleUpgrade = async (departmentId, newPlanTier, billingCycle = 'MONTHLY') => {
+    try {
+      await api.post(`/hospital-billing/upgrade/${departmentId}`, { newPlanTier, billingCycle });
+      await loadBilling(hospitalProviderId);
+    } catch (err) {
+      console.error('Upgrade failed', err);
     }
   };
 
@@ -1033,7 +1104,194 @@ const HospitalAdmin = () => {
           )}
         </Paper>
 
+        {/* ── Billing & Subscriptions ──────────────────────────────── */}
+        <Paper sx={{ p: 3 }}>
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+            <CreditCardIcon color="primary" />
+            <Typography variant="h6">Billing &amp; Subscriptions</Typography>
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" variant="outlined" startIcon={<TrendingUpIcon />}
+              onClick={() => loadBilling(hospitalProviderId)} disabled={billingLoading}>
+              Refresh
+            </Button>
+          </Stack>
+
+          {/* Summary cards */}
+          {billingReport && (
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 2, mb: 3 }}>
+              {[
+                { label: 'Total Revenue', value: billingReport.total_revenue, color: 'success.main' },
+                { label: 'Collected', value: billingReport.collected_revenue, color: 'primary.main' },
+                { label: 'Pending', value: billingReport.pending_revenue, color: 'warning.main' },
+                { label: 'Net Profit', value: billingReport.net_profit, color: billingReport.net_profit >= 0 ? 'success.main' : 'error.main' },
+                { label: 'Active Depts', value: billingReport.active_departments, color: 'text.primary', isCnt: true },
+              ].map((card) => (
+                <Paper key={card.label} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                  <Typography variant="caption" color="text.secondary">{card.label}</Typography>
+                  <Typography variant="h6" sx={{ color: card.color, fontWeight: 700 }}>
+                    {card.isCnt ? card.value : `₹${Number(card.value || 0).toLocaleString('en-IN')}`}
+                  </Typography>
+                </Paper>
+              ))}
+            </Box>
+          )}
+
+          {/* Expiry alerts */}
+          {billingData.filter((d) => d.subscription_expiry && new Date(d.subscription_expiry) <= new Date(Date.now() + 30 * 86400000)).map((d) => (
+            <Alert key={d.department_id} severity="warning" sx={{ mb: 1 }}>
+              ⚠ <strong>{d.department_name}</strong> — {d.plan_name || d.plan_tier || 'Subscription'} expires on{' '}
+              {new Date(d.subscription_expiry).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+            </Alert>
+          ))}
+
+          {/* Department billing table */}
+          {billingLoading ? (
+            <Typography variant="body2" color="text.secondary">Loading billing data…</Typography>
+          ) : billingData.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">No departments linked yet.</Typography>
+          ) : (
+            <Box sx={{ overflowX: 'auto' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell><strong>Department</strong></TableCell>
+                    <TableCell align="right"><strong>Revenue (MTD)</strong></TableCell>
+                    <TableCell align="right"><strong>Collected</strong></TableCell>
+                    <TableCell align="right"><strong>Pending</strong></TableCell>
+                    <TableCell><strong>Plan</strong></TableCell>
+                    <TableCell><strong>Status</strong></TableCell>
+                    <TableCell><strong>Actions</strong></TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {billingData.map((d) => (
+                    <TableRow key={d.department_id} hover>
+                      <TableCell>{d.department_name}</TableCell>
+                      <TableCell align="right">₹{Number(d.revenue || 0).toLocaleString('en-IN')}</TableCell>
+                      <TableCell align="right">₹{Number(d.collected || 0).toLocaleString('en-IN')}</TableCell>
+                      <TableCell align="right">₹{Number(d.pending || 0).toLocaleString('en-IN')}</TableCell>
+                      <TableCell>
+                        {d.plan_tier ? (
+                          <Chip
+                            label={d.plan_tier}
+                            size="small"
+                            color={d.plan_tier === 'ENTERPRISE' ? 'secondary' : d.plan_tier === 'PREMIUM' ? 'primary' : d.plan_tier === 'STANDARD' ? 'info' : 'default'}
+                          />
+                        ) : <Typography variant="caption" color="text.secondary">—</Typography>}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={d.subscription_status || 'No Plan'}
+                          size="small"
+                          color={d.subscription_status === 'ACTIVE' ? 'success' : d.subscription_status === 'EXPIRED' ? 'error' : 'default'}
+                          variant="outlined"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          size="small"
+                          variant={d.subscription_status === 'ACTIVE' ? 'outlined' : 'contained'}
+                          color={d.subscription_status === 'ACTIVE' ? 'primary' : 'success'}
+                          onClick={() => openSubscribeDialog({ id: d.department_id, name: d.department_name })}
+                          sx={{ fontSize: 11, py: 0.3 }}
+                        >
+                          {d.subscription_status === 'ACTIVE' ? 'Change Plan' : 'Subscribe'}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Box>
+          )}
+        </Paper>
       </Stack>
+
+      {/* ── Subscribe / Change Plan Dialog ─────────────────── */}
+      <Dialog open={subscribeDialog.open} onClose={() => setSubscribeDialog((p) => ({ ...p, open: false }))} maxWidth="sm" fullWidth>
+        <DialogTitle>Subscribe Department — {subscribeDialog.departmentName}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} sx={{ mt: 1 }}>
+            {subscribeDialog.status.message && (
+              <Alert severity={subscribeDialog.status.type === 'error' ? 'error' : 'success'}>
+                {subscribeDialog.status.message}
+              </Alert>
+            )}
+            {subscribeDialog.loading && subscribeDialog.plans.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">Loading plans…</Typography>
+            ) : (
+              <>
+                <TextField
+                  select
+                  label="Plan Tier"
+                  size="small"
+                  fullWidth
+                  value={subscribeDialog.selectedTier}
+                  onChange={(e) => setSubscribeDialog((p) => ({ ...p, selectedTier: e.target.value }))}
+                >
+                  {subscribeDialog.plans.map((p) => (
+                    <MenuItem key={p.plan_tier} value={p.plan_tier}>
+                      {p.plan_name} — ₹{Number(p.monthly_fee).toLocaleString('en-IN')}/mo
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  select
+                  label="Billing Cycle"
+                  size="small"
+                  fullWidth
+                  value={subscribeDialog.billingCycle}
+                  onChange={(e) => setSubscribeDialog((p) => ({ ...p, billingCycle: e.target.value }))}
+                >
+                  <MenuItem value="MONTHLY">Monthly</MenuItem>
+                  <MenuItem value="QUARTERLY">Quarterly (3 months)</MenuItem>
+                  <MenuItem value="YEARLY">Yearly (save ~17%)</MenuItem>
+                </TextField>
+                {subscribeDialog.plans.length > 0 && (() => {
+                  const sel = subscribeDialog.plans.find((p) => p.plan_tier === subscribeDialog.selectedTier);
+                  if (!sel) return null;
+                  const amt = subscribeDialog.billingCycle === 'YEARLY'
+                    ? (sel.yearly_fee || sel.monthly_fee * 12)
+                    : sel.monthly_fee;
+                  const gst = Math.round(amt * 0.18 * 100) / 100;
+                  return (
+                    <Box sx={{ bgcolor: 'action.hover', p: 1.5, borderRadius: 1 }}>
+                      <Stack direction="row" justifyContent="space-between">
+                        <Typography variant="body2">Base fee:</Typography>
+                        <Typography variant="body2" fontWeight={600}>₹{Number(amt).toLocaleString('en-IN')}</Typography>
+                      </Stack>
+                      <Stack direction="row" justifyContent="space-between">
+                        <Typography variant="body2">GST (18%):</Typography>
+                        <Typography variant="body2">₹{Number(gst).toLocaleString('en-IN')}</Typography>
+                      </Stack>
+                      <Divider sx={{ my: 0.5 }} />
+                      <Stack direction="row" justifyContent="space-between">
+                        <Typography variant="body2" fontWeight={700}>Total:</Typography>
+                        <Typography variant="body2" fontWeight={700} color="primary.main">
+                          ₹{Number(amt + gst).toLocaleString('en-IN')}
+                        </Typography>
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                        Modules: {(sel.modules_included || []).join(', ')}
+                      </Typography>
+                    </Box>
+                  );
+                })()}
+              </>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSubscribeDialog((p) => ({ ...p, open: false }))}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleSubscribe}
+            disabled={subscribeDialog.loading || subscribeDialog.plans.length === 0}
+          >
+            {subscribeDialog.loading ? 'Processing…' : 'Confirm Subscription'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* ── Edit Department Dialog ──────────────────────────────── */}
       <Dialog open={editDeptDialog.open} onClose={() => setEditDeptDialog((p) => ({ ...p, open: false }))} maxWidth="sm" fullWidth>

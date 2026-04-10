@@ -15,6 +15,7 @@ const hospitalAdminRoutes = require('./routes/hospitalAdmin');
 const departmentAuthRoutes = require('./routes/departmentAuth');
 const departmentDashboardRoutes = require('./routes/departmentDashboard');
 const bedsRoutes = require('./routes/beds');
+const hospitalBillingRoutes = require('./routes/hospitalBilling');
 const { scheduleDailySnapshots, ensureIndexes } = require('./jobs/bedSnapshot');
 
 const app = express();
@@ -39,6 +40,9 @@ app.use('/api/hospital-admin', authMiddleware, hospitalAdminRoutes);
 app.use('/api/department-auth', departmentAuthRoutes);
 app.use('/api/department-dashboard', departmentDashboardRoutes);
 app.use('/api/beds', bedsRoutes);
+app.use('/api/hospital-billing', authMiddleware, hospitalBillingRoutes);
+// dept-billing sub-routes use departmentAuth internally per-endpoint
+app.use('/api/dept-billing', hospitalBillingRoutes);
 
 // Error handling
 app.use(errorHandler);

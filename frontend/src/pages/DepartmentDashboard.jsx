@@ -11,6 +11,14 @@ import {
   Alert,
   Button,
   Chip,
+  Box,
+  Divider,
+  LinearProgress,
+  Table,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableBody,
 } from '@mui/material';
 import deptApi from '../utils/deptApi';
 import SymptomBookingBot from '../components/SymptomBookingBot';
@@ -34,6 +42,8 @@ const DepartmentDashboard = () => {
     appointments: 0, appointmentsActive: 0, appointmentsCompleted: 0, appointmentsDischarged: 0,
     doctors: 0,
   });
+  const [billing, setBilling] = useState(null);
+  const [billingLoading, setBillingLoading] = useState(false);
   const [status, setStatus] = useState({ type: '', message: '' });
   const tokenRef = useRef(null);
 
@@ -51,6 +61,7 @@ const DepartmentDashboard = () => {
     if (jwtDeptId) localStorage.setItem('deptDepartmentId', String(jwtDeptId));
     tokenRef.current = token;
     loadStats(token);
+    loadBilling(token);
 
     // Auto-refresh every 30s + on tab focus
     const interval = setInterval(() => loadStats(tokenRef.current), 30000);
@@ -79,6 +90,22 @@ const DepartmentDashboard = () => {
     } catch (err) {
       const message = err.response?.data?.error || 'Failed to load department dashboard';
       setStatus({ type: 'error', message });
+    }
+  };
+
+  const loadBilling = async (token) => {
+    const deptId = getDeptIdFromToken(token) || localStorage.getItem('deptDepartmentId');
+    if (!token || !deptId) return;
+    setBillingLoading(true);
+    try {
+      const res = await deptApi.get(`/dept-billing/dept/${deptId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setBilling(res.data);
+    } catch (err) {
+      console.error('Failed to load billing', err);
+    } finally {
+      setBillingLoading(false);
     }
   };
 
@@ -175,6 +202,189 @@ const DepartmentDashboard = () => {
           <Typography variant="body2" color="text.secondary">
             Stats refresh automatically every 30 seconds and when you switch back to this tab.
           </Typography>
+        </Paper>
+
+        {/* ── Billing & Subscription Panel ────────────────────── */}
+        <Paper sx={{ p: 3 }}>
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+            <Typography variant="h6">💳 Billing &amp; Subscription</Typography>
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" variant="outlined" onClick={() => loadBilling(tokenRef.current)} disabled={billingLoading}>
+              Refresh
+            </Button>
+          </Stack>
+
+          {billingLoading && <Typography variant="body2" color="text.secondary">Loading billing data…</Typography>}
+
+          {!billingLoading && !billing && (
+            <Alert severity="info">No subscription data available. Contact your hospital admin to subscribe this department.</Alert>
+          )}
+
+          {billing && (
+            <Stack spacing={3}>
+              {/* Current Subscription */}
+              <Box>
+                <Typography variant="subtitle2" gutterBottom>Current Subscription</Typography>
+                {billing.subscription ? (
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+                      <Box sx={{ flex: 1 }}>
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                          <Typography variant="subtitle1" fontWeight={700}>
+                            {billing.subscription.plan_name}
+                          </Typography>
+                          <Chip
+                            label={billing.subscription.plan_tier}
+                            size="small"
+                            color={billing.subscription.plan_tier === 'ENTERPRISE' ? 'secondary' : billing.subscription.plan_tier === 'PREMIUM' ? 'primary' : 'info'}
+                          />
+                          <Chip
+                            label={billing.subscription.subscription_status}
+                            size="small"
+                            color={billing.subscription.subscription_status === 'ACTIVE' ? 'success' : 'error'}
+                            variant="outlined"
+                          />
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary">
+                          Valid: {new Date(billing.subscription.start_date).toLocaleDateString('en-IN')} →{' '}
+                          {new Date(billing.subscription.end_date).toLocaleDateString('en-IN')}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Next billing: {billing.subscription.next_billing_date
+                            ? new Date(billing.subscription.next_billing_date).toLocaleDateString('en-IN')
+                            : '—'}
+                        </Typography>
+                      </Box>
+                      <Box>
+                        <Typography variant="caption" color="text.secondary">Last payment</Typography>
+                        <Typography variant="h6" color="primary.main" fontWeight={700}>
+                          ₹{Number(billing.subscription.amount_paid || 0).toLocaleString('en-IN')}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </Paper>
+                ) : (
+                  <Alert severity="warning">No active subscription. Contact hospital admin.</Alert>
+                )}
+              </Box>
+
+              {/* Usage vs Limits */}
+              {billing.subscription && (
+                <Box>
+                  <Typography variant="subtitle2" gutterBottom>Usage vs Limits</Typography>
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                    <Stack spacing={1.5}>
+                      {[{
+                        label: 'Appointments this month',
+                        used: billing.usage?.appointments_this_month || 0,
+                        limit: billing.subscription.max_monthly_appointments || 500,
+                      }, {
+                        label: 'Staff (department users)',
+                        used: billing.usage?.total_staff || 0,
+                        limit: billing.subscription.max_staff || 50,
+                      }].map((item) => {
+                        const pct = Math.min(100, Math.round((item.used / item.limit) * 100));
+                        return (
+                          <Box key={item.label}>
+                            <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.3 }}>
+                              <Typography variant="body2">{item.label}</Typography>
+                              <Typography variant="body2" color={pct > 80 ? 'error.main' : 'text.secondary'}>
+                                {item.used} / {item.limit} ({pct}%)
+                              </Typography>
+                            </Stack>
+                            <LinearProgress
+                              variant="determinate"
+                              value={pct}
+                              color={pct > 80 ? 'error' : pct > 60 ? 'warning' : 'primary'}
+                              sx={{ borderRadius: 4, height: 8 }}
+                            />
+                          </Box>
+                        );
+                      })}
+                    </Stack>
+                  </Paper>
+                </Box>
+              )}
+
+              {/* Financial Summary */}
+              <Box>
+                <Typography variant="subtitle2" gutterBottom>Financial Summary (Last 30 Days)</Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.5 }}>
+                  {[
+                    { label: 'Revenue', value: billing.financial?.total_revenue || 0, color: 'success.main' },
+                    { label: 'Collected', value: billing.financial?.collected || 0, color: 'primary.main' },
+                    { label: 'Pending', value: billing.financial?.pending || 0, color: 'warning.main' },
+                    { label: 'Platform Fees', value: billing.financial?.platform_fees || 0, color: 'text.secondary' },
+                    { label: 'Net Profit', value: billing.financial?.net_profit || 0, color: (billing.financial?.net_profit || 0) >= 0 ? 'success.main' : 'error.main' },
+                  ].map((card) => (
+                    <Paper key={card.label} variant="outlined" sx={{ p: 1.5, borderRadius: 2, textAlign: 'center' }}>
+                      <Typography variant="caption" color="text.secondary" display="block">{card.label}</Typography>
+                      <Typography variant="subtitle1" fontWeight={700} sx={{ color: card.color }}>
+                        ₹{Number(card.value).toLocaleString('en-IN')}
+                      </Typography>
+                    </Paper>
+                  ))}
+                </Box>
+
+                {/* Revenue by source */}
+                {billing.financial?.revenue_by_source?.length > 0 && (
+                  <Box sx={{ mt: 1.5 }}>
+                    <Typography variant="caption" color="text.secondary" gutterBottom>Revenue breakdown</Typography>
+                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+                      {billing.financial.revenue_by_source.map((src) => (
+                        <Chip
+                          key={src.source}
+                          label={`${src.source.replace(/_/g, ' ')}: ₹${Number(src.amount).toLocaleString('en-IN')}`}
+                          size="small"
+                          variant="outlined"
+                        />
+                      ))}
+                    </Stack>
+                  </Box>
+                )}
+              </Box>
+
+              {/* Recent Invoices */}
+              {billing.invoices?.length > 0 && (
+                <Box>
+                  <Typography variant="subtitle2" gutterBottom>Recent Invoices</Typography>
+                  <Box sx={{ overflowX: 'auto' }}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell><strong>Invoice #</strong></TableCell>
+                          <TableCell align="right"><strong>Amount</strong></TableCell>
+                          <TableCell><strong>Description</strong></TableCell>
+                          <TableCell><strong>Status</strong></TableCell>
+                          <TableCell><strong>Due Date</strong></TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {billing.invoices.map((inv) => (
+                          <TableRow key={inv.invoice_number} hover>
+                            <TableCell>{inv.invoice_number}</TableCell>
+                            <TableCell align="right">₹{Number(inv.total_amount || 0).toLocaleString('en-IN')}</TableCell>
+                            <TableCell>{inv.description || '—'}</TableCell>
+                            <TableCell>
+                              <Chip
+                                label={inv.status}
+                                size="small"
+                                color={inv.status === 'PAID' ? 'success' : inv.status === 'OVERDUE' ? 'error' : 'default'}
+                                variant="outlined"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              {inv.due_date ? new Date(inv.due_date).toLocaleDateString('en-IN') : '—'}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Box>
+                </Box>
+              )}
+            </Stack>
+          )}
         </Paper>
       </Stack>
       <SymptomBookingBot

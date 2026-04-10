@@ -143,6 +143,131 @@ const initDatabase = async () => {
       );
 
       CREATE INDEX IF NOT EXISTS idx_drpa_hospital_dept ON department_role_policy_assignments(hospital_provider_id, department_id);
+
+      -- ================================================================
+      -- DEPARTMENT-LEVEL BILLING TABLES
+      -- ================================================================
+
+      CREATE TABLE IF NOT EXISTS invoices (
+        invoice_id      UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+        invoice_number  VARCHAR(50)   UNIQUE NOT NULL,
+        billed_to_id    INTEGER       NOT NULL,
+        billed_to_type  VARCHAR(50)   NOT NULL DEFAULT 'DEPARTMENT',
+        total_amount    DECIMAL(12,2) NOT NULL DEFAULT 0,
+        due_date        DATE,
+        description     TEXT,
+        status          VARCHAR(30)   DEFAULT 'PENDING'
+                          CHECK (status IN ('PENDING','PAID','OVERDUE','CANCELLED')),
+        created_at      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS department_subscription_plans (
+        id                        SERIAL        PRIMARY KEY,
+        department_id             INTEGER       NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+        plan_name                 VARCHAR(100)  NOT NULL,
+        plan_tier                 VARCHAR(50)   NOT NULL
+                                    CHECK (plan_tier IN ('BASIC','STANDARD','PREMIUM','ENTERPRISE')),
+        monthly_fee               DECIMAL(12,2) NOT NULL,
+        yearly_fee                DECIMAL(12,2),
+        setup_fee                 DECIMAL(12,2) DEFAULT 0,
+        modules_included          JSONB         NOT NULL DEFAULT '[]',
+        max_doctors               INTEGER       DEFAULT 10,
+        max_staff                 INTEGER       DEFAULT 50,
+        max_monthly_appointments  INTEGER       DEFAULT 500,
+        storage_gb                INTEGER       DEFAULT 10,
+        features                  JSONB,
+        is_active                 BOOLEAN       DEFAULT TRUE,
+        created_at                TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        updated_at                TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(department_id, plan_tier)
+      );
+      CREATE INDEX IF NOT EXISTS idx_dsp_dept       ON department_subscription_plans(department_id);
+      CREATE INDEX IF NOT EXISTS idx_dsp_tier       ON department_subscription_plans(plan_tier);
+
+      CREATE TABLE IF NOT EXISTS department_subscriptions (
+        id                    SERIAL        PRIMARY KEY,
+        department_id         INTEGER       NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+        plan_id               INTEGER       NOT NULL REFERENCES department_subscription_plans(id),
+        hospital_provider_id  INTEGER       REFERENCES providers(id),
+        start_date            DATE          NOT NULL,
+        end_date              DATE          NOT NULL,
+        auto_renew            BOOLEAN       DEFAULT TRUE,
+        billing_cycle         VARCHAR(20)   DEFAULT 'MONTHLY'
+                                CHECK (billing_cycle IN ('MONTHLY','QUARTERLY','YEARLY')),
+        amount_paid           DECIMAL(12,2),
+        payment_status        VARCHAR(30)   DEFAULT 'PENDING'
+                                CHECK (payment_status IN ('PENDING','PAID','OVERDUE','CANCELLED')),
+        last_invoice_id       UUID          REFERENCES invoices(invoice_id),
+        next_billing_date     DATE,
+        current_usage         JSONB,
+        subscription_status   VARCHAR(30)   DEFAULT 'ACTIVE'
+                                CHECK (subscription_status IN ('ACTIVE','TRIAL','EXPIRED','CANCELLED','SUSPENDED')),
+        created_at            TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        updated_at            TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(department_id, plan_id, start_date)
+      );
+      CREATE INDEX IF NOT EXISTS idx_ds_department ON department_subscriptions(department_id);
+      CREATE INDEX IF NOT EXISTS idx_ds_status     ON department_subscriptions(subscription_status);
+      CREATE INDEX IF NOT EXISTS idx_ds_dates      ON department_subscriptions(start_date, end_date);
+
+      CREATE TABLE IF NOT EXISTS department_billing_items (
+        id               SERIAL        PRIMARY KEY,
+        department_id    INTEGER       NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+        subscription_id  INTEGER       REFERENCES department_subscriptions(id),
+        invoice_number   VARCHAR(50)   UNIQUE NOT NULL,
+        transaction_date DATE          NOT NULL DEFAULT CURRENT_DATE,
+        charge_type      VARCHAR(50)   NOT NULL
+                           CHECK (charge_type IN (
+                             'SUBSCRIPTION','PER_APPOINTMENT','PER_DOCTOR','PER_STAFF',
+                             'TELEMEDICINE_USAGE','LAB_INTEGRATION','PHARMACY_INTEGRATION',
+                             'CUSTOMIZATION','TRAINING','SUPPORT'
+                           )),
+        unit_price         DECIMAL(12,2),
+        quantity           INTEGER       DEFAULT 1,
+        subtotal           DECIMAL(12,2),
+        discount_amount    DECIMAL(12,2) DEFAULT 0,
+        tax_percentage     DECIMAL(5,2)  DEFAULT 18,
+        tax_amount         DECIMAL(12,2) DEFAULT 0,
+        total_amount       DECIMAL(12,2),
+        reference_type     VARCHAR(50),
+        description        TEXT,
+        payment_status     VARCHAR(30)   DEFAULT 'PENDING'
+                             CHECK (payment_status IN ('PENDING','PAID','FAILED','REFUNDED')),
+        payment_date       TIMESTAMP,
+        payment_method     VARCHAR(50),
+        transaction_id     VARCHAR(100),
+        created_at         TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        updated_at         TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_dbi_department ON department_billing_items(department_id);
+      CREATE INDEX IF NOT EXISTS idx_dbi_date       ON department_billing_items(transaction_date);
+      CREATE INDEX IF NOT EXISTS idx_dbi_status     ON department_billing_items(payment_status);
+
+      CREATE TABLE IF NOT EXISTS department_revenue (
+        id               SERIAL        PRIMARY KEY,
+        department_id    INTEGER       NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+        revenue_date     DATE          NOT NULL DEFAULT CURRENT_DATE,
+        revenue_type     VARCHAR(50)   NOT NULL
+                           CHECK (revenue_type IN (
+                             'CONSULTATION_FEE','PROCEDURE_FEE','LAB_TEST','RADIOLOGY',
+                             'PHARMACY_SALES','TELEMEDICINE','HOME_CARE','PACKAGE'
+                           )),
+        amount           DECIMAL(12,2) NOT NULL,
+        gst_amount       DECIMAL(12,2) DEFAULT 0,
+        total_amount     DECIMAL(12,2),
+        collected_amount DECIMAL(12,2) DEFAULT 0,
+        pending_amount   DECIMAL(12,2),
+        appointment_id   INTEGER,
+        patient_id       INTEGER,
+        invoice_id       UUID          REFERENCES invoices(invoice_id),
+        payment_status   VARCHAR(30)   DEFAULT 'PENDING'
+                           CHECK (payment_status IN ('PENDING','PARTIAL','PAID','REFUNDED')),
+        created_at       TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        updated_at       TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_dr_department ON department_revenue(department_id);
+      CREATE INDEX IF NOT EXISTS idx_dr_date       ON department_revenue(revenue_date);
+      CREATE INDEX IF NOT EXISTS idx_dr_type       ON department_revenue(revenue_type);
     `);
     console.log('Provider Service database initialized');
   } finally {
