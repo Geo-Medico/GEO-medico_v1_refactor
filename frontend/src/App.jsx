@@ -67,16 +67,23 @@ function App() {
           <Route path="/hospital/dashboard" element={user ? (user.role === 'hospital' ? <HospitalDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route path="/hospital/:hospitalSlug/dashboard" element={user ? (user.role === 'hospital' ? <HospitalDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route path="/admin/dashboard" element={user ? (user.role === 'admin' ? <AdminDashboard user={user} /> : <Navigate to="/" />) : <Navigate to="/login" />} />
-          <Route path="/providers" element={user ? <Providers /> : <Navigate to="/login" />} />
-          <Route path="/appointments" element={user ? <Appointments /> : <Navigate to="/login" />} />
-          <Route path="/records" element={user ? <MedicalRecords /> : <Navigate to="/login" />} />
+          {/* Hospital-scoped routes: /hospital/<slug>/appointments|providers|records|billing */}
+          <Route path="/hospital/:hospitalSlug/appointments" element={user ? (user.role === 'hospital' ? <Appointments /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/hospital/:hospitalSlug/providers" element={user ? (user.role === 'hospital' ? <Providers /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/hospital/:hospitalSlug/records" element={user ? (user.role === 'hospital' ? <MedicalRecords /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/hospital/:hospitalSlug/billing" element={user ? (user.role === 'hospital' ? <Billing /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/hospital/:hospitalSlug/labs" element={user ? (user.role === 'hospital' ? <Labs /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/providers" element={user ? (user.role === 'hospital' ? <Navigate to={`/hospital/${localStorage.getItem('hospitalSlug') || 'hospital'}/providers`} replace /> : <Providers />) : <Navigate to="/login" />} />
+          <Route path="/appointments" element={user ? (user.role === 'hospital' ? <Navigate to={`/hospital/${localStorage.getItem('hospitalSlug') || 'hospital'}/appointments`} replace /> : <Appointments />) : <Navigate to="/login" />} />
+          <Route path="/records" element={user ? (user.role === 'hospital' ? <Navigate to={`/hospital/${localStorage.getItem('hospitalSlug') || 'hospital'}/records`} replace /> : <MedicalRecords />) : <Navigate to="/login" />} />
           <Route
             path="/profile"
             element={
               user ? (user.role === 'patient' ? <PatientProfile /> : (user.role === 'doctor' || user.role === 'provider') ? <DoctorProfile /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />
             }
           />
-          <Route path="/billing" element={user ? <Billing /> : <Navigate to="/login" />} />
+          <Route path="/billing" element={user ? (user.role === 'hospital' ? <Navigate to={`/hospital/${localStorage.getItem('hospitalSlug') || 'hospital'}/billing`} replace /> : <Billing />) : <Navigate to="/login" />} />
+          <Route path="/labs" element={user ? (user.role === 'hospital' ? <Navigate to={`/hospital/${localStorage.getItem('hospitalSlug') || 'hospital'}/labs`} replace /> : <Labs />) : <Navigate to="/login" />} />
           <Route path="/consents" element={user ? <Consents /> : <Navigate to="/login" />} />
           <Route
             path="/admin/users"

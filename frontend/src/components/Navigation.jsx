@@ -165,7 +165,8 @@ const Navigation = () => {
 
   const CLINICAL_ROLES = ['patient', 'doctor', 'staff', 'hospital', 'provider'];
   const hospitalSlug = user?.role === 'hospital' ? (localStorage.getItem('hospitalSlug') || null) : null;
-  const hospitalDashboardPath = hospitalSlug ? `/hospital/${hospitalSlug}/dashboard` : '/hospital/dashboard';
+  const hBase = hospitalSlug ? `/hospital/${hospitalSlug}` : null;
+  const hospitalDashboardPath = hBase ? `${hBase}/dashboard` : '/hospital/dashboard';
   const isOnHospitalDashboard = location.pathname.startsWith('/hospital/') && location.pathname.includes('/dashboard');
 
   const navLinks = user
@@ -173,13 +174,13 @@ const Navigation = () => {
         ...(user?.role !== 'admin' ? [{ to: user?.role === 'hospital' ? hospitalDashboardPath : '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> }] : []),
         ...(CLINICAL_ROLES.includes(user?.role)
           ? [
-              { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
-              { to: '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
-              { to: '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
+              { to: hBase ? `${hBase}/providers` : '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
+              { to: hBase ? `${hBase}/appointments` : '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
+              { to: hBase ? `${hBase}/records` : '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
             ]
           : []),
         ...(CLINICAL_ROLES.includes(user?.role)
-          ? [{ to: '/labs', label: 'Labs', icon: <ScienceIcon /> }]
+          ? [{ to: hBase ? `${hBase}/labs` : '/labs', label: 'Labs', icon: <ScienceIcon /> }]
           : []),
         ...(user?.role === 'patient'
           ? [
@@ -191,7 +192,7 @@ const Navigation = () => {
           ? [{ to: '/profile', label: 'My Profile', icon: <AccountCircleIcon /> }]
           : []),
         ...(CLINICAL_ROLES.includes(user?.role)
-          ? [{ to: '/billing', label: t('nav.billing'), icon: <PaymentIcon /> }]
+          ? [{ to: hBase ? `${hBase}/billing` : '/billing', label: t('nav.billing'), icon: <PaymentIcon /> }]
           : []),
         ...(user?.role === 'admin' ? [
           { to: '/admin/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> },
