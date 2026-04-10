@@ -199,9 +199,6 @@ const Navigation = () => {
           { to: '/geo-admin', label: 'GEO Admin', icon: <AdminPanelSettingsIcon /> },
           { to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> },
         ] : []),
-        ...(user?.role === 'hospital' && !isOnHospitalDashboard ? [
-          { to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> },
-        ] : []),
         ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),
         ...(user?.role === 'lab' ? [{ to: '/lab/portal', label: 'Lab Portal', icon: <ScienceIcon /> }] : []),
         ...(['virtualcare_admin', 'virtualhome_admin'].includes(user?.role) ? [{ to: '/virtual-care/admin', label: 'Virtual Admin', icon: <AdminPanelSettingsIcon /> }] : []),
