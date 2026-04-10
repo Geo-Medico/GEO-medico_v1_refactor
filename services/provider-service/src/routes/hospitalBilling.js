@@ -261,7 +261,9 @@ router.post('/subscribe', async (req, res) => {
       endDate.setMonth(endDate.getMonth() + 1);
     }
 
-    const amount = billingCycle === 'YEARLY' ? (plan.yearly_fee || plan.monthly_fee * 12) : plan.monthly_fee;
+    const amount = parseFloat(
+      billingCycle === 'YEARLY' ? (plan.yearly_fee || plan.monthly_fee * 12) : plan.monthly_fee
+    );
 
     // Create invoice
     const invoiceNumber = `INV-DEPT-${departmentId}-${Date.now()}`;
@@ -367,7 +369,9 @@ router.post('/upgrade/:departmentId', async (req, res) => {
       endDate.setMonth(endDate.getMonth() + 1);
     }
 
-    const amount = billingCycle === 'YEARLY' ? (plan.yearly_fee || plan.monthly_fee * 12) : plan.monthly_fee;
+    const amount = parseFloat(
+      billingCycle === 'YEARLY' ? (plan.yearly_fee || plan.monthly_fee * 12) : plan.monthly_fee
+    );
     const invoiceNumber = `INV-UPG-${departmentId}-${Date.now()}`;
 
     const invoiceRes = await client.query(
