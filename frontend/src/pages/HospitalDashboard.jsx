@@ -334,12 +334,14 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
         <Box component="form" onSubmit={handleLogin}>
           <Stack spacing={1.8}>
             <TextField
+              id="hospital-login-email" name="email"
               label="Email address" type="email" size="small" fullWidth required
               value={email} onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
               sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
             />
             <TextField
+              id="hospital-login-password" name="password"
               label="Password" size="small" fullWidth required
               type={showPw ? 'text' : 'password'}
               value={password} onChange={(e) => setPassword(e.target.value)}
@@ -1225,10 +1227,11 @@ const HospitalDashboard = () => {
                       <Typography sx={{ fontSize: 12, color: '#6B7280', fontWeight: 600, minWidth: 30 }}>From</Typography>
                       <TextField
                         type="date"
+                        id="bed-from-date" name="bed-from-date"
                         size="small"
                         value={bedFromDate}
                         onChange={(e) => setBedFromDate(e.target.value)}
-                        inputProps={{ max: bedToDate || undefined }}
+                        inputProps={{ id: 'bed-from-date', max: bedToDate || undefined }}
                         sx={{ '& .MuiInputBase-input': { fontSize: 13, py: 0.8 }, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
                       />
                     </Box>
@@ -1236,10 +1239,11 @@ const HospitalDashboard = () => {
                       <Typography sx={{ fontSize: 12, color: '#6B7280', fontWeight: 600, minWidth: 12 }}>To</Typography>
                       <TextField
                         type="date"
+                        id="bed-to-date" name="bed-to-date"
                         size="small"
                         value={bedToDate}
                         onChange={(e) => setBedToDate(e.target.value)}
-                        inputProps={{ min: bedFromDate || undefined }}
+                        inputProps={{ id: 'bed-to-date', min: bedFromDate || undefined }}
                         sx={{ '& .MuiInputBase-input': { fontSize: 13, py: 0.8 }, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
                       />
                     </Box>
@@ -1525,13 +1529,13 @@ const HospitalDashboard = () => {
                         <option value="">— Select doctor —</option>
                         {hospitalDoctors.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}
                       </TextField>
-                      <TextField label="Discharge Diagnosis" value={dischargeQueueDialog.diagnosis}
+                      <TextField id="discharge-diagnosis" name="discharge-diagnosis" label="Discharge Diagnosis" value={dischargeQueueDialog.diagnosis}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, diagnosis: e.target.value }))}
                         size="small" fullWidth multiline rows={2} />
-                      <TextField label="Clinical Notes" value={dischargeQueueDialog.notes}
+                      <TextField id="discharge-notes" name="discharge-notes" label="Clinical Notes" value={dischargeQueueDialog.notes}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, notes: e.target.value }))}
                         size="small" fullWidth multiline rows={2} />
-                      <TextField type="date" label="Follow-up Date" value={dischargeQueueDialog.followUpDate}
+                      <TextField id="discharge-followup" name="discharge-followup" type="date" label="Follow-up Date" value={dischargeQueueDialog.followUpDate}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, followUpDate: e.target.value }))}
                         size="small" fullWidth InputLabelProps={{ shrink: true }} />
                     </Stack>
