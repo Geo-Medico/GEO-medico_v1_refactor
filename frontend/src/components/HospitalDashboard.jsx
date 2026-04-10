@@ -631,6 +631,8 @@ const HospitalDashboard = ({ user }) => {
           }}
         >
           <TextField
+            id="hospital-dept-search"
+            name="hospital-dept-search"
             size="small"
             placeholder="Search…"
             value={searchQ}

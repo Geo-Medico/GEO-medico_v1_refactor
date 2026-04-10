@@ -1788,8 +1788,8 @@ const HospitalDashboard = () => {
                             id="subscribe-plan-tier"
                             value={subscribeDialog.selectedTier}
                             onChange={(e) => setSubscribeDialog((p) => ({ ...p, selectedTier: e.target.value }))}
-                            InputLabelProps={{ style: { color: '#9CA3AF' }, htmlFor: 'subscribe-plan-tier' }}
-                            inputProps={{ id: 'subscribe-plan-tier', style: { color: '#F9FAFB' } }}
+                            InputLabelProps={{ style: { color: '#9CA3AF' } }}
+                            inputProps={{ id: 'subscribe-plan-tier', name: 'plan-tier', style: { color: '#F9FAFB' } }}
                             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
                             {subscribeDialog.plans.map((p) => (
                               <MenuItem key={p.plan_tier} value={p.plan_tier}>
@@ -1801,8 +1801,8 @@ const HospitalDashboard = () => {
                             id="subscribe-billing-cycle"
                             value={subscribeDialog.billingCycle}
                             onChange={(e) => setSubscribeDialog((p) => ({ ...p, billingCycle: e.target.value }))}
-                            InputLabelProps={{ style: { color: '#9CA3AF' }, htmlFor: 'subscribe-billing-cycle' }}
-                            inputProps={{ id: 'subscribe-billing-cycle', style: { color: '#F9FAFB' } }}
+                            InputLabelProps={{ style: { color: '#9CA3AF' } }}
+                            inputProps={{ id: 'subscribe-billing-cycle', name: 'billing-cycle', style: { color: '#F9FAFB' } }}
                             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
                             <MenuItem value="MONTHLY">Monthly</MenuItem>
                             <MenuItem value="QUARTERLY">Quarterly (3 months)</MenuItem>
