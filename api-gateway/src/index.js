@@ -419,6 +419,24 @@ app.use(
 );
 
 app.use(
+  '/api/hospital-billing',
+  createProxyMiddleware({
+    target: services.provider,
+    pathRewrite: { '^/api/hospital-billing': '/api/hospital-billing' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/dept-billing',
+  createProxyMiddleware({
+    target: services.provider,
+    pathRewrite: { '^/api/dept-billing': '/api/dept-billing' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
   '/api/billing',
   createProxyMiddleware({
     target: services.billing,
