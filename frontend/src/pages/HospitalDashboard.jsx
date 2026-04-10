@@ -51,6 +51,10 @@ import VaccinesRoundedIcon        from '@mui/icons-material/VaccinesRounded';
 import CalendarTodayRoundedIcon   from '@mui/icons-material/CalendarTodayRounded';
 import ExpandMoreRoundedIcon       from '@mui/icons-material/ExpandMoreRounded';
 import HistoryRoundedIcon          from '@mui/icons-material/HistoryRounded';
+import CreditCardRoundedIcon       from '@mui/icons-material/CreditCardRounded';
+import LinearProgress              from '@mui/material/LinearProgress';
+import MenuItem                    from '@mui/material/MenuItem';
+import Divider                     from '@mui/material/Divider';
 import api from '../utils/api';
 import deptApi from '../utils/deptApi';
 import { useAuth } from '../context/AuthContext';
@@ -145,11 +149,12 @@ const SIDEBAR_W      = 230;
 
 // ── Sidebar navigation ────────────────────────────────────────────────────────
 const NAV = [
-  { id: 'overview',     label: 'Overview',        icon: <DashboardRoundedIcon />,       color: '#60A5FA' },
-  { id: 'appointments', label: 'Appointments',     icon: <EventRoundedIcon />,           color: '#FCA5A5' },
-  { id: 'beds',         label: 'Beds',             icon: <BedRoundedIcon />,             color: '#93C5FD' },
-  { id: 'departments',  label: 'Departments',      icon: <MeetingRoomRoundedIcon />,     color: '#6EE7B7' },
-  { id: 'manage',       label: 'Manage Hospital',  icon: <SettingsRoundedIcon />,        color: '#FDE68A' },
+  { id: 'overview',     label: 'Overview',               icon: <DashboardRoundedIcon />,    color: '#60A5FA' },
+  { id: 'appointments', label: 'Appointments',            icon: <EventRoundedIcon />,        color: '#FCA5A5' },
+  { id: 'beds',         label: 'Beds',                   icon: <BedRoundedIcon />,          color: '#93C5FD' },
+  { id: 'departments',  label: 'Departments',             icon: <MeetingRoomRoundedIcon />,  color: '#6EE7B7' },
+  { id: 'billing',      label: 'Billing & Subscriptions', icon: <CreditCardRoundedIcon />,   color: '#A78BFA' },
+  { id: 'manage',       label: 'Manage Hospital',         icon: <SettingsRoundedIcon />,     color: '#FDE68A' },
 ];
 
 // ── Table cell styles ─────────────────────────────────────────────────────────
@@ -491,6 +496,59 @@ const HospitalDashboard = () => {
     setAppointments(Array.isArray(raw) ? raw : (raw?.appointments || []));
   }, []);
 
+  // ── Billing state ─────────────────────────────────────────────────────────
+  const [billingData, setBillingData]       = useState([]);
+  const [billingReport, setBillingReport]   = useState(null);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [subscribeDialog, setSubscribeDialog] = useState({
+    open: false, departmentId: null, departmentName: '',
+    plans: [], selectedTier: 'BASIC', billingCycle: 'MONTHLY',
+    loading: false, status: { type: '', message: '' },
+  });
+
+  const loadBilling = useCallback(async (pid) => {
+    if (!pid) return;
+    setBillingLoading(true);
+    try {
+      const [sumRes, repRes] = await Promise.allSettled([
+        api.get(`/hospital-billing/summary/${pid}`),
+        api.get(`/hospital-billing/financial-report/${pid}`),
+      ]);
+      if (sumRes.status === 'fulfilled') setBillingData(sumRes.value.data || []);
+      if (repRes.status === 'fulfilled') setBillingReport(repRes.value.data || null);
+    } catch (_) {}
+    finally { setBillingLoading(false); }
+  }, []);
+
+  const openSubscribeDialog = useCallback(async (dept) => {
+    setSubscribeDialog({
+      open: true, departmentId: dept.id, departmentName: dept.name,
+      plans: [], selectedTier: 'BASIC', billingCycle: 'MONTHLY',
+      loading: true, status: { type: '', message: '' },
+    });
+    try {
+      const res = await api.get(`/hospital-billing/plans/${dept.id}`);
+      setSubscribeDialog((p) => ({ ...p, plans: res.data || [], loading: false }));
+    } catch { setSubscribeDialog((p) => ({ ...p, loading: false })); }
+  }, []);
+
+  const handleSubscribe = useCallback(async () => {
+    const { departmentId, selectedTier, billingCycle } = subscribeDialog;
+    setSubscribeDialog((p) => ({ ...p, loading: true, status: { type: '', message: '' } }));
+    try {
+      await api.post('/hospital-billing/subscribe', {
+        departmentId, planTier: selectedTier, billingCycle, hospitalProviderId: providerId,
+      });
+      setSubscribeDialog((p) => ({ ...p, open: false }));
+      loadBilling(providerId);
+    } catch (err) {
+      setSubscribeDialog((p) => ({
+        ...p, loading: false,
+        status: { type: 'error', message: err.response?.data?.error || 'Subscription failed' },
+      }));
+    }
+  }, [subscribeDialog, providerId, loadBilling]);
+
   // ── load bed detail per department ───────────────────────────────────────
   const loadBeds = useCallback(async (pid, fromDate, toDate) => {
     if (!pid) return;
@@ -564,6 +622,13 @@ const HospitalDashboard = () => {
     if (pid) await Promise.all([loadData(pid), loadBeds(pid), loadBedQueue(pid)]);
     setLoading(false);
   }, [initProvider, loadData, loadBeds, loadBedQueue]);
+
+  // Load billing when billing tab becomes active
+  useEffect(() => {
+    if (active === 'billing' && providerId && billingData.length === 0 && !billingLoading) {
+      loadBilling(providerId);
+    }
+  }, [active, providerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -1608,6 +1673,174 @@ const HospitalDashboard = () => {
                     </Stack>
                   </>
                 )}
+              </Box>
+            )}
+
+            {active === 'billing' && (
+              <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
+                {/* Header */}
+                <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+                  <CreditCardRoundedIcon sx={{ color: '#A78BFA', fontSize: 28 }} />
+                  <Typography variant="h5" fontWeight={700}>Billing &amp; Subscriptions</Typography>
+                  <Box sx={{ flex: 1 }} />
+                  <Button size="small" variant="outlined" startIcon={<RefreshRoundedIcon />}
+                    onClick={() => loadBilling(providerId)} disabled={billingLoading}>
+                    Refresh
+                  </Button>
+                </Stack>
+
+                {billingLoading && <LinearProgress sx={{ mb: 2, borderRadius: 4 }} />}
+
+                {/* Summary cards */}
+                {billingReport && (
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 2, mb: 3 }}>
+                    {[
+                      { label: 'Total Revenue',      value: billingReport.total_revenue,      color: '#22C55E' },
+                      { label: 'Collected',          value: billingReport.collected_revenue,   color: '#60A5FA' },
+                      { label: 'Pending',            value: billingReport.pending_revenue,     color: '#F59E0B' },
+                      { label: 'Net Profit',         value: billingReport.net_profit,          color: billingReport.net_profit >= 0 ? '#22C55E' : '#EF4444' },
+                      { label: 'Active Depts',       value: billingReport.active_departments,  color: '#A78BFA', isCnt: true },
+                    ].map((card) => (
+                      <Paper key={card.label} sx={{ p: 2, borderRadius: 2, bgcolor: '#1F2937', border: '1px solid #374151' }}>
+                        <Typography variant="caption" sx={{ color: '#9CA3AF' }}>{card.label}</Typography>
+                        <Typography variant="h6" sx={{ color: card.color, fontWeight: 700, mt: 0.3 }}>
+                          {card.isCnt ? card.value : `₹${Number(card.value || 0).toLocaleString('en-IN')}`}
+                        </Typography>
+                      </Paper>
+                    ))}
+                  </Box>
+                )}
+
+                {/* Expiry alerts */}
+                {billingData.filter((d) => d.subscription_expiry && new Date(d.subscription_expiry) <= new Date(Date.now() + 30 * 86400000)).map((d) => (
+                  <Alert key={d.department_id} severity="warning" sx={{ mb: 1 }}>
+                    ⚠ <strong>{d.department_name}</strong> — {d.plan_name || d.plan_tier || 'Subscription'} expires on{' '}
+                    {new Date(d.subscription_expiry).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </Alert>
+                ))}
+
+                {/* Department billing table */}
+                {billingData.length === 0 && !billingLoading ? (
+                  <Paper sx={{ p: 4, textAlign: 'center', bgcolor: '#1F2937', borderRadius: 2, border: '1px solid #374151' }}>
+                    <Typography color="#9CA3AF">No departments linked yet. Link departments in Manage Hospital first.</Typography>
+                  </Paper>
+                ) : (
+                  <Paper sx={{ bgcolor: '#1F2937', borderRadius: 2, border: '1px solid #374151', overflow: 'hidden' }}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: '#111827' }}>
+                          {['Department','Revenue (MTD)','Collected','Pending','Plan','Status','Action'].map((h) => (
+                            <TableCell key={h} sx={{ color: '#9CA3AF', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, py: 1.5 }}>{h}</TableCell>
+                          ))}
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {billingData.map((d) => (
+                          <TableRow key={d.department_id} sx={{ '&:hover': { bgcolor: '#111827' } }}>
+                            <TableCell sx={{ color: '#F9FAFB', fontWeight: 600 }}>{d.department_name}</TableCell>
+                            <TableCell sx={{ color: '#22C55E' }}>₹{Number(d.revenue || 0).toLocaleString('en-IN')}</TableCell>
+                            <TableCell sx={{ color: '#60A5FA' }}>₹{Number(d.collected || 0).toLocaleString('en-IN')}</TableCell>
+                            <TableCell sx={{ color: '#F59E0B' }}>₹{Number(d.pending || 0).toLocaleString('en-IN')}</TableCell>
+                            <TableCell>
+                              {d.plan_tier ? (
+                                <Chip label={d.plan_tier} size="small"
+                                  color={d.plan_tier === 'ENTERPRISE' ? 'secondary' : d.plan_tier === 'PREMIUM' ? 'primary' : d.plan_tier === 'STANDARD' ? 'info' : 'default'} />
+                              ) : <Typography variant="caption" sx={{ color: '#6B7280' }}>—</Typography>}
+                            </TableCell>
+                            <TableCell>
+                              <Chip label={d.subscription_status || 'No Plan'} size="small" variant="outlined"
+                                color={d.subscription_status === 'ACTIVE' ? 'success' : d.subscription_status === 'EXPIRED' ? 'error' : 'default'} />
+                            </TableCell>
+                            <TableCell>
+                              <Button size="small" variant="contained"
+                                color={d.subscription_status === 'ACTIVE' ? 'primary' : 'success'}
+                                onClick={() => openSubscribeDialog({ id: d.department_id, name: d.department_name })}
+                                sx={{ fontSize: 11, py: 0.3 }}>
+                                {d.subscription_status === 'ACTIVE' ? 'Change Plan' : 'Subscribe'}
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Paper>
+                )}
+
+                {/* Subscribe dialog */}
+                <Dialog open={subscribeDialog.open} onClose={() => setSubscribeDialog((p) => ({ ...p, open: false }))} maxWidth="sm" fullWidth
+                  PaperProps={{ sx: { bgcolor: '#1F2937', color: '#F9FAFB' } }}>
+                  <DialogTitle sx={{ color: '#F9FAFB' }}>Subscribe — {subscribeDialog.departmentName}</DialogTitle>
+                  <DialogContent>
+                    <Stack spacing={2.5} sx={{ mt: 1 }}>
+                      {subscribeDialog.status.message && (
+                        <Alert severity={subscribeDialog.status.type === 'error' ? 'error' : 'success'}>{subscribeDialog.status.message}</Alert>
+                      )}
+                      {subscribeDialog.loading && subscribeDialog.plans.length === 0 ? (
+                        <Typography sx={{ color: '#9CA3AF' }}>Loading plans…</Typography>
+                      ) : (
+                        <>
+                          <TextField select label="Plan Tier" size="small" fullWidth
+                            value={subscribeDialog.selectedTier}
+                            onChange={(e) => setSubscribeDialog((p) => ({ ...p, selectedTier: e.target.value }))}
+                            InputLabelProps={{ style: { color: '#9CA3AF' } }}
+                            inputProps={{ style: { color: '#F9FAFB' } }}
+                            sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
+                            {subscribeDialog.plans.map((p) => (
+                              <MenuItem key={p.plan_tier} value={p.plan_tier}>
+                                {p.plan_name} — ₹{Number(p.monthly_fee).toLocaleString('en-IN')}/mo
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                          <TextField select label="Billing Cycle" size="small" fullWidth
+                            value={subscribeDialog.billingCycle}
+                            onChange={(e) => setSubscribeDialog((p) => ({ ...p, billingCycle: e.target.value }))}
+                            InputLabelProps={{ style: { color: '#9CA3AF' } }}
+                            inputProps={{ style: { color: '#F9FAFB' } }}
+                            sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
+                            <MenuItem value="MONTHLY">Monthly</MenuItem>
+                            <MenuItem value="QUARTERLY">Quarterly (3 months)</MenuItem>
+                            <MenuItem value="YEARLY">Yearly (save ~17%)</MenuItem>
+                          </TextField>
+                          {subscribeDialog.plans.length > 0 && (() => {
+                            const sel = subscribeDialog.plans.find((p) => p.plan_tier === subscribeDialog.selectedTier);
+                            if (!sel) return null;
+                            const amt = subscribeDialog.billingCycle === 'YEARLY'
+                              ? (sel.yearly_fee || sel.monthly_fee * 12) : sel.monthly_fee;
+                            const gst = Math.round(amt * 0.18 * 100) / 100;
+                            return (
+                              <Box sx={{ bgcolor: '#111827', p: 1.5, borderRadius: 1 }}>
+                                <Stack direction="row" justifyContent="space-between">
+                                  <Typography variant="body2" sx={{ color: '#9CA3AF' }}>Base fee:</Typography>
+                                  <Typography variant="body2" sx={{ color: '#F9FAFB', fontWeight: 600 }}>₹{Number(amt).toLocaleString('en-IN')}</Typography>
+                                </Stack>
+                                <Stack direction="row" justifyContent="space-between">
+                                  <Typography variant="body2" sx={{ color: '#9CA3AF' }}>GST (18%):</Typography>
+                                  <Typography variant="body2" sx={{ color: '#F9FAFB' }}>₹{Number(gst).toLocaleString('en-IN')}</Typography>
+                                </Stack>
+                                <Divider sx={{ my: 0.5, borderColor: '#374151' }} />
+                                <Stack direction="row" justifyContent="space-between">
+                                  <Typography variant="body2" sx={{ color: '#F9FAFB', fontWeight: 700 }}>Total:</Typography>
+                                  <Typography variant="body2" sx={{ color: '#A78BFA', fontWeight: 700 }}>₹{Number(amt + gst).toLocaleString('en-IN')}</Typography>
+                                </Stack>
+                                <Typography variant="caption" sx={{ color: '#6B7280', mt: 0.5, display: 'block' }}>
+                                  Modules: {(sel.modules_included || []).join(', ')}
+                                </Typography>
+                              </Box>
+                            );
+                          })()}
+                        </>
+                      )}
+                    </Stack>
+                  </DialogContent>
+                  <DialogActions>
+                    <Button sx={{ color: '#9CA3AF' }} onClick={() => setSubscribeDialog((p) => ({ ...p, open: false }))}>Cancel</Button>
+                    <Button variant="contained" color="primary"
+                      onClick={handleSubscribe}
+                      disabled={subscribeDialog.loading || subscribeDialog.plans.length === 0}>
+                      {subscribeDialog.loading ? 'Processing…' : 'Confirm Subscription'}
+                    </Button>
+                  </DialogActions>
+                </Dialog>
               </Box>
             )}
 
