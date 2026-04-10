@@ -164,10 +164,13 @@ const Navigation = () => {
     : ALL_LANGUAGES.filter((l) => BASE_LANG_CODES.includes(l.code));
 
   const CLINICAL_ROLES = ['patient', 'doctor', 'staff', 'hospital', 'provider'];
+  const hospitalSlug = user?.role === 'hospital' ? (localStorage.getItem('hospitalSlug') || null) : null;
+  const hospitalDashboardPath = hospitalSlug ? `/hospital/${hospitalSlug}/dashboard` : '/hospital/dashboard';
+  const isOnHospitalDashboard = location.pathname.startsWith('/hospital/') && location.pathname.includes('/dashboard');
 
   const navLinks = user
     ? [
-        ...(user?.role !== 'admin' ? [{ to: user?.role === 'hospital' ? '/hospital/dashboard' : '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> }] : []),
+        ...(user?.role !== 'admin' ? [{ to: user?.role === 'hospital' ? hospitalDashboardPath : '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> }] : []),
         ...(CLINICAL_ROLES.includes(user?.role)
           ? [
               { to: '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
@@ -195,7 +198,7 @@ const Navigation = () => {
           { to: '/geo-admin', label: 'GEO Admin', icon: <AdminPanelSettingsIcon /> },
           { to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> },
         ] : []),
-        ...(user?.role === 'hospital' && !location.pathname.startsWith('/hospital/dashboard') ? [
+        ...(user?.role === 'hospital' && !isOnHospitalDashboard ? [
           { to: '/hospital/admin', label: t('nav.hospitalAdmin'), icon: <LocalHospitalIcon /> },
         ] : []),
         ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),

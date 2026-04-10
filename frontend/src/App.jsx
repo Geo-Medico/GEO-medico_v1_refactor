@@ -63,8 +63,9 @@ function App() {
           <Route path="/doctor-partner" element={<DoctorPartner />} />
           <Route path="/patient-partner" element={<PatientPartner />} />
           <Route path="/labs" element={user ? <Labs /> : <Navigate to="/login" />} />
-          <Route path="/dashboard" element={user ? (user.role === 'hospital' ? <Navigate to="/hospital/dashboard" replace /> : user.role === 'admin' ? <Navigate to="/admin/dashboard" replace /> : <Dashboard />) : <Navigate to="/login" />} />
+          <Route path="/dashboard" element={user ? (user.role === 'hospital' ? <Navigate to={localStorage.getItem('hospitalSlug') ? `/hospital/${localStorage.getItem('hospitalSlug')}/dashboard` : '/hospital/dashboard'} replace /> : user.role === 'admin' ? <Navigate to="/admin/dashboard" replace /> : <Dashboard />) : <Navigate to="/login" />} />
           <Route path="/hospital/dashboard" element={user ? (user.role === 'hospital' ? <HospitalDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/hospital/:hospitalSlug/dashboard" element={user ? (user.role === 'hospital' ? <HospitalDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route path="/admin/dashboard" element={user ? (user.role === 'admin' ? <AdminDashboard user={user} /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route path="/providers" element={user ? <Providers /> : <Navigate to="/login" />} />
           <Route path="/appointments" element={user ? <Appointments /> : <Navigate to="/login" />} />
@@ -98,6 +99,7 @@ function App() {
           <Route path="/department/:departmentSlug/dashboard" element={<DepartmentDashboard />} />
           <Route path="/department/:departmentSlug/appointments" element={<DepartmentAppointments />} />
           <Route path="/hospital/dashboard/department/:departmentSlug" element={user ? (user.role === 'hospital' ? <DepartmentDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
+          <Route path="/hospital/:hospitalSlug/dashboard/department/:departmentSlug" element={user ? (user.role === 'hospital' ? <DepartmentDashboard /> : <Navigate to="/" />) : <Navigate to="/login" />} />
           <Route
             path="/nurse/dashboard"
             element={user ? (user.role === 'nurse' ? <NurseDashboard /> : <Navigate to="/dashboard" />) : <Navigate to="/login" />}

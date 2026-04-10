@@ -9,7 +9,10 @@
  *   manage      → navigates to /hospital/admin (existing admin panel)
  */
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+
+const toHospitalSlug = (name) =>
+  name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 import HospitalAdmin from './HospitalAdmin';
 import {
   Box, Typography, Paper, CircularProgress, Chip, Stack,
@@ -280,7 +283,8 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
       localStorage.setItem('deptDepartmentName', dept.name || 'Department');
       if (hospitalName) localStorage.setItem('deptHospitalName', hospitalName);
       onClose();
-      navigate(`/hospital/dashboard/department/${slug}`);
+      const hospSlug = hospitalName ? toHospitalSlug(hospitalName) : (localStorage.getItem('hospitalSlug') || 'dashboard');
+      navigate(`/hospital/${hospSlug}/dashboard/department/${slug}`);
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Please check your credentials.');
     } finally {
@@ -372,7 +376,8 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
 // ═══════════════════════════════════════════════════════════════════════════════
 const HospitalDashboard = () => {
   const { user }  = useAuth();
-  const navigate  = useNavigate();
+  const navigate       = useNavigate();
+  const { hospitalSlug: urlSlug } = useParams();
   const [active, setActive]       = useState('overview');
   const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading]     = useState(true);
@@ -427,10 +432,13 @@ const HospitalDashboard = () => {
   useEffect(() => {
     const deptToken = localStorage.getItem('deptToken');
     const deptSlug  = localStorage.getItem('deptDepartmentSlug');
-    if (deptToken && deptSlug) {
+    const hospSlug  = localStorage.getItem('hospitalSlug') || urlSlug;
+    if (deptToken && deptSlug && hospSlug) {
+      navigate(`/hospital/${hospSlug}/dashboard/department/${deptSlug}`, { replace: true });
+    } else if (deptToken && deptSlug) {
       navigate(`/hospital/dashboard/department/${deptSlug}`, { replace: true });
     }
-  }, [navigate]);
+  }, [navigate, urlSlug]);
 
   // ── find own provider record ──────────────────────────────────────────────
   const initProvider = useCallback(async () => {
@@ -440,10 +448,21 @@ const HospitalDashboard = () => {
       const match = list.find(
         (p) => p.type === 'hospital' && p.email?.toLowerCase() === user?.email?.toLowerCase()
       );
-      if (match) { setProviderId(match.id); setProviderInfo(match); return match.id; }
+      if (match) {
+        setProviderId(match.id);
+        setProviderInfo(match);
+        // Save slug to localStorage so Navigation and dept routes can use it
+        const slug = toHospitalSlug(match.name);
+        localStorage.setItem('hospitalSlug', slug);
+        // If on the old generic URL redirect to slug-based URL
+        if (window.location.pathname === '/hospital/dashboard') {
+          navigate(`/hospital/${slug}/dashboard`, { replace: true });
+        }
+        return match.id;
+      }
     } catch (_) {}
     return null;
-  }, [user?.email]);
+  }, [user?.email, navigate]);
 
   // ── load departments + appointments ──────────────────────────────────────
   const loadData = useCallback(async (pid) => {
