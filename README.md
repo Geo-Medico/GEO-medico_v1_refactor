@@ -30,13 +30,14 @@ A full-featured, production-grade healthcare platform built with a microservices
 - **Appointment Service**: Scheduling, admission guard, status lifecycle management
 - **Medical Records Service**: Patient records, diagnoses, consultations, discharge summaries
 - **Consent Service**: Patient consent management for data sharing (HIPAA)
-- **Billing & Subscription Service**: Billing, payments, and subscriptions
+- **Billing & Subscription Service**: Billing, payments, and subscriptions (hospital-level + department-level)
 - **Analytics & Usage Service**: Usage tracking and analytics
 - **API Gateway**: Request routing and load balancing
 - **Frontend**: React 18 + MUI — role-based portals for patients, doctors, nurses, hospital admins, geo-admins, and virtual care admins
 - **HL7 Ingester**: Bridges HL7 v2 feeds into the managed FHIR store
 - **FHIR Sync Worker**: Mirrors FHIR resources to Postgres via Pub/Sub
 - **Virtual Care & Home Based Care**: AI-managed chronic disease programs, virtual homes, care centers, home registrations, and cross-center referrals
+- **Ambulance / Medical Transport Service**: Separate TypeScript/Node.js microservice for emergency dispatch, trip management, driver tracking, and real-time chat between dispatch and ambulance crew (Socket.IO)
 
 ## Tech Stack
 
@@ -325,6 +326,14 @@ taskkill /PID <PID> /F
 ✅ Odia / multilingual voice symptom intake (Whisper + faster-whisper)  
 ✅ Symptom booking bot with AI-assisted suggestions  
 ✅ Re-schedule & cancel with slot availability picker  
+✅ **Patient Dashboard** — fully interactive right-column with:  
+  - **Week calendar** — clickable days, highlights days with appointments in blue  
+  - **Appointments section** — clickable cards navigate directly to the correct filter tab (upcoming / served / cancelled) and scroll-highlight the specific appointment  
+  - **Notifications section** — sorted by most recent date, each row clickable, navigates to correct filter tab + highlights appointment  
+  - **Past Appointments** — sorted most-recent-first; "View Details" deep-links to served/cancelled tab with appointment highlighted  
+  - **Analytics** — Heart Rate / Blood Pressure bar chart with correct color rendering  
+  - All appointment statuses displayed with correct chip colors: scheduled (green), admitted (purple), served/discharged (teal), cancelled (red), no-show (orange), proposed (blue)  
+✅ **Appointment deep-linking** — URL `?filter=served&apptId=157` opens the correct tab and scroll-highlights the row for 3 seconds  
 
 ### Doctor Portal
 ✅ **4-view engagement schedule** on the Appointments page:
@@ -375,6 +384,9 @@ taskkill /PID <PID> /F
 ✅ MongoDB integration for time-series bed data — daily cron scheduler, index management, graceful degradation if unavailable  
 ✅ `GET /api/beds/queue/:hospitalId` — real-time admitted-patient feed grouped by department  
 ✅ `GET /api/beds/snapshots/:hospitalId` — historical daily bed counts from MongoDB  
+✅ **MUI Accessibility** — `aria-hidden` warnings resolved for `MuiPopover`, `MuiMenu`, `MuiDialog`, `MuiSelect`, `MuiDrawer`, `MuiAutocomplete` via consistent focus-blur handlers in theme defaults  
+✅ **Department-level Billing & Subscriptions** — hospital admins can manage billing plans and subscriptions per department  
+✅ **Hospital Billing module** — invoices, billing plans, and subscription management surfaced in the Hospital Dashboard sidebar  
 
 ---
 
