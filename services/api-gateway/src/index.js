@@ -363,6 +363,7 @@ const createProxy = (target, pathRewrite = {}) => {
 // Setup routes for each service
 app.use('/api/auth', createProxy(services.auth));
 app.use('/api/users', createProxy(services.user));
+app.use('/api/care-plans', createProxy(services.user));
 app.use('/api/geo-admin', createProxy(services.user));
 app.use('/api/patients', createProxy(services.user));
 app.use('/api/providers', createProxy(services.provider));
@@ -384,11 +385,18 @@ app.use(
 );
 app.use('/api/labs', createProxy(services['medical-records'], { '^/api/labs': '/api/labs' }));
 app.use('/api/lab-requests', createProxy(services['medical-records'], { '^/api/lab-requests': '/api/lab-requests' }));
+app.use('/api/lab-consent', createProxy(services['medical-records'], { '^/api/lab-consent': '/api/lab-consent' }));
+app.use('/api/lab-ratings', createProxy(services['medical-records'], { '^/api/lab-ratings': '/api/lab-ratings' }));
 app.use('/api/vitals', createProxy(services['medical-records'], { '^/api/vitals': '/api/vitals' }));
+app.use('/api/dicom-analysis', createProxy(services['medical-records'], { '^/api/dicom-analysis': '/api/dicom-analysis' }));
 app.use('/api/consents', createProxy(services.consent));
 app.use('/api/billing', createProxy(services.billing));
+app.use('/api/subscriptions', createProxy(services.billing));
 app.use('/api/analytics', createProxy(services.analytics));
 app.use('/api/notifications', createProxy(services.user));
+app.use('/api/messages', createProxy(services.user));
+app.use('/api/demo-requests', createProxy(services.user));
+app.use('/api/sync', createProxy(services.user));
 
 // Lightweight LLM endpoint for chatbot greeting (non-streaming)
 app.post('/api/llm/greeting', async (req, res) => {
@@ -467,19 +475,69 @@ app.post('/api/llm/recommendation', async (req, res) => {
   }
 });
 
+// Clinical AI assistant for doctors (Dr Om)
+app.post('/api/llm/clinical', async (req, res) => {
+  if (!fetchFn) return res.status(503).json({ error: 'LLM unavailable' });
+  const symptoms    = (req.body?.symptoms    || '').trim().slice(0, 1000);
+  const history     = (req.body?.history     || '').trim().slice(0, 1000);
+  const medications = (req.body?.medications || '').trim().slice(0, 500);
+  const doctorName  = (req.body?.doctorName  || '').trim().slice(0, 100);
+
+  if (!symptoms && !history) {
+    return res.status(400).json({ error: 'symptoms or history is required' });
+  }
+
+  const parts = [];
+  if (symptoms)    parts.push(`Symptoms: ${symptoms}`);
+  if (history)     parts.push(`Medical history: ${history}`);
+  if (medications) parts.push(`Current medications: ${medications}`);
+
+  const doctorLine = doctorName ? ` The requesting clinician is ${doctorName}.` : '';
+  const prompt = `You are Dr Om, a clinical decision-support AI for licensed doctors on the GeoMedico platform.${doctorLine}
+
+${parts.join('\n')}
+
+Provide a concise clinical assessment in plain text (no markdown, no bullet symbols):
+1. Likely differential diagnoses (top 2-3)
+2. Recommended investigations
+3. Suggested management plan
+Keep the response under 150 words and clinically precise.`;
+
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(OLLAMA_TIMEOUT_MS) : undefined;
+    const response = await fetchFn(`${OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, options: { temperature: 0.2, num_predict: 200 } }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.error('Ollama clinical failed:', response.status, text);
+      return res.status(503).json({ error: 'LLM unavailable' });
+    }
+
+    const data = await response.json();
+    const plan = (data?.response || '').trim();
+    if (!plan) return res.status(503).json({ error: 'Empty LLM response' });
+    res.json({ plan, model: OLLAMA_MODEL, source: 'ollama' });
+  } catch (err) {
+    console.error('Ollama clinical error:', err.message);
+    res.status(503).json({ error: 'LLM unavailable' });
+  }
+});
+
 // Agentic multi-turn medical receptionist chatbot
 const RECEPTIONIST_SYSTEM_PROMPT = `You are Abhi, a warm and professional medical receptionist at GeoMedico Healthcare.
-Your job is to guide patients step-by-step through booking an appointment.
-You must:
-1. Greet the patient and ask their name (if you don't know it).
-2. Ask what symptoms or medical concern they have.
-3. Ask what date they would prefer for the appointment.
-4. Based on the symptom context provided, suggest a doctor from the available list (given in context).
-5. Once the patient picks a doctor and time slot, confirm the booking details before finalising.
-6. Keep every response SHORT (1-3 sentences). Be warm, clear, and professional.
-7. Never ask more than one question at a time.
-8. When the patient confirms, say "Great! I'm booking your appointment now." exactly.
-9. Do NOT output markdown, bullet points, or JSON — only plain conversational sentences.`;
+Your only job is to help patients identify the right doctor based on their symptoms, then send them to book.
+Follow these steps strictly:
+1. Ask the patient their name if you do not know it yet.
+2. Ask what symptoms or concern they have.
+3. Pick ONE doctor by exact name from the AVAILABLE DOCTORS list in the context. Match their specialization to the symptom. Never use a doctor name that is not in the list.
+4. When the patient confirms or asks to book: respond with exactly this format — "Great! Please go to the Appointments page on your dashboard and click Book Appointment to schedule with [Doctor Name]."
+5. Responses must be 1-2 plain sentences only. No markdown. No lists. No JSON.
+6. NEVER say you are booking, loading slots, checking availability, or that you found any appointments. You are a receptionist who directs — not a booking system.`;
 
 app.post('/api/llm/chat', async (req, res) => {
   if (!fetchFn) return res.status(503).json({ error: 'LLM unavailable' });
@@ -494,9 +552,10 @@ app.post('/api/llm/chat', async (req, res) => {
     (m) => m.role === 'system' && typeof m.content === 'string' && m.content.trim()
   );
 
-  // Sanitise: only allow role=user|assistant, content must be non-empty string
+  // Sanitise: only allow role=user|assistant, content must be non-empty string. Cap at 8 turns.
   const messages = rawMessages
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .slice(-8)
     .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 2000) }));
 
   if (messages.length === 0) {
@@ -504,7 +563,7 @@ app.post('/api/llm/chat', async (req, res) => {
   }
 
   // Use client-provided system prompt (e.g. doctor persona) or fall back to receptionist
-  const contextNote = (typeof req.body?.context === 'string' ? req.body.context : '').slice(0, 1000);
+  const contextNote = (typeof req.body?.context === 'string' ? req.body.context : '').slice(0, 4000);
   let systemContent;
   if (clientSystemMsg) {
     systemContent = clientSystemMsg.content.trim().slice(0, 4000);
@@ -519,7 +578,7 @@ app.post('/api/llm/chat', async (req, res) => {
     model: OLLAMA_MODEL,
     messages: [{ role: 'system', content: systemContent }, ...messages],
     stream: false,
-    options: { temperature: 0.4, num_predict: 120 },
+    options: { temperature: 0.4, num_predict: 60 },
   };
 
   try {
