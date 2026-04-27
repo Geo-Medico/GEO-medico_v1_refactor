@@ -7,6 +7,7 @@ const PatientModel = require('../models/Patient');
 const { publishEvent } = require('../config/pubsub');
 const { pool } = require('../config/database');
 const { OAuth2Client } = require('google-auth-library');
+const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 
