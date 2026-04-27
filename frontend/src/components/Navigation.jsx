@@ -26,7 +26,10 @@ import VideocamIcon from '@mui/icons-material/Videocam';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import { useTranslation } from 'react-i18next';
 
+import AirportShuttleIcon from '@mui/icons-material/AirportShuttle';
 import ScienceIcon from '@mui/icons-material/Science';
+import CreditCardIcon from '@mui/icons-material/CreditCard';
+import RegistrationCard from './RegistrationCard';
 
 // Convert ISO 3166-1 alpha-2 country code → flag emoji (works for all countries)
 const toFlagEmoji = (code) =>
@@ -58,6 +61,7 @@ const Navigation = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
   const [geoFlag, setGeoFlag] = useState({ emoji: '', name: '' });
   const [loginMenuOpen, setLoginMenuOpen] = useState(false);
   const loginAnchorRef = useRef(null);
@@ -74,6 +78,7 @@ const Navigation = () => {
     { label: 'Lab / Diagnostics', icon: <ScienceIcon fontSize="small" />,     path: '/login?persona=lab',              color: '#2E7D32' },
     { label: 'Virtual Care', icon: <VideocamIcon fontSize="small" />,         path: '/login?persona=virtualcare_admin', color: '#00838F' },
     { label: 'Home Care',    icon: <HomeIcon fontSize="small" />,             path: '/login?persona=virtualhome_admin', color: '#6D4C41' },
+    { label: 'Transportation', icon: <AirportShuttleIcon fontSize="small" />,  path: '/ambulance/login',                color: '#C62828', external: true },
   ];
 
   useEffect(() => {
@@ -122,8 +127,10 @@ const Navigation = () => {
     if (user.role === 'doctor' || user.role === 'provider') return 'GEO-Medico Provider';
     if (user.role === 'nurse') return 'GEO-Medico Nurse';
     if (user.role === 'patient') return 'GEO-Medico Patient';
-    if (user.role === 'admin') return 'GEOMEDICO Admin';
+    if (['admin','superadmin'].includes(user.role)) return user.role === 'superadmin' ? 'GEOMEDICO Super Admin' : 'GEOMEDICO Admin';
     if (user.role === 'lab') return 'GEO-Lab Portal';
+    if (user.role === 'lab_admin') return 'GEO-Lab Admin';
+    if (user.role === 'driver') return 'GEO-Transport Driver';
     if (user.role === 'virtualcare_admin') return 'GEO-VirtualCare Admin';
     if (user.role === 'virtualhome_admin') return 'GEO-VirtualHome Admin';
     return 'GEO-Medico';
@@ -159,9 +166,9 @@ const Navigation = () => {
     }
   };
 
-  const availableLangs = isIndia
-    ? ALL_LANGUAGES
-    : ALL_LANGUAGES.filter((l) => BASE_LANG_CODES.includes(l.code));
+  // Only show languages that have translation blocks in i18n.js (en, hi, or, ml)
+  const TRANSLATED_CODES = ['en', 'hi', 'or', 'ml', 'mr', 'te', 'ta', 'kn', 'bn'];
+  const availableLangs = ALL_LANGUAGES.filter((l) => TRANSLATED_CODES.includes(l.code));
 
   const CLINICAL_ROLES = ['patient', 'doctor', 'staff', 'hospital', 'provider'];
   const hospitalSlug = user?.role === 'hospital' ? (localStorage.getItem('hospitalSlug') || null) : null;
@@ -171,17 +178,19 @@ const Navigation = () => {
 
   const navLinks = user
     ? [
-        ...(user?.role !== 'admin' ? [{ to: user?.role === 'hospital' ? hospitalDashboardPath : '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> }] : []),
+        ...(user?.role !== 'admin' && user?.role !== 'superadmin' && user?.role !== 'lab' && user?.role !== 'lab_admin' ? [{ to: user?.role === 'hospital' ? hospitalDashboardPath : '/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> }] : []),
         ...(CLINICAL_ROLES.includes(user?.role)
           ? [
-              { to: hBase ? `${hBase}/providers` : '/providers', label: t('nav.providers'), icon: <PeopleIcon /> },
-              { to: hBase ? `${hBase}/appointments` : '/appointments', label: t('nav.appointments'), icon: <EventIcon /> },
-              { to: hBase ? `${hBase}/records` : '/records', label: t('nav.records'), icon: <DescriptionIcon /> },
+              { to: hBase ? `${hBase}/providers` : (user?.role === 'doctor' ? `/doctor/${user?.id}/providers` : '/providers'), label: t('nav.providers'), icon: <PeopleIcon /> },
+              { to: hBase ? `${hBase}/appointments` : (user?.role === 'doctor' ? `/doctor/${user?.id}/appointments` : '/appointments'), label: t('nav.appointments'), icon: <EventIcon /> },
+              { to: hBase ? `${hBase}/records` : (user?.role === 'doctor' ? `/doctor/${user?.id}/records` : '/records'), label: t('nav.records'), icon: <DescriptionIcon /> },
             ]
           : []),
-        ...(CLINICAL_ROLES.includes(user?.role)
-          ? [{ to: hBase ? `${hBase}/labs` : '/labs', label: 'Labs', icon: <ScienceIcon /> }]
-          : []),
+        ...(user?.role === 'patient'
+          ? [{ to: '/labs', label: 'Lab Tests', icon: <ScienceIcon /> }]
+          : CLINICAL_ROLES.includes(user?.role)
+            ? [{ to: hBase ? `${hBase}/labs` : '/labs', label: 'Labs', icon: <ScienceIcon /> }]
+            : []),
         ...(user?.role === 'patient'
           ? [
               { to: '/profile', label: t('nav.profile'), icon: <AccountCircleIcon /> },
@@ -194,24 +203,41 @@ const Navigation = () => {
         ...(CLINICAL_ROLES.includes(user?.role)
           ? [{ to: hBase ? `${hBase}/billing` : '/billing', label: t('nav.billing'), icon: <PaymentIcon /> }]
           : []),
-        ...(user?.role === 'admin' ? [
+        ...(['admin','superadmin'].includes(user?.role) ? [
           { to: '/admin/dashboard', label: t('nav.dashboard'), icon: <DashboardIcon /> },
           { to: '/geo-admin', label: 'GEO Admin', icon: <AdminPanelSettingsIcon /> },
           { to: '/admin/users', label: t('nav.admin'), icon: <AdminPanelSettingsIcon /> },
         ] : []),
         ...(user?.role === 'nurse' ? [{ to: '/nurse/dashboard', label: 'Nurse Dashboard', icon: <LocalHospitalIcon /> }] : []),
-        ...(user?.role === 'lab' ? [{ to: '/lab/portal', label: 'Lab Portal', icon: <ScienceIcon /> }] : []),
+        ...(user?.role === 'lab' ? [{ to: `/lab/${user?.id}/portal`, label: 'Lab Portal', icon: <ScienceIcon /> }] : []),
+        ...(user?.role === 'lab_admin' ? [{ to: '/lab-admin', label: 'Lab Admin', icon: <ScienceIcon /> }] : []),
         ...(['virtualcare_admin', 'virtualhome_admin'].includes(user?.role) ? [{ to: '/virtual-care/admin', label: 'Virtual Admin', icon: <AdminPanelSettingsIcon /> }] : []),
       ]
     : [
         { to: '/register', label: t('nav.register'), icon: <PeopleIcon /> },
       ];
 
+  const isOnCarePlans = location.pathname.startsWith('/care-plans');
+  const isOnPatientCarePlan = /^\/patient\/\d+\/careplan/.test(location.pathname);
+  // Extract patientId from the URL when in patient careplan context
+  const patientCarePlanMatch = location.pathname.match(/^\/patient\/(\d+)\/careplan/);
+  const navPatientId = patientCarePlanMatch ? patientCarePlanMatch[1] : null;
+  const visibleNavLinks = (isOnPatientCarePlan
+    ? navLinks.filter((l) => l.to && (l.to === '/dashboard' || l.to.includes('appointments') || l.to.includes('billing')))
+    : isOnCarePlans
+      ? navLinks.filter((l) => l.to === '/dashboard' || (l.to && l.to.includes('appointments')))
+      : navLinks
+  ).map((l) =>
+    isOnPatientCarePlan && navPatientId && l.to && l.to.includes('appointments')
+      ? { ...l, to: `/patient/${navPatientId}/careplan/appointments` }
+      : l
+  );
+
   const mobileDrawer = (
     <Drawer anchor="left" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
       <Box sx={{ width: 260, pt: 1 }} role="presentation">
         <Box sx={{ px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'primary.main', color: 'white' }}>
-          <LocalHospitalIcon />
+          <img src="/logo.png" alt="GeoMedico" style={{ height: 36, width: 'auto', borderRadius: 6, background: '#fff', padding: '2px 5px' }} />
           <Typography variant="subtitle1" fontWeight={700}>{brandForRole()}</Typography>
         </Box>
         <Divider />
@@ -230,7 +256,7 @@ const Navigation = () => {
               <ListItemText primary={t('nav.home')} />
             </ListItemButton>
           )}
-          {navLinks.map((link) => (
+          {visibleNavLinks.map((link) => (
             <ListItemButton key={link.to} component={Link} to={link.to} onClick={() => setDrawerOpen(false)}
               selected={location.pathname === link.to}>
               <ListItemIcon sx={{ minWidth: 36 }}>{link.icon}</ListItemIcon>
@@ -249,7 +275,7 @@ const Navigation = () => {
                   {LOGIN_SEGMENTS.map((seg) => (
                     <ListItemButton
                       key={seg.label}
-                      onClick={() => { navigate(seg.path); setDrawerOpen(false); setDrawerLoginOpen(false); }}
+                      onClick={() => { setDrawerOpen(false); setDrawerLoginOpen(false); if (seg.external) { window.location.href = seg.path; } else { navigate(seg.path); } }}
                       sx={{ py: 0.75 }}
                     >
                       <ListItemIcon sx={{ minWidth: 32, color: seg.color }}>{seg.icon}</ListItemIcon>
@@ -267,6 +293,15 @@ const Navigation = () => {
               <ListItemText primary={link.label} />
             </ListItemButton>
           ))}
+          {user?.role === 'patient' && (
+            <ListItemButton
+              onClick={() => { setDrawerOpen(false); setCardOpen(true); }}
+              sx={{ color: '#1976d2' }}
+            >
+              <ListItemIcon sx={{ minWidth: 36, color: '#1976d2' }}><CreditCardIcon /></ListItemIcon>
+              <ListItemText primary="Registration Card" primaryTypographyProps={{ fontWeight: 600 }} />
+            </ListItemButton>
+          )}
           {user && (
             <ListItemButton onClick={handleLogout}>
               <ListItemIcon sx={{ minWidth: 36 }}><LogoutIcon /></ListItemIcon>
@@ -292,7 +327,13 @@ const Navigation = () => {
             <MenuIcon />
           </IconButton>
         )}
-        <LocalHospitalIcon sx={{ mr: 1 }} />
+        <Box
+          component={Link}
+          to="/"
+          sx={{ display: 'flex', alignItems: 'center', mr: 1.5, flexShrink: 0, textDecoration: 'none' }}
+        >
+          <img src="/logo.png" alt="GeoMedico" style={{ height: 40, width: 'auto', display: 'block', borderRadius: 6, background: '#fff', padding: '2px 6px' }} />
+        </Box>
         <Typography
           variant="h6"
           component={Link}
@@ -332,9 +373,20 @@ const Navigation = () => {
             )}
             {user ? (
               <>
-                {navLinks.map((link) => (
+                {visibleNavLinks.map((link) => (
                   <Button key={link.to} color="inherit" component={Link} to={link.to} size="small">{link.label}</Button>
                 ))}
+                {user.role === 'patient' && (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    startIcon={<CreditCardIcon />}
+                    onClick={() => setCardOpen(true)}
+                    sx={{ whiteSpace: 'nowrap' }}
+                  >
+                    My Card
+                  </Button>
+                )}
                 <Button color="inherit" onClick={handleLogout} startIcon={<LogoutIcon />} size="small">
                   {t('nav.logout')}
                 </Button>
@@ -384,7 +436,7 @@ const Navigation = () => {
                             {LOGIN_SEGMENTS.map((seg) => (
                               <MenuItem
                                 key={seg.label}
-                                onClick={() => { navigate(seg.path); setLoginMenuOpen(false); }}
+                                onClick={() => { setLoginMenuOpen(false); if (seg.external) { window.location.href = seg.path; } else { navigate(seg.path); } }}
                                 sx={{ gap: 1.5, py: 1.2, '&:hover': { bgcolor: seg.color + '12' } }}
                               >
                                 <Box sx={{ color: seg.color, display: 'flex', alignItems: 'center' }}>{seg.icon}</Box>
@@ -417,6 +469,10 @@ const Navigation = () => {
         )}
       </Toolbar>
       {mobileDrawer}
+      {/* Registration Card dialog — only rendered when a patient opens it */}
+      {user?.role === 'patient' && (
+        <RegistrationCard open={cardOpen} onClose={() => setCardOpen(false)} />
+      )}
     </AppBar>
   );
 };

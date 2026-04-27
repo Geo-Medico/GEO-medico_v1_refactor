@@ -18,11 +18,26 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const token = localStorage.getItem('token');
     const userData = localStorage.getItem('user');
-    
+
     if (token && userData) {
-      setUser(JSON.parse(userData));
+      const parsed = JSON.parse(userData);
+      setUser(parsed);
+      // Refresh role from DB to pick up any role changes (e.g. superadmin → admin)
+      const userBase = import.meta.env.VITE_USER_API_URL || '/api';
+      api.get(`/users/${parsed.id}`, { baseURL: userBase })
+        .then(res => {
+          const fresh = res.data?.user;
+          if (fresh?.role && fresh.role !== parsed.role) {
+            const updated = { ...parsed, role: fresh.role };
+            localStorage.setItem('user', JSON.stringify(updated));
+            setUser(updated);
+          }
+        })
+        .catch(() => {/* ignore — keep cached user if refresh fails */})
+        .finally(() => setLoading(false));
+    } else {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   const login = async (email, password, expectedRole) => {
@@ -41,7 +56,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
-      return { success: true };
+      return { success: true, role: userData.role };
     } catch (error) {
       return {
         success: false,
@@ -72,7 +87,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(userData));
       setUser(userData);
-      return { success: true };
+      return { success: true, user: userData };
     } catch (error) {
       return { success: false, error: error.response?.data?.error || 'Google login failed' };
     }
@@ -130,7 +145,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, verifyOtp, googleLogin, register, logout, loading, updateUser }}>
+    <AuthContext.Provider value={{ user, setUser, login, verifyOtp, googleLogin, register, logout, loading, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

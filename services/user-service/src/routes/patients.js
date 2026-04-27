@@ -1,4 +1,5 @@
 const express = require('express');
+const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 const PatientModel = require('../models/Patient');
@@ -204,7 +205,7 @@ router.put(
 router.post(
   '/lookup',
   authMiddleware,
-  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin', 'nurse', 'virtualcare_admin', 'virtualhome_admin'),
+  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin', 'nurse'),
   [
     body('phone').optional().matches(/^\+?[\d\s\-().]{6,20}$/).withMessage('Invalid phone number'),
     body('email').optional().isEmail().normalizeEmail(),
@@ -241,7 +242,7 @@ router.post(
 router.post(
   '/walkin',
   authMiddleware,
-  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin', 'nurse', 'virtualcare_admin', 'virtualhome_admin'),
+  roleMiddleware('doctor', 'admin', 'staff', 'hospital', 'department_admin', 'nurse'),
   [
     body('firstName').trim().notEmpty().withMessage('First name is required'),
     body('lastName').optional().trim(),
@@ -277,5 +278,21 @@ router.post(
     }
   }
 );
+
+// ── Generate registration card token ──────────────────────────────────────────
+// Issues a long-lived signed JWT that the patient embeds in their QR code.
+// When scanned, /auth/card-login verifies it and issues a full session JWT.
+router.get('/me/card-token', authMiddleware, roleMiddleware('patient'), (req, res, next) => {
+  try {
+    const cardToken = jwt.sign(
+      { userId: req.user.userId, cardLogin: true },
+      process.env.JWT_SECRET,
+      { expiresIn: '365d' }
+    );
+    res.json({ cardToken });
+  } catch (error) {
+    next(error);
+  }
+});
 
 module.exports = router;

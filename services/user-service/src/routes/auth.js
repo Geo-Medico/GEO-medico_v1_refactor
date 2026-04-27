@@ -62,14 +62,14 @@ router.post(
     body('email').isEmail().normalizeEmail({ gmail_remove_dots: false }),
     body('password').isLength({ min: 8 }),
     body('firstName')
-      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
+      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab')
       .trim()
       .notEmpty(),
     body('lastName')
-      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab' && req.body.role !== 'virtualcare_admin' && req.body.role !== 'virtualhome_admin')
+      .if((value, { req }) => req.body.role !== 'hospital' && req.body.role !== 'lab')
       .trim()
       .notEmpty(),
-    body('role').optional().isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'lab', 'virtualcare_admin', 'virtualhome_admin']),
+    body('role').optional().isIn(['patient', 'doctor', 'admin', 'superadmin', 'staff', 'hospital', 'nurse', 'lab', 'lab_admin', 'virtualcare_admin', 'virtualhome_admin', 'driver']),
     body('dateOfBirth').optional({ checkFalsy: true }).isISO8601(),
     body('gender').optional().isLength({ max: 20 }).trim(),
     body('bloodGroup').optional().isLength({ max: 20 }).trim(),
@@ -115,7 +115,7 @@ router.post(
         return res.status(409).json({ error: 'Email already registered' });
       }
 
-      const autoApproveRoles = ['hospital', 'lab', 'virtualcare_admin', 'virtualhome_admin'];
+      const autoApproveRoles = ['hospital', 'lab'];
       const user = await UserModel.create({
         email,
         password,
@@ -496,5 +496,77 @@ router.post(
     }
   }
 );
+
+// ── Registration Card: scan-to-login (no MFA) ────────────────────────────────
+// The card QR code encodes a signed cardToken. This endpoint validates it and
+// issues a full session JWT — no password or OTP required.
+router.post('/card-login', async (req, res, next) => {
+  try {
+    const { cardToken } = req.body;
+    if (!cardToken || typeof cardToken !== 'string') {
+      return res.status(400).json({ error: 'Card token required' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(cardToken, process.env.JWT_SECRET);
+    } catch {
+      return res.status(401).json({ error: 'Card QR code has expired or is invalid. Please download a new registration card.' });
+    }
+
+    if (!decoded.cardLogin || !decoded.userId) {
+      return res.status(401).json({ error: 'Invalid card token format' });
+    }
+
+    const userRow = await pool.query(
+      `SELECT id, email, first_name, last_name, role, is_active, approval_status, subscription_tier, avatar
+       FROM users WHERE id = $1`,
+      [decoded.userId]
+    );
+    const user = userRow.rows[0];
+
+    if (!user || !user.is_active) {
+      return res.status(401).json({ error: 'Account not found or disabled' });
+    }
+    if (user.role !== 'patient') {
+      return res.status(403).json({ error: 'Card login is only available for patient accounts' });
+    }
+    if (user.approval_status === 'pending') {
+      return res.status(403).json({ error: 'Your account is awaiting admin approval' });
+    }
+    if (user.approval_status === 'rejected') {
+      return res.status(403).json({ error: 'Account registration was rejected. Contact support.' });
+    }
+
+    publishEvent('auth-events', {
+      type: 'USER_CARD_LOGIN',
+      userId: user.id,
+      email: user.email,
+      timestamp: new Date().toISOString(),
+    }).catch(() => {});
+
+    const token = jwt.sign(
+      { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
+    );
+
+    return res.json({
+      message: 'Login successful',
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        role: user.role,
+        subscriptionTier: user.subscription_tier,
+        avatarUrl: user.avatar || null,
+      },
+      token,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 module.exports = router;
