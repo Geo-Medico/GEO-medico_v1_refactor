@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, useParams } from 'react-router-dom';
 import {
   Badge,
   Container,
@@ -37,6 +37,9 @@ import {
   DialogContentText,
   Avatar,
   useMediaQuery,
+  Checkbox,
+  FormControlLabel,
+  FormGroup,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
@@ -48,6 +51,7 @@ import MyLocationIcon from '@mui/icons-material/MyLocation';
 import ScienceIcon from '@mui/icons-material/Science';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, isSameDay, isSameMonth, addDays, parseISO } from 'date-fns';
 import api from '../utils/api';
 import { useTranslation } from 'react-i18next';
@@ -105,10 +109,13 @@ const inferCategoryFromText = (text) => {
     const [selectedAppointment, setSelectedAppointment] = useState(null);
     const [vitals, setVitals] = useState({ bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' });
     const [selectedLabs, setSelectedLabs] = useState([]);
+    const [assignedLabName, setAssignedLabName] = useState('');
     const [labChoice, setLabChoice] = useState('');
     const [templateChoice, setTemplateChoice] = useState('');
     const [labProviders, setLabProviders] = useState([]);
+    const [carePlanLabProviders, setCarePlanLabProviders] = useState([]);
     const [selectedLabProviderId, setSelectedLabProviderId] = useState('');
+    const [autoMatchedLab, setAutoMatchedLab] = useState(null);
     const [labAddressSearch, setLabAddressSearch] = useState('');
     const [nearbyLabsLoading, setNearbyLabsLoading] = useState(false);
     const [nearbyLabsResults, setNearbyLabsResults] = useState([]);
@@ -116,8 +123,8 @@ const inferCategoryFromText = (text) => {
     const [editDateTime, setEditDateTime] = useState('');
     const [recordStatus, setRecordStatus] = useState({ type: '', message: '' });
     // Real-time lab acceptance notifications (SSE-driven)
-    const [labNotifications, setLabNotifications] = useState([]);
     const labSseRef = useRef(null);
+    const activeVisitIdRef = useRef(null);
     const [doctorNotes, setDoctorNotes] = useState('');
     const [diagnosisText, setDiagnosisText] = useState('');
     const [prescriptionText, setPrescriptionText] = useState('');
@@ -131,6 +138,16 @@ const inferCategoryFromText = (text) => {
     const [aiSaveStatus, setAiSaveStatus] = useState({ type: '', message: '' });
     const [consentStatus, setConsentStatus] = useState({ type: '', message: '' });
     const [consentMap, setConsentMap] = useState({});
+    const [labConsentSending, setLabConsentSending] = useState({});
+    const [labConsentSent, setLabConsentSent] = useState({});
+    const [labConsentDialog, setLabConsentDialog] = useState({ open: false, appointment: null, selectedTests: [] });
+    const labConsentAllTests = useMemo(() => [
+      'CBC', 'RBS', 'LFT', 'RFT', 'Electrolytes', 'CRP', 'Urine R&M',
+      'ECG', 'Cardiac Markers', '2D Echo', 'ESR', 'Serum Calcium',
+      'Vitamin D', 'X-ray Chest', 'X-ray Limb', 'CT (affected part)',
+      'MRI', 'USG', 'Blood Group & Rh', 'Thyroid Profile', 'VDRL',
+      'HBsAg', 'HIV', 'Blood Culture', 'ABG', 'HbA1c', 'Lipid Profile',
+    ], []);
     const [formData, setFormData] = useState({
       providerId: '',
       appointmentDate: '',
@@ -152,7 +169,16 @@ const inferCategoryFromText = (text) => {
       error: '',
     });
     const [voiceLang, setVoiceLang] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
+    const [statusFilter, setStatusFilter] = useState(() => {
+      const params = new URLSearchParams(window.location.search);
+      const f = params.get('filter');
+      return ['upcoming','served','cancelled','all'].includes(f) ? f : 'upcoming';
+    });
+    const [highlightedApptId, setHighlightedApptId] = useState(() => {
+      const params = new URLSearchParams(window.location.search);
+      const v = params.get('apptId');
+      return v ? (isNaN(v) ? v : parseInt(v, 10)) : null;
+    });
     const [cancelConfirm, setCancelConfirm] = useState({ open: false, appointmentId: null, providerId: null, providerName: '' });
     const [reschedule, setReschedule] = useState({ calDate: '', slots: [], slotsLoading: false, selectedSlot: null, saving: false, error: '' });
     const [admissionsMap, setAdmissionsMap] = useState({}); // { [appointmentId]: { bed_number, admission_number, ... } }
@@ -165,6 +191,10 @@ const inferCategoryFromText = (text) => {
 
     const { user } = useAuth();
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const { patientId: carePlanPatientId } = useParams();
+    // carePlanOnly mode: either via /patient/:id/careplan/appointments route or ?carePlanOnly=1 param
+    const carePlanOnly = !!carePlanPatientId || searchParams.get('carePlanOnly') === '1';
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const voiceServiceUrl = import.meta.env.VITE_VOICE_SERVICE_URL;
@@ -222,7 +252,7 @@ const inferCategoryFromText = (text) => {
       [deptNamesMap, hospitalMap, providerDetails, resolveDoctorProviderId]
     );
 
-    const canCreate = ['patient', 'admin', 'staff'].includes(user?.role);
+    const canCreate = !carePlanOnly && ['patient', 'admin', 'staff'].includes(user?.role);
     const isDoctor = user?.role === 'doctor';
     const isHospital = user?.role === 'hospital';
     const isPatient = user?.role === 'patient';
@@ -363,16 +393,84 @@ const inferCategoryFromText = (text) => {
 
     const labTemplates = useMemo(
       () => [
-        { name: 'General Medicine', items: ['CBC', 'RBS', 'LFT', 'RFT', 'Electrolytes', 'CRP', 'Urine R&M'] },
-        { name: 'Cardiology', items: ['ECG', 'Cardiac Markers', '2D Echo'] },
-        { name: 'Orthopaedics', items: ['CBC', 'ESR', 'CRP', 'Serum Calcium', 'Vitamin D', 'X-ray (affected)'] },
-        { name: 'OB/GYN', items: ['CBC', 'Blood Group & Rh', 'RBS', 'Thyroid Profile', 'Urine R&M', 'VDRL', 'HBsAg', 'HIV'] },
-        { name: 'Paediatrics', items: ['CBC', 'CRP', 'Electrolytes', 'Blood Culture'] },
-        { name: 'Emergency', items: ['CBC', 'RBS', 'RFT', 'Electrolytes', 'ABG'] },
-        { name: 'Imaging', items: ['X-ray Chest', 'X-ray Limb', 'CT (affected part)', 'MRI', 'USG'] },
+        { name: 'General Medicine',  items: ['CBC', 'RBS', 'LFT', 'RFT', 'Electrolytes', 'CRP', 'Urine R&M'] },
+        { name: 'Cardiology',        items: ['ECG', 'Cardiac Markers', '2D Echo'] },
+        { name: 'Orthopaedics',      items: ['CBC', 'ESR', 'CRP', 'Serum Calcium', 'Vitamin D', 'X-ray (affected)'] },
+        { name: 'OB/GYN',            items: ['CBC', 'Blood Group & Rh', 'RBS', 'Thyroid Profile', 'Urine R&M', 'VDRL', 'HBsAg', 'HIV'] },
+        { name: 'Paediatrics',       items: ['CBC', 'CRP', 'Electrolytes', 'Blood Culture'] },
+        { name: 'Emergency',         items: ['CBC', 'RBS', 'RFT', 'Electrolytes', 'ABG'] },
+        { name: 'Imaging/Radiology', items: ['X-ray Chest', 'X-ray Limb', 'CT (affected part)', 'MRI', 'USG', 'Mammography', 'DEXA', 'Fluoroscopy'] },
+        { name: 'Neurology',         items: ['EEG', 'NCS/EMG', 'Brain MRI', 'Spine MRI', 'CT Brain', 'Lumbar puncture'] },
+        { name: 'Pulmonology',       items: ['Spirometry', 'Peak Flow', 'ABG', 'DLCO'] },
+        { name: 'Gastroenterology',  items: ['Endoscopy', 'Colonoscopy', 'H. pylori test', 'Liver biopsy'] },
+        { name: 'Obstetrics',        items: ['Antenatal profile', 'Anomaly scan', 'Doppler study'] },
+        { name: 'Oncology',          items: ['PSA', 'CEA', 'CA-125', 'AFP', 'Tumour markers panel'] },
+        { name: 'Microbiology',      items: ['Blood Culture', 'Urine Culture', 'Sputum C&S', 'Wound swab C&S'] },
+        { name: 'Allergy',           items: ['Allergy panel', 'Total IgE', 'RAST test'] },
+        { name: 'Nephrology',        items: ['Serum Creatinine', 'BUN', 'eGFR', 'Urine Protein', '24h urine protein'] },
       ],
       []
     );
+
+    // Map every individual test name → its lab category for auto-routing
+    const TEST_CATEGORY_MAP = useMemo(() => {
+      const categoryForTemplate = {
+        'General Medicine':  'Biochemistry',
+        'Cardiology':        'Cardiology',
+        'Orthopaedics':      'Radiology',
+        'OB/GYN':            'Obstetrics',
+        'Paediatrics':       'Paediatrics',
+        'Emergency':         'Biochemistry',
+        'Imaging/Radiology': 'Radiology',
+        'Neurology':         'Neurology',
+        'Pulmonology':       'Pulmonology',
+        'Gastroenterology':  'Gastroenterology',
+        'Obstetrics':        'Obstetrics',
+        'Oncology':          'Oncology',
+        'Microbiology':      'Microbiology',
+        'Allergy':           'Allergy',
+        'Nephrology':        'Nephrology',
+      };
+      const map = {};
+      labTemplates.forEach((tpl) => {
+        const cat = categoryForTemplate[tpl.name] || tpl.name;
+        tpl.items.forEach((item) => { map[item] = cat; });
+      });
+      // Extra explicit overrides — do NOT override nephrology-specific tests back to Biochemistry
+      ['X-ray Chest', 'X-ray Limb', 'CT (affected part)', 'MRI', 'USG', 'X-ray (affected)',
+       'Brain MRI', 'Spine MRI', 'CT Brain', 'Mammography', 'DEXA', 'Fluoroscopy'].forEach((t) => { map[t] = 'Radiology'; });
+      ['ECG', 'Cardiac Markers', '2D Echo', 'Echocardiogram', 'Holter monitor'].forEach((t) => { map[t] = 'Cardiology'; });
+      ['CBC', 'ESR', 'Blood Group & Rh'].forEach((t) => { map[t] = 'Hematology'; });
+      ['RBS', 'LFT', 'RFT', 'Electrolytes', 'CRP', 'Thyroid Profile', 'Serum Calcium', 'Vitamin D'].forEach((t) => { map[t] = 'Biochemistry'; });
+      ['Serum Creatinine', 'BUN', 'eGFR', 'Urine Protein', '24h urine protein'].forEach((t) => { map[t] = 'Nephrology'; });
+      ['Urine R&M', 'Urine Culture'].forEach((t) => { map[t] = 'Urinalysis'; });
+      ['ABG', 'Spirometry', 'Peak Flow', 'DLCO'].forEach((t) => { map[t] = 'Pulmonology'; });
+      return map;
+    }, [labTemplates]);
+
+    // Auto-detect primary category from selected tests
+    const detectedCategory = useMemo(() => {
+      if (!selectedLabs.length) return null;
+      const counts = {};
+      selectedLabs.forEach((name) => {
+        const cat = TEST_CATEGORY_MAP[name];
+        if (cat) counts[cat] = (counts[cat] || 0) + 1;
+      });
+      if (!Object.keys(counts).length) return null;
+      return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    }, [selectedLabs, TEST_CATEGORY_MAP]);
+
+    // Auto-match lab provider by category — always fresh from API
+    useEffect(() => {
+      if (!detectedCategory) { setAutoMatchedLab(null); return; }
+      let cancelled = false;
+      api.get('/providers', { params: { type: 'lab', specialization: detectedCategory } })
+        .then((r) => {
+          if (!cancelled) setAutoMatchedLab(r.data?.providers?.[0] || null);
+        })
+        .catch(() => { if (!cancelled) setAutoMatchedLab(null); });
+      return () => { cancelled = true; };
+    }, [detectedCategory]);
 
     const allLabs = useMemo(() => {
       const set = new Set();
@@ -382,7 +480,7 @@ const inferCategoryFromText = (text) => {
 
     const filteredAppointments = useMemo(() => {
       if (statusFilter === 'upcoming') return appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted', 'proposed'].includes(a.status));
-      if (statusFilter === 'served') return appointments.filter((a) => ['served', 'discharged'].includes(a.status));
+      if (statusFilter === 'served') return appointments.filter((a) => ['served', 'discharged', 'completed', 'no-show'].includes(a.status));
       if (statusFilter === 'cancelled') return appointments.filter((a) => a.status === 'cancelled');
       return appointments; // 'all'
     }, [appointments, statusFilter]);
@@ -392,6 +490,31 @@ const inferCategoryFromText = (text) => {
       const type = voiceNote.mimeType || 'audio/webm';
       return `data:${type};base64,${voiceNote.audioBase64}`;
     }, [voiceNote.audioBase64, voiceNote.mimeType]);
+
+    // Sync filter + highlighted appt from URL params (handles back-nav / already-mounted component)
+    useEffect(() => {
+      const f = searchParams.get('filter');
+      if (f && ['upcoming','served','cancelled','all'].includes(f)) {
+        setStatusFilter(f);
+      }
+      const v = searchParams.get('apptId');
+      if (v) {
+        setHighlightedApptId(isNaN(v) ? v : parseInt(v, 10));
+      }
+    }, [searchParams]);
+
+    // Scroll to & highlight a specific appointment when arriving from the dashboard
+    useEffect(() => {
+      if (!highlightedApptId || appointments.length === 0) return;
+      const el = document.getElementById(`appt-${highlightedApptId}`);
+      if (el) {
+        setTimeout(() => {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          // Remove highlight after 3 seconds
+          setTimeout(() => setHighlightedApptId(null), 3000);
+        }, 300);
+      }
+    }, [highlightedApptId, appointments]);
 
     useEffect(() => {
       if (isDoctor) {
@@ -432,35 +555,6 @@ const inferCategoryFromText = (text) => {
       };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [doctorProviderId]);
-
-    // ── SSE: real-time lab acceptance notifications for doctors ──────────────
-    useEffect(() => {
-      if (!isDoctor || !doctorProviderId) return;
-
-      const token = localStorage.getItem('token') || '';
-      const es = new EventSource(`/api/lab-requests/stream?token=${encodeURIComponent(token)}`);
-      labSseRef.current = es;
-
-      es.addEventListener('request_accepted', (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          // Only show notifications for this doctor's requests
-          if (data.doctorId !== doctorProviderId) return;
-          setLabNotifications((prev) => {
-            // Deduplicate by requestId
-            if (prev.find((n) => n.requestId === data.requestId)) return prev;
-            return [data, ...prev];
-          });
-        } catch (_) {}
-      });
-
-      es.onerror = () => { /* auto-reconnect handled by browser */ };
-
-      return () => {
-        es.close();
-        labSseRef.current = null;
-      };
-    }, [isDoctor, doctorProviderId]);
 
     useEffect(() => {
       if (isHospital && hospitalProviderId !== null) {
@@ -524,7 +618,10 @@ const inferCategoryFromText = (text) => {
         }
 
         const response = await api.get('/appointments', { params });
-        const apptList = response.data.appointments || [];
+        let apptList = response.data.appointments || [];
+        if (carePlanOnly) {
+          apptList = apptList.filter((a) => a.appointment_source === 'careplan' || a.care_plan_id);
+        }
         setAppointments(apptList);
         setAiSuggestedText('');
         setAiSaveStatus({ type: '', message: '' });
@@ -534,6 +631,18 @@ const inferCategoryFromText = (text) => {
         if (isDoctor) {
           await loadPatientsForAppointments(apptList);
           await loadConsentsForAppointments(apptList);
+          // Pre-populate lab consent sent state so button stays disabled after reload
+          try {
+            const providerId = providerOverride || doctorProviderId;
+            if (providerId) {
+              const lcRes = await api.get('/lab-consent', { params: { doctorId: providerId } });
+              const sentMap = {};
+              (lcRes.data.requests || []).forEach((r) => {
+                if (r.appointment_id) sentMap[r.appointment_id] = true;
+              });
+              setLabConsentSent(sentMap);
+            }
+          } catch (_) {}
         }
         await reconcilePastAppointments(apptList);
 
@@ -571,6 +680,51 @@ const inferCategoryFromText = (text) => {
         setConsentStatus({ type: 'success', message: 'Consent request sent to patient.' });
       } catch (err) {
         setConsentStatus({ type: 'error', message: 'Could not send consent request.' });
+      }
+    };
+
+    const openLabConsentDialog = async (appointment) => {
+      if (!doctorProviderId || !appointment?.patient_id) return;
+      // Open immediately with empty list so UI feels responsive
+      setLabConsentDialog({ open: true, appointment, selectedTests: [], loading: true });
+      try {
+        // Pre-populate from labs already saved for this appointment
+        const res = await api.get('/labs', { params: { appointmentId: appointment.id } });
+        const existing = (res.data.records || []).map((l) => l.name).filter(Boolean);
+        setLabConsentDialog((d) => ({ ...d, selectedTests: existing, loading: false }));
+      } catch (_) {
+        setLabConsentDialog((d) => ({ ...d, loading: false }));
+      }
+    };
+
+    const sendLabConsent = async () => {
+      const { appointment, selectedTests } = labConsentDialog;
+      if (!appointment) return;
+      setLabConsentDialog((d) => ({ ...d, open: false }));
+      setLabConsentSending((p) => ({ ...p, [appointment.id]: true }));
+      try {
+        // 1. Sync any newly added/changed tests into the labs table
+        if (selectedTests.length > 0) {
+          await api.post('/labs/sync', {
+            patientId:     appointment.patient_id,
+            providerId:    doctorProviderId,
+            appointmentId: appointment.id,
+            visitDate:     new Date().toISOString().split('T')[0],
+            labs:          selectedTests.map((name) => ({ name })),
+          });
+        }
+        // 2. Create consent request — backend auto-populates lab_ids from labs table
+        await api.post('/lab-consent', {
+          appointmentId: appointment.id,
+          patientId:     appointment.patient_id,
+          doctorId:      doctorProviderId,
+        });
+        setLabConsentSent((p) => ({ ...p, [appointment.id]: true }));
+        setConsentStatus({ type: 'success', message: 'Lab consent request sent — patient will select a diagnostic lab.' });
+      } catch (err) {
+        setConsentStatus({ type: 'error', message: err.response?.data?.error || 'Could not send lab consent request.' });
+      } finally {
+        setLabConsentSending((p) => ({ ...p, [appointment.id]: false }));
       }
     };
 
@@ -1072,25 +1226,45 @@ const inferCategoryFromText = (text) => {
     const resetVisitState = () => {
       setVitals({ bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' });
       setSelectedLabs([]);
+      setAssignedLabName('');
       setLabChoice('');
       setTemplateChoice('');
       setSelectedLabProviderId('');
       setLabAddressSearch('');
       setNearbyLabsResults([]);
       setNearbyLabsError('');
+      setCarePlanLabProviders([]);
       setDoctorNotes('');
       setDiagnosisText('');
       setPrescriptionText('');
       setSymptomCategory('');
       resetVoiceNoteState();
+      setAiSuggestedText('');
+      setDrOmFields({ symptoms: '', history: '', medications: '' });
     };
 
     const openVisit = async (appointment) => {
+      activeVisitIdRef.current = appointment.id;
       resetVisitState();
       setSelectedAppointment(appointment);
       setEditDateTime(formatForInput(appointment.appointment_date));
       setVisitStatus({ type: '', message: '' });
       setVisitRecord(null);
+      if (appointment.care_plan_id) {
+        try {
+          const r = await api.get(`/care-plans/${appointment.care_plan_id}`);
+          const labs = (r.data?.providers || [])
+            .filter((p) => p.provider_type === 'lab' && p.is_active !== false);
+          setCarePlanLabProviders(labs.map((l) => ({ id: l.provider_ref_id, name: l.provider_name })));
+          if (appointment.care_plan_lab_id) {
+            setSelectedLabProviderId(String(appointment.care_plan_lab_id));
+          }
+        } catch (_) {
+          setCarePlanLabProviders([]);
+        }
+      } else {
+        setCarePlanLabProviders([]);
+      }
       await loadVisitRecord(appointment);
       await loadAiAssistRecord(appointment);
     };
@@ -1233,7 +1407,6 @@ const inferCategoryFromText = (text) => {
     };
 
     const loadVisitRecord = async (appointment) => {
-      const visitDateStr = format(new Date(appointment.appointment_date), 'yyyy-MM-dd');
       try {
         const res = await api.get('/medical-records', {
           params: {
@@ -1243,23 +1416,14 @@ const inferCategoryFromText = (text) => {
             appointmentId: appointment.id,
           },
         });
-        let rec = (res.data?.records || [])[0] || null;
-
-        if (!rec) {
-          const fallback = await api.get('/medical-records', {
-            params: {
-              patientId: appointment.patient_id,
-              providerId: appointment.doctor_id,
-              recordType: 'visit',
-              dateFrom: visitDateStr,
-              dateTo: visitDateStr,
-            },
-          });
-          rec = (fallback.data?.records || [])[0] || null;
-        }
+        const rec = (res.data?.records || [])[0] || null;
+        // Guard: discard if user already switched to a different appointment
+        if (activeVisitIdRef.current !== appointment.id) return;
         setVisitRecord(rec);
         if (rec?.diagnosis) setDiagnosisText(rec.diagnosis);
+        else setDiagnosisText('');
         if (rec?.prescription_text) setPrescriptionText(rec.prescription_text);
+        else setPrescriptionText('');
         if (rec?.symptom_category) {
           setSymptomCategory(rec.symptom_category);
         }
@@ -1294,7 +1458,6 @@ const inferCategoryFromText = (text) => {
     };
 
     const loadAiAssistRecord = async (appointment) => {
-      const visitDateStr = format(new Date(appointment.appointment_date), 'yyyy-MM-dd');
       try {
         const res = await api.get('/medical-records', {
           params: {
@@ -1304,28 +1467,17 @@ const inferCategoryFromText = (text) => {
             appointmentId: appointment.id,
           },
         });
-        let rec = (res.data?.records || [])[0] || null;
-
-        if (!rec) {
-          const fallback = await api.get('/medical-records', {
-            params: {
-              patientId: appointment.patient_id,
-              providerId: appointment.doctor_id,
-              recordType: 'ai_assist',
-              dateFrom: visitDateStr,
-              dateTo: visitDateStr,
-            },
-          });
-          rec = (fallback.data?.records || [])[0] || null;
-        }
+        const rec = (res.data?.records || [])[0] || null;
         if (rec?.aiSuggested || rec?.ai_suggested) {
           setAiSuggestedText(rec.aiSuggested || rec.ai_suggested);
         } else if (drOmSessionPlans[appointment.id]?.plan) {
           setAiSuggestedText(drOmSessionPlans[appointment.id].plan);
           setDrOmFields((prev) => ({ ...prev, ...drOmSessionPlans[appointment.id].fields }));
+        } else {
+          setAiSuggestedText('');
         }
       } catch (err) {
-        // ignore
+        setAiSuggestedText('');
       }
     };
 
@@ -1349,6 +1501,17 @@ const inferCategoryFromText = (text) => {
             setSelectedLabProviderId(String(firstLab.assigned_lab_provider_id));
           }
         }
+        // Fetch assigned lab name from consent request for this appointment
+        try {
+          const cRes = await api.get('/lab-consent', { params: { appointmentId: appointment.id } });
+          const requests = cRes.data?.requests || [];
+          const consented = requests.find((r) => r.selected_lab_provider_id && r.selected_lab_name);
+          if (consented?.selected_lab_name) {
+            setAssignedLabName(consented.selected_lab_name);
+          } else {
+            setAssignedLabName('');
+          }
+        } catch (_) { setAssignedLabName(''); }
       } catch (err) {
         // ignore
       }
@@ -1532,8 +1695,13 @@ const inferCategoryFromText = (text) => {
         }
 
         try {
-          if (selectedLabs.length > 0 && selectedLabProviderId) {
-            // Direct assign to the chosen lab provider
+          if (selectedLabs.length > 0) {
+            // Resolve which lab provider to use:
+            // 1. Explicitly selected by doctor  2. Auto-matched by category  3. null (stored unassigned)
+            const effectiveLabProviderId = selectedLabProviderId
+              ? parseInt(selectedLabProviderId, 10)
+              : autoMatchedLab?.id || null;
+
             await api.post('/labs/sync', {
               medicalRecordId: savedRecord?.id || existing?.id || null,
               patientId: selectedAppointment.patient_id,
@@ -1541,23 +1709,18 @@ const inferCategoryFromText = (text) => {
               appointmentId: selectedAppointment.id,
               visitDate: visitDateStr,
               labs: selectedLabs.map((name) => ({ name })),
-              labProviderId: parseInt(selectedLabProviderId, 10),
+              ...(effectiveLabProviderId ? { labProviderId: effectiveLabProviderId } : {}),
             });
-          } else if (selectedLabs.length > 0 && !selectedLabProviderId) {
-            // Broadcast to all available labs — first to accept wins
-            const medicalRecordId = savedRecord?.id || existing?.id || null;
-            await Promise.all(
-              selectedLabs.map((name) =>
-                api.post('/lab-requests', {
-                  patientId:       selectedAppointment.patient_id,
-                  doctorId:        selectedAppointment.doctor_id || selectedAppointment.provider_id,
-                  appointmentId:   selectedAppointment.id,
-                  medicalRecordId,
-                  testName:        name,
-                  visitDate:       visitDateStr,
-                }).catch((err) => console.warn('Could not broadcast lab request', err?.response?.status))
-              )
-            );
+
+            // Create / find the lab order — backend auto-links tests and auto-routes by category
+            api.post('/lab-orders', {
+              appointmentId: selectedAppointment.id,
+              patientId:     selectedAppointment.patient_id,
+              doctorId:      selectedAppointment.doctor_id || selectedAppointment.provider_id,
+              ...(effectiveLabProviderId ? { labProviderId: effectiveLabProviderId } : {}),
+              ...(!effectiveLabProviderId && detectedCategory ? { orderCategory: detectedCategory } : {}),
+              notes: selectedLabs.join(', '),
+            }).catch((err) => console.warn('Could not create lab order', err?.response?.status));
           } else {
             // No labs — sync empty array to keep record consistent
             await api.post('/labs/sync', {
@@ -1666,6 +1829,15 @@ const inferCategoryFromText = (text) => {
       <>
         <Container maxWidth="lg">
           <Box sx={{ mb: 4 }}>
+            {carePlanOnly && (
+              <Button
+                startIcon={<ArrowBackIcon />}
+                onClick={() => navigate(`/patient/${carePlanPatientId}/careplan`)}
+                sx={{ mb: 2, textTransform: 'none' }}
+              >
+                Back to Care Plan
+              </Button>
+            )}
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1}>
               <Box>
                 <Typography variant="h4" gutterBottom>
@@ -1702,26 +1874,6 @@ const inferCategoryFromText = (text) => {
               </Alert>
             )}
 
-            {/* ── Real-time lab acceptance notifications ── */}
-            {isDoctor && labNotifications.length > 0 && (
-              <Stack spacing={1} sx={{ mt: 2 }}>
-                {labNotifications.map((n) => (
-                  <Alert
-                    key={n.requestId}
-                    severity="success"
-                    icon={<ScienceIcon fontSize="inherit" />}
-                    onClose={() => setLabNotifications((prev) => prev.filter((x) => x.requestId !== n.requestId))}
-                    sx={{ alignItems: 'flex-start' }}
-                  >
-                    <strong>{n.labName}</strong> has accepted your <strong>{n.testName}</strong> lab request and will serve the patient.
-                    {n.acceptedAt && (
-                      <> &nbsp;·&nbsp; Confirmed {new Date(n.acceptedAt).toLocaleTimeString()}.</>
-                    )}
-                    {' '}The test has been added to the patient's medical record.
-                  </Alert>
-                ))}
-              </Stack>
-            )}
           </Box>
 
           {isDoctor && aiSuggestions.length > 0 && (
@@ -2131,15 +2283,13 @@ const inferCategoryFromText = (text) => {
             <Grid item xs={12}>
               <Paper sx={{ p: 3 }}>
                 <Typography variant="h6" gutterBottom>
-                  {isDoctor
-                    ? t('appt.head.scheduled')
-                    : statusFilter === 'all'
+                  {statusFilter === 'all'
                     ? t('appt.head.all')
                     : statusFilter === 'served'
                     ? t('appt.head.served')
                     : statusFilter === 'cancelled'
                     ? t('appt.head.cancelled')
-                    : t('appt.head.upcoming')}
+                    : t('appt.head.scheduled')}
                 </Typography>
                 {consentStatus.message && (
                   <Alert severity={consentStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 1 }}>
@@ -2147,29 +2297,39 @@ const inferCategoryFromText = (text) => {
                   </Alert>
                 )}
                 <Divider sx={{ mb: 2 }} />
-                {!isDoctor && (
-                  <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
-                    {[
-                      { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted', 'proposed'].includes(a.status)).length})` },
-                      { key: 'served', label: `Served (${appointments.filter((a) => ['served', 'discharged'].includes(a.status)).length})` },
-                      { key: 'cancelled', label: `Cancelled (${appointments.filter((a) => a.status === 'cancelled').length})` },
-                      { key: 'all', label: `All (${appointments.length})` },
-                    ].map(({ key, label }) => (
-                      <Chip
-                        key={key}
-                        label={label}
-                        clickable
-                        color={statusFilter === key ? 'primary' : 'default'}
-                        variant={statusFilter === key ? 'filled' : 'outlined'}
-                        onClick={() => setStatusFilter(key)}
-                      />
-                    ))}
-                  </Stack>
-                )}
+                <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
+                  {[
+                    { key: 'upcoming', label: `Upcoming (${appointments.filter((a) => ['scheduled', 'pending', 'confirmed', 'admitted', 'proposed'].includes(a.status)).length})` },
+                    { key: 'served', label: `Served (${appointments.filter((a) => ['served', 'discharged'].includes(a.status)).length})` },
+                    { key: 'cancelled', label: `Cancelled (${appointments.filter((a) => a.status === 'cancelled').length})` },
+                    { key: 'all', label: `All (${appointments.length})` },
+                  ].map(({ key, label }) => (
+                    <Chip
+                      key={key}
+                      label={label}
+                      clickable
+                      color={statusFilter === key ? 'primary' : 'default'}
+                      variant={statusFilter === key ? 'filled' : 'outlined'}
+                      onClick={() => setStatusFilter(key)}
+                    />
+                  ))}
+                </Stack>
                 {isMobile ? (
                   <Stack spacing={1.5}>
                     {filteredAppointments.map((appointment) => (
-                      <Paper key={appointment.id} variant="outlined" sx={{ p: 2 }}>
+                      <Paper
+                        key={appointment.id}
+                        id={`appt-${appointment.id}`}
+                        variant="outlined"
+                        sx={{
+                          p: 2,
+                          transition: 'box-shadow 0.4s, background-color 0.4s',
+                          ...(highlightedApptId === appointment.id ? { bgcolor: '#fff8e1', boxShadow: '0 0 0 2px #f59e0b' } : {}),
+                        }}
+                      >
+                        <Typography variant="caption" sx={{ color: '#1565c0', fontWeight: 700, fontFamily: 'monospace', mb: 0.5, display: 'block' }}>
+                          {appointment.appointment_id || `#${appointment.id}`}
+                        </Typography>
                         <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 0.5 }}>
                           <Typography variant="body2" fontWeight={600} sx={{ flex: 1, mr: 1 }}>
                             {format(new Date(appointment.appointment_date), 'PPpp')}
@@ -2177,7 +2337,14 @@ const inferCategoryFromText = (text) => {
                           <Stack alignItems="flex-end" spacing={0.5}>
                             <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
                             {appointment.status === 'admitted' && admissionsMap[appointment.id] && (
-                              <Chip label={`Bed ${admissionsMap[appointment.id].bed_number}`} size="small" variant="outlined" color="warning" />
+                              <>
+                                <Chip label={`Bed ${admissionsMap[appointment.id].bed_number}`} size="small" variant="outlined" color="warning" />
+                                {(admissionsMap[appointment.id].hospital_name || admissionsMap[appointment.id].department_name) && (
+                                  <Typography variant="caption" color="text.secondary" textAlign="right">
+                                    {[admissionsMap[appointment.id].hospital_name, admissionsMap[appointment.id].department_name].filter(Boolean).join(' › ')}
+                                  </Typography>
+                                )}
+                              </>
                             )}
                             {appointment.status === 'proposed' && appointment.proposed_time && (
                               <Typography variant="caption" color="info.main" textAlign="right">
@@ -2328,6 +2495,7 @@ const inferCategoryFromText = (text) => {
                   <Table sx={{ '& th, & td': { whiteSpace: 'normal', wordBreak: 'break-word' } }}>
                     <TableHead>
                       <TableRow>
+                        <TableCell sx={{ fontWeight: 700, color: '#1565c0', whiteSpace: 'nowrap' }}>Appt Ref</TableCell>
                         <TableCell>{t('appt.col.date')}</TableCell>
                         <TableCell>{t('appt.col.type')}</TableCell>
                         {isDoctor ? <TableCell>{t('appt.col.patient')}</TableCell> : <TableCell>{t('appt.col.provider')}</TableCell>}
@@ -2342,7 +2510,16 @@ const inferCategoryFromText = (text) => {
                     </TableHead>
                     <TableBody>
                       {filteredAppointments.map((appointment) => (
-                        <TableRow key={appointment.id}>
+                        <TableRow
+                          key={appointment.id}
+                          id={`appt-${appointment.id}`}
+                          sx={highlightedApptId === appointment.id ? { bgcolor: '#fff8e1', outline: '2px solid #f59e0b' } : {}}
+                        >
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={700} sx={{ color: '#1565c0', fontFamily: 'monospace', fontSize: '0.78rem', letterSpacing: 0 }}>
+                              {appointment.appointment_id || `#${appointment.id}`}
+                            </Typography>
+                          </TableCell>
                           <TableCell>
                             {format(new Date(appointment.appointment_date), 'PPpp')}
                           </TableCell>
@@ -2382,10 +2559,17 @@ const inferCategoryFromText = (text) => {
                             <Stack spacing={0.5} alignItems="flex-start">
                               <Chip label={appointment.status} color={getStatusColor(appointment.status)} size="small" />
                               {appointment.status === 'admitted' && admissionsMap[appointment.id] && (
-                                <Chip
-                                  label={`Bed ${admissionsMap[appointment.id].bed_number}`}
-                                  size="small" variant="outlined" color="warning"
-                                />
+                                <>
+                                  <Chip
+                                    label={`Bed ${admissionsMap[appointment.id].bed_number}`}
+                                    size="small" variant="outlined" color="warning"
+                                  />
+                                  {(admissionsMap[appointment.id].hospital_name || admissionsMap[appointment.id].department_name) && (
+                                    <Typography variant="caption" color="text.secondary">
+                                      {[admissionsMap[appointment.id].hospital_name, admissionsMap[appointment.id].department_name].filter(Boolean).join(' › ')}
+                                    </Typography>
+                                  )}
+                                </>
                               )}
                               {appointment.status === 'discharged' && appointment.updated_at && (
                                 <Typography variant="caption" color="text.secondary">
@@ -2405,7 +2589,13 @@ const inferCategoryFromText = (text) => {
                             </Stack>
                           </TableCell>
                           <TableCell>
-                            {(appointment.appointment_source === 'department' || appointment.department_id) ? (
+                            {(appointment.appointment_source === 'careplan' || appointment.care_plan_id) ? (
+                              <Chip
+                                label={`Care Plan: ${appointment.care_plan_name || '#' + appointment.care_plan_id}`}
+                                size="small"
+                                sx={{ height: 22, fontSize: '0.65rem', fontWeight: 600, bgcolor: '#f0eeff', color: '#6c63ff' }}
+                              />
+                            ) : (appointment.appointment_source === 'department' || appointment.department_id) ? (
                               <Typography variant="caption" sx={{ fontSize: '0.75rem', color: '#0984e3', fontWeight: 600, lineHeight: 1.4 }}>
                                 {[appointment.hospital_name, appointment.department_name].filter(Boolean).join(' › ') || '—'}
                               </Typography>
@@ -2449,7 +2639,7 @@ const inferCategoryFromText = (text) => {
                                 const consent = consentMap[appointment.patient_id];
                                 const expired = consent?.expires_at && new Date(consent.expires_at).getTime() <= Date.now();
                                 return (
-                                  <Stack direction="row" spacing={1} alignItems="center">
+                                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                                     <Button
                                       variant={consent && !expired ? 'contained' : 'text'}
                                       size="small"
@@ -2839,6 +3029,11 @@ const inferCategoryFromText = (text) => {
                           <Typography variant="subtitle1">Labs (saved)</Typography>
                           <Alert severity="info" sx={{ whiteSpace: 'pre-wrap' }}>
                             {selectedLabs.join(', ')}
+                            {assignedLabName && (
+                              <Box component="span" sx={{ display: 'block', mt: 0.5, fontWeight: 600, color: 'success.dark' }}>
+                                🏥 Assigned lab: {assignedLabName}
+                              </Box>
+                            )}
                           </Alert>
                         </>
                       )}
@@ -2865,131 +3060,75 @@ const inferCategoryFromText = (text) => {
 
                   <Box>
                     <Typography variant="subtitle2" sx={{ mb: 0.5, fontWeight: 600 }}>
-                      Assign Lab Provider
+                      Lab Routing
                     </Typography>
-                    <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        placeholder="Search by lab name, address, city or postcode…"
-                        value={labAddressSearch}
-                        onChange={(e) => setLabAddressSearch(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === 'Enter') handleFindNearbyLabs(); }}
-                        disabled={!canEditVisit}
-                        InputProps={{
-                          startAdornment: (
-                            <InputAdornment position="start">
-                              <PlaceIcon fontSize="small" color="action" />
-                            </InputAdornment>
-                          ),
-                        }}
-                      />
-                      <Tooltip title="Search nearby labs">
-                        <span>
-                          <IconButton
-                            size="small"
-                            onClick={handleFindNearbyLabs}
-                            disabled={!canEditVisit || !labAddressSearch.trim() || nearbyLabsLoading}
-                            color="primary"
-                          >
-                            {nearbyLabsLoading ? <CircularProgress size={18} /> : <SearchIcon />}
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                      <Tooltip title="Use my current location">
-                        <span>
-                          <IconButton
-                            size="small"
-                            onClick={handleUseMyLocation}
-                            disabled={!canEditVisit || nearbyLabsLoading}
-                            color="primary"
-                          >
-                            <MyLocationIcon />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                    </Stack>
-                    {nearbyLabsError && (
-                      <Alert severity="warning" sx={{ mb: 1 }} onClose={() => setNearbyLabsError('')}>
-                        {nearbyLabsError}
-                      </Alert>
-                    )}
-                    {nearbyLabsResults.length > 0 ? (
-                      <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, maxHeight: 220, overflowY: 'auto' }}>
-                        <MenuItem
-                          dense
-                          selected={!selectedLabProviderId}
-                          onClick={() => setSelectedLabProviderId('')}
-                          disabled={!canEditVisit}
-                          sx={{ borderBottom: 1, borderColor: 'divider' }}
-                        >
-                          <ListItemText
-                            primary="Broadcast to all labs"
-                            primaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
-                          />
-                        </MenuItem>
-                        {nearbyLabsResults.map((lab) => (
-                          <MenuItem
-                            dense
-                            key={lab.id}
-                            selected={selectedLabProviderId === String(lab.id)}
-                            onClick={() => canEditVisit && setSelectedLabProviderId(String(lab.id))}
-                            disabled={!canEditVisit}
-                          >
-                            <ListItemText
-                              primary={
-                                <Stack direction="row" justifyContent="space-between" alignItems="center">
-                                  <Typography variant="body2" fontWeight={600}>{lab.name}</Typography>
-                                  {lab.distance != null && (
-                                    <Chip
-                                      label={`${Number(lab.distance).toFixed(1)} km`}
-                                      size="small"
-                                      color="primary"
-                                      variant="outlined"
-                                      sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
-                                    />
-                                  )}
-                                </Stack>
-                              }
-                              secondary={[lab.address, lab.city, lab.state].filter(Boolean).join(', ') || undefined}
-                              secondaryTypographyProps={{ variant: 'caption' }}
-                            />
-                          </MenuItem>
-                        ))}
-                      </Box>
-                    ) : (
-                      labProviders.length > 0 && (
-                        <TextField
-                          select
-                          fullWidth
-                          size="small"
-                          label="Or select from all registered labs"
-                          value={selectedLabProviderId}
-                          onChange={(e) => setSelectedLabProviderId(e.target.value)}
-                          disabled={!canEditVisit}
-                          helperText={
-                            selectedLabProviderId
-                              ? `Tests will be sent to: ${labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name || 'Selected lab'}`
-                              : 'Leave empty to broadcast to all available labs'
-                          }
-                        >
-                          <MenuItem value="">Broadcast to all labs</MenuItem>
-                          {labProviders.map((lp) => (
-                            <MenuItem key={lp.id} value={String(lp.id)}>
-                              {lp.name}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                      )
-                    )}
-                    {selectedLabProviderId && (
-                      <Typography variant="caption" color="primary.main" sx={{ mt: 0.5, display: 'block' }}>
-                        ✓ Tests will be sent to:{' '}
-                        {nearbyLabsResults.find((l) => String(l.id) === selectedLabProviderId)?.name ||
-                          labProviders.find((lp) => String(lp.id) === selectedLabProviderId)?.name ||
-                          'Selected lab'}
-                      </Typography>
-                    )}
+                    {(() => {
+                        // Merge: care-plan labs at the top (labelled), then the rest of onboarded labs
+                        const carePlanIds = new Set(carePlanLabProviders.map((lp) => String(lp.id)));
+                        const otherLabs = labProviders.filter((lp) => !carePlanIds.has(String(lp.id)));
+                        const hasCpLabs = selectedAppointment?.care_plan_id && carePlanLabProviders.length > 0;
+                        const allLabOptions = hasCpLabs
+                          ? [
+                              ...carePlanLabProviders.map((lp) => ({ id: String(lp.id), name: lp.name, isCpLab: true })),
+                              ...otherLabs.map((lp) => ({ id: String(lp.id), name: lp.name + (lp.specialization ? ` — ${lp.specialization}` : ''), isCpLab: false })),
+                            ]
+                          : labProviders.map((lp) => ({ id: String(lp.id), name: lp.name + (lp.specialization ? ` — ${lp.specialization}` : ''), isCpLab: false }));
+
+                        const selectedName = allLabOptions.find((lp) => lp.id === selectedLabProviderId)?.name || null;
+
+                        return (
+                          <>
+                            {hasCpLabs && (
+                              <Chip
+                                label="Care Plan Labs shown first"
+                                size="small"
+                                sx={{ mb: 1, bgcolor: '#f0eeff', color: '#6c63ff', fontWeight: 600 }}
+                              />
+                            )}
+                            {/* Auto-routing banner for non-care-plan path */}
+                            {!hasCpLabs && selectedLabs.length > 0 && detectedCategory && (
+                              <Alert
+                                severity={autoMatchedLab ? 'success' : 'info'}
+                                sx={{ mb: 1, py: 0.5 }}
+                                icon={false}
+                              >
+                                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                                  {autoMatchedLab
+                                    ? `🔬 Auto-routing to ${autoMatchedLab.name} (${detectedCategory})`
+                                    : `📡 No ${detectedCategory} lab registered yet — order will be queued`}
+                                </Typography>
+                              </Alert>
+                            )}
+                            {canEditVisit && allLabOptions.length > 0 && (
+                              <TextField
+                                select
+                                fullWidth
+                                size="small"
+                                label={hasCpLabs ? 'Select lab' : 'Override lab (optional)'}
+                                value={selectedLabProviderId}
+                                onChange={(e) => setSelectedLabProviderId(e.target.value)}
+                                disabled={!canEditVisit}
+                                helperText={
+                                  selectedLabProviderId
+                                    ? `Tests will be sent to: ${selectedName || 'Selected lab'}`
+                                    : hasCpLabs
+                                      ? 'Select a lab (care plan labs shown first)'
+                                      : autoMatchedLab
+                                        ? `Leave blank to auto-route to ${autoMatchedLab.name}`
+                                        : 'Select a specific lab or leave blank for auto-routing'
+                                }
+                              >
+                                {!hasCpLabs && <MenuItem value="">Auto-route by category</MenuItem>}
+                                {allLabOptions.map((lp) => (
+                                  <MenuItem key={lp.id} value={lp.id}>
+                                    {lp.isCpLab ? `★ ${lp.name}` : lp.name}
+                                  </MenuItem>
+                                ))}
+                              </TextField>
+                            )}
+                          </>
+                        );
+                      })()}
                   </Box>
 
                   <TextField
@@ -3165,7 +3304,90 @@ const inferCategoryFromText = (text) => {
             </DialogActions>
           </Dialog>
         )}
-      </>
+{/* ══════ Lab Consent Test Selection Dialog ══════ */}
+        <Dialog
+          open={labConsentDialog.open}
+          onClose={() => setLabConsentDialog((d) => ({ ...d, open: false }))}
+          maxWidth="sm" fullWidth
+        >
+          <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <ScienceIcon sx={{ color: '#00796B' }} />
+            Select Tests for Lab Request
+          </DialogTitle>
+          <Divider />
+          <DialogContent sx={{ pt: 2 }}>
+            {labConsentDialog.loading ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                <CircularProgress size={28} sx={{ color: '#00796B' }} />
+              </Box>
+            ) : (
+              <>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Select the tests the patient needs. These will be shown to the patient when they choose a lab.
+                  {labConsentDialog.selectedTests.length > 0 && (
+                    <Typography component="span" sx={{ color: '#00796B', fontWeight: 600 }}> ({labConsentDialog.selectedTests.length} already saved for this appointment — pre-selected)</Typography>
+                  )}
+                </Typography>
+                <FormGroup sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
+                  {labConsentAllTests.map((test) => (
+                    <FormControlLabel
+                      key={test}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={labConsentDialog.selectedTests.includes(test)}
+                          onChange={(e) => {
+                            setLabConsentDialog((d) => ({
+                              ...d,
+                              selectedTests: e.target.checked
+                                ? [...d.selectedTests, test]
+                                : d.selectedTests.filter((t) => t !== test),
+                            }));
+                          }}
+                        />
+                      }
+                      label={<Typography variant="body2">{test}</Typography>}
+                    />
+                  ))}
+                </FormGroup>
+                {/* Show any saved tests not in the template list */}
+                {labConsentDialog.selectedTests.filter((t) => !labConsentAllTests.includes(t)).map((test) => (
+                  <FormControlLabel
+                    key={test}
+                    control={
+                      <Checkbox
+                        size="small"
+                        checked
+                        onChange={() => setLabConsentDialog((d) => ({ ...d, selectedTests: d.selectedTests.filter((t2) => t2 !== test) }))}
+                      />
+                    }
+                    label={<Typography variant="body2" sx={{ color: '#00796B', fontWeight: 600 }}>{test} (saved)</Typography>}
+                  />
+                ))}
+                {labConsentDialog.selectedTests.length > 0 && (
+                  <Box sx={{ mt: 2, p: 1.5, bgcolor: '#E0F2F1', borderRadius: 2 }}>
+                    <Typography variant="caption" sx={{ color: '#00574B', fontWeight: 600 }}>
+                      Selected: {labConsentDialog.selectedTests.join(', ')}
+                    </Typography>
+                  </Box>
+                )}
+              </>
+            )}
+          </DialogContent>
+          <DialogActions sx={{ p: 2, gap: 1 }}>
+            <Button onClick={() => setLabConsentDialog((d) => ({ ...d, open: false }))}>
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              onClick={sendLabConsent}
+              sx={{ bgcolor: '#00796B', '&:hover': { bgcolor: '#00574B' } }}
+            >
+              Send Lab Request{labConsentDialog.selectedTests.length > 0 ? ` (${labConsentDialog.selectedTests.length} tests)` : ''}
+            </Button>
+          </DialogActions>
+        </Dialog>
+        </>
     );
   };
 

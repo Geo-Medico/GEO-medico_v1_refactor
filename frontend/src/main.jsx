@@ -11,6 +11,10 @@ import { AuthProvider } from './context/AuthContext';
 import i18n from './i18n';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 
+// Build timestamp injected by vite.config.js — ensures every build produces
+// a unique asset hash so browsers never serve stale cached bundles.
+window.__BUILD_TIME__ = __BUILD_TIME__;
+
 const queryClient = new QueryClient();
 
 // Global safety net: blur any non-input focused element before a click resolves,
@@ -92,6 +96,31 @@ const theme = createTheme({
       defaultProps: {
         onOpen:  () => { document.activeElement?.blur(); },
         onClose: () => { document.activeElement?.blur(); },
+      },
+    },
+    MuiMenu: {
+      defaultProps: {
+        TransitionProps: {
+          onEnter: blurActive,
+          onExiting: blurActive,
+        },
+      },
+    },
+    MuiPopover: {
+      defaultProps: {
+        TransitionProps: {
+          onEnter: blurActive,
+          onExiting: blurActive,
+        },
+      },
+    },
+    MuiAutocomplete: {
+      defaultProps: {
+        componentsProps: {
+          paper: {
+            onMouseDown: (e) => e.preventDefault(),
+          },
+        },
       },
     },
     MuiDrawer: {

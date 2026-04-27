@@ -37,6 +37,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
 import EventIcon from '@mui/icons-material/Event';
 import LocalHospitalIcon from '@mui/icons-material/LocalHospital';
+import AirportShuttleIcon from '@mui/icons-material/AirportShuttle';
 import DescriptionIcon from '@mui/icons-material/Description';
 import PaymentIcon from '@mui/icons-material/Payment';
 import LocalPharmacyIcon from '@mui/icons-material/LocalPharmacy';
@@ -56,6 +57,7 @@ import ScaleIcon from '@mui/icons-material/Scale';
 import PeopleIcon from '@mui/icons-material/People';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
+import ScienceIcon from '@mui/icons-material/Science';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import PhoneIcon from '@mui/icons-material/Phone';
@@ -63,9 +65,12 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SearchIcon from '@mui/icons-material/Search';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import AddIcon from '@mui/icons-material/Add';
+import CardMembershipIcon from '@mui/icons-material/CardMembership';
 import SymptomBookingBot from '../components/SymptomBookingBot';
 import BookAppointmentDialog from '../components/BookAppointmentDialog';
 import AppointmentChat from '../components/AppointmentChat';
+import UploadDocDialog from '../components/UploadDocDialog';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import { useTranslation } from 'react-i18next';
 import { format, isToday, isFuture, isPast, parseISO, addDays, startOfDay } from 'date-fns';
 
@@ -128,7 +133,7 @@ const DoctorDashboard = ({ user }) => {
       const provList = provRes.data?.providers || [];
       const matched = provList.find(
         (p) => p.type === 'doctor' && p.email && user?.email && p.email.toLowerCase() === user.email.toLowerCase()
-      ) || provList.find((p) => p.type === 'doctor');
+      ) || null;
       setProviderInfo(matched || null);
 
       const providerId = matched?.id;
@@ -145,11 +150,14 @@ const DoctorDashboard = ({ user }) => {
       setPendingRequests(pending);
       setAllRequests(pending);
 
-      // Today's / upcoming appointments for the schedule list
+      // Today's / upcoming appointments for the schedule list (future time only, exclude cancelled/rejected)
+      const now = new Date();
       const upcoming = appts.filter((a) => {
+        const status = (a.status || '').toLowerCase();
+        if (['cancelled', 'rejected', 'served', 'completed', 'discharged'].includes(status)) return false;
         const d = a.appointment_date || a.scheduled_date || a.date;
         if (!d) return false;
-        try { return isFuture(parseISO(d)) || isToday(parseISO(d)); } catch { return false; }
+        try { return new Date(d) > now; } catch { return false; }
       });
       setAppointments(upcoming);
 
@@ -216,6 +224,8 @@ const DoctorDashboard = ({ user }) => {
   const cancelled = allAppointments.filter((a) => (a.status || '').toLowerCase() === 'cancelled').length;
   const served = allAppointments.filter((a) => ['served', 'completed', 'discharged'].includes((a.status || '').toLowerCase())).length;
   const todayAppts = allAppointments.filter((a) => {
+    const status = (a.status || '').toLowerCase();
+    if (['cancelled', 'rejected'].includes(status)) return false;
     const d = a.appointment_date || a.scheduled_date || a.date;
     if (!d) return false;
     try { return isToday(parseISO(d)); } catch { return false; }
@@ -415,10 +425,10 @@ const DoctorDashboard = ({ user }) => {
     return { ...svc, matchedMappings };
   });
 
-  // Show only scheduled (non-served, non-cancelled) appointments for the selected day
+  // Show only active (not yet completed/cancelled/no-show) appointments for the selected day
   const scheduledForDay = allAppointments.filter((a) => {
     const status = (a.status || '').toLowerCase();
-    if (['cancelled', 'pending'].includes(status)) return false;
+    if (['cancelled', 'rejected', 'served', 'completed', 'discharged', 'no-show', 'noshow'].includes(status)) return false;
     const d = a.appointment_date || a.scheduled_date || a.date;
     if (!d) return true;
     try { return format(parseISO(d), 'yyyy-MM-dd') === format(selectedDay, 'yyyy-MM-dd'); } catch { return true; }
@@ -583,7 +593,7 @@ const DoctorDashboard = ({ user }) => {
                 <Button
                   variant="contained"
                   size="small"
-                  onClick={() => navigate('/appointments')}
+                  onClick={() => navigate(`/doctor/${user?.id}/appointments`)}
                   sx={{ bgcolor: '#2d3748', color: 'white', fontWeight: 700, borderRadius: 2.5, textTransform: 'none', boxShadow: 'none', '&:hover': { bgcolor: '#4a5568' } }}
                 >
                   View Schedule
@@ -646,9 +656,11 @@ const DoctorDashboard = ({ user }) => {
                   <Box sx={{ borderLeft: '1px solid rgba(0,0,0,0.12)', pl: 3 }}>
                     <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>Booking</Typography>
                     <Typography sx={{ color: '#1a202c', fontWeight: 700, fontSize: '0.85rem' }}>
-                      {(nextAppt.appointment_source === 'department' || nextAppt.department_id)
-                        ? [nextAppt.hospital_name, nextAppt.department_name].filter(Boolean).join(' › ') || '—'
-                        : 'Individual/Clinical'}
+                      {(nextAppt.appointment_source === 'careplan' || nextAppt.care_plan_id)
+                        ? `Care Plan: ${nextAppt.care_plan_name || '#' + nextAppt.care_plan_id}`
+                        : (nextAppt.appointment_source === 'department' || nextAppt.department_id)
+                          ? [nextAppt.hospital_name, nextAppt.department_name].filter(Boolean).join(' › ') || '—'
+                          : 'Individual/Clinical'}
                     </Typography>
                   </Box>
                 </Box>
@@ -660,11 +672,11 @@ const DoctorDashboard = ({ user }) => {
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', bgcolor: 'white' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 1.5 }}>
               {[
-                { label: 'My Patients', icon: <PeopleIcon />, color: '#6c63ff', bg: '#f0eeff', path: '/patients' },
+                { label: 'My Patients', icon: <PeopleIcon />, color: '#6c63ff', bg: '#f0eeff', path: '/doctor-patients' },
                 { label: 'My Queue', icon: <EventIcon />, color: '#00b894', bg: '#e8faf5', path: '/appointments' },
                 { label: 'Schedule', icon: <CalendarTodayIcon />, color: '#0984e3', bg: '#e3f2fd', path: '/appointments' },
                 { label: 'Records', icon: <DescriptionIcon />, color: '#e17055', bg: '#fff0ed', path: '/records' },
-                { label: 'Prescriptions', icon: <LocalPharmacyIcon />, color: '#a29bfe', bg: '#f3f0ff', path: '/prescriptions' },
+                { label: 'Prescriptions', icon: <LocalPharmacyIcon />, color: '#a29bfe', bg: '#f3f0ff', path: `/doctor/${user?.id}/doctor-prescriptions` },
                 { label: 'More', icon: <MoreVertIcon />, color: '#636e72', bg: '#f5f6fa', path: '/settings' },
               ].map((action) => (
                 <Box
@@ -802,7 +814,7 @@ const DoctorDashboard = ({ user }) => {
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6" fontWeight={700} color="#1a1a2e">Upcoming Appointments</Typography>
-              <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate('/appointments')} sx={{ textTransform: 'none', color: '#6c63ff' }}>
+              <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate(`/doctor/${user?.id}/appointments`)} sx={{ textTransform: 'none', color: '#6c63ff' }}>
                 {format(today, 'MMMM yyyy')}
               </Button>
             </Box>
@@ -848,7 +860,7 @@ const DoctorDashboard = ({ user }) => {
                 <Button size="small" startIcon={<FilterListIcon />} variant="outlined" sx={{ textTransform: 'none', borderRadius: 2, borderColor: '#e0e0e0', color: 'text.secondary' }}>
                   Filter
                 </Button>
-                <Button size="small" startIcon={<AddIcon />} variant="contained" onClick={() => navigate('/appointments')} sx={{ textTransform: 'none', borderRadius: 2, bgcolor: '#6c63ff', '&:hover': { bgcolor: '#5a52d5' } }}>
+                <Button size="small" startIcon={<AddIcon />} variant="contained" onClick={() => navigate(`/doctor/${user?.id}/appointments`)} sx={{ textTransform: 'none', borderRadius: 2, bgcolor: '#6c63ff', '&:hover': { bgcolor: '#5a52d5' } }}>
                   Add New
                 </Button>
               </Box>
@@ -919,7 +931,13 @@ const DoctorDashboard = ({ user }) => {
                           </Box>
                         </TableCell>
                         <TableCell>
-                          {(appt.appointment_source === 'department' || appt.department_id) ? (
+                          {(appt.appointment_source === 'careplan' || appt.care_plan_id) ? (
+                            <Chip
+                              label={`Care Plan: ${appt.care_plan_name || '#' + appt.care_plan_id}`}
+                              size="small"
+                              sx={{ height: 20, fontSize: '0.62rem', bgcolor: '#f0eeff', color: '#6c63ff', fontWeight: 600 }}
+                            />
+                          ) : (appt.appointment_source === 'department' || appt.department_id) ? (
                             <Typography variant="caption" sx={{ fontSize: '0.72rem', color: '#0984e3', fontWeight: 600, lineHeight: 1.4 }}>
                               {[appt.hospital_name, appt.department_name].filter(Boolean).join(' › ') || '—'}
                             </Typography>
@@ -1101,7 +1119,7 @@ const DoctorDashboard = ({ user }) => {
                     sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#fff0ed', color: '#e17055', fontWeight: 700 }} />
                 )}
               </Box>
-              <Button size="small" onClick={() => navigate('/appointments')} sx={{ textTransform: 'none', color: '#6c63ff', fontWeight: 600 }}>
+              <Button size="small" onClick={() => navigate(`/doctor/${user?.id}/appointments`)} sx={{ textTransform: 'none', color: '#6c63ff', fontWeight: 600 }}>
                 See All
               </Button>
             </Box>
@@ -1332,6 +1350,7 @@ const DoctorDashboard = ({ user }) => {
 const PatientDashboard = ({ user }) => {
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
+  const [enrollments, setEnrollments] = useState([]);
   const [records, setRecords] = useState([]);
   const [providers, setProviders] = useState([]);
   const [transactions, setTransactions] = useState([]);
@@ -1342,6 +1361,7 @@ const PatientDashboard = ({ user }) => {
   const [patientProcessingId, setPatientProcessingId] = useState(null);
   const [chatAppt, setChatAppt] = useState(null);
   const [unreadCounts, setUnreadCounts] = useState({});
+  const [uploadDocOpen, setUploadDocOpen] = useState(false);
 
   const fetchUnreadCounts = async () => {
     try {
@@ -1371,21 +1391,23 @@ const PatientDashboard = ({ user }) => {
 
   const loadAllData = async () => {
     setLoading(true);
-    const [apptRes, recRes, provRes, billRes] = await Promise.allSettled([
+    const [apptRes, recRes, provRes, billRes, enrRes] = await Promise.allSettled([
       api.get('/appointments', { params: { patientId: user?.id } }),
       api.get('/medical-records', { params: { patientId: user?.id } }),
       api.get('/providers', { params: { type: 'doctor' } }),
       api.get('/billing/transactions', { params: { userId: user?.id } }),
+      api.get('/care-plans/my/enrollments'),
     ]);
     if (apptRes.status === 'fulfilled') setAppointments(apptRes.value.data?.appointments || []);
     if (recRes.status === 'fulfilled') setRecords(recRes.value.data?.records || []);
     if (provRes.status === 'fulfilled') setProviders(provRes.value.data?.providers || []);
     if (billRes.status === 'fulfilled') setTransactions(billRes.value.data?.transactions || []);
+    if (enrRes.status === 'fulfilled') setEnrollments(Array.isArray(enrRes.value.data) ? enrRes.value.data : []);
     setLoading(false);
   };
 
-  // Vitals from most recent record
-  const latestVitals = records.length > 0 ? records[0]?.vitals?.[0] || null : null;
+  // Vitals from most recent record that actually has vitals
+  const latestVitals = records.find((r) => r.vitals?.length > 0)?.vitals[0] || null;
   const hr = latestVitals?.hr || null;
   const bpValue = latestVitals?.bp || null;
   const spo2 = latestVitals?.spo2 || null;
@@ -1407,7 +1429,12 @@ const PatientDashboard = ({ user }) => {
     .slice(0, 3);
 
   const pastAppts = appointments
-    .filter((a) => ['served', 'completed', 'discharged', 'cancelled'].includes((a.status || '').toLowerCase()))
+    .filter((a) => ['served', 'completed', 'discharged', 'cancelled', 'no-show'].includes((a.status || '').toLowerCase()))
+    .sort((a, b) => {
+      const da = a.appointment_date || a.scheduled_date || a.date || '';
+      const db = b.appointment_date || b.scheduled_date || b.date || '';
+      return new Date(db) - new Date(da);
+    })
     .slice(0, 3);
 
   // Week calendar – Mon-Sun of current week
@@ -1470,6 +1497,12 @@ const PatientDashboard = ({ user }) => {
           onBooked={() => { setBookOpen(false); loadAllData(); }}
         />
       )}
+      <UploadDocDialog
+        open={uploadDocOpen}
+        patientId={user?.id}
+        onClose={() => setUploadDocOpen(false)}
+        onSuccess={() => {}}
+      />
       <AppointmentChat
         open={Boolean(chatAppt)}
         onClose={() => setChatAppt(null)}
@@ -1495,11 +1528,14 @@ const PatientDashboard = ({ user }) => {
             <Divider sx={{ my: 1.5 }} />
             <Stack spacing={0.25} alignItems="stretch">
               {[
-                { icon: <EventIcon fontSize="small" />,       label: 'My Appointments', path: '/appointments' },
-                { icon: <FavoriteBorderIcon fontSize="small" />, label: 'Favourites',    path: '/providers'    },
-                { icon: <DescriptionIcon fontSize="small" />, label: 'Medical Records', path: '/records'      },
-                { icon: <PaymentIcon fontSize="small" />,     label: 'Invoices',        path: '/billing'      },
-                { icon: <MonitorHeartIcon fontSize="small" />,label: 'Vitals',          path: '/records'      },
+                { icon: <EventIcon fontSize="small" />,          label: 'My Appointments', path: '/appointments'    },
+                { icon: <FavoriteBorderIcon fontSize="small" />, label: 'Favourites',    path: '/providers'       },
+                { icon: <DescriptionIcon fontSize="small" />,    label: 'Medical Records',path: '/records'         },
+                { icon: <ScienceIcon fontSize="small" />,        label: 'Lab Tests',      path: '/lab-consent'     },
+                { icon: <PaymentIcon fontSize="small" />,        label: 'Invoices',       path: '/billing'         },
+                { icon: <MonitorHeartIcon fontSize="small" />,   label: 'Vitals',         path: '/vitals'          },
+                { icon: <LocalPharmacyIcon fontSize="small" />,  label: 'Prescriptions',  path: '/prescriptions'   },
+                { icon: <CardMembershipIcon fontSize="small" />, label: 'Care Plans',     path: `/patient/${user.id}/careplan` },
               ].map((item) => (
                 <Button
                   key={item.label}
@@ -1518,13 +1554,41 @@ const PatientDashboard = ({ user }) => {
                 </Button>
               ))}
             </Stack>
+            <Divider sx={{ my: 1.5 }} />
+            <Button
+              fullWidth
+              variant="outlined"
+              color="primary"
+              startIcon={<CloudUploadIcon />}
+              onClick={() => setUploadDocOpen(true)}
+              sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+            >
+              Upload Document
+            </Button>
           </Paper>
         </Grid>
 
         {/* ── CENTER COLUMN ── */}
         <Grid item xs={12} md={6}>
           {/* Book button */}
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2, gap: 1.5, flexWrap: 'wrap' }}>
+            <Button
+              variant="contained"
+              color="error"
+              startIcon={<AirportShuttleIcon />}
+              onClick={() => navigate('/emergency-flow')}
+              sx={{
+                borderRadius: 2, fontWeight: 700, bgcolor: '#C62828',
+                '&:hover': { bgcolor: '#B71C1C' },
+                animation: 'emergencePulse 2s ease-in-out infinite',
+                '@keyframes emergencePulse': {
+                  '0%, 100%': { boxShadow: '0 0 0 0 rgba(198,40,40,0.4)' },
+                  '50%':       { boxShadow: '0 0 0 8px rgba(198,40,40,0)' },
+                },
+              }}
+            >
+              🚨 Emergency Care
+            </Button>
             <Button
               variant="contained"
               startIcon={<CalendarTodayIcon />}
@@ -1649,6 +1713,47 @@ const PatientDashboard = ({ user }) => {
               </Button>
             </Box>
 
+            {/* Active Care Plan Enrollments */}
+            {enrollments.filter((e) => (e.status || 'pending') !== 'cancelled').length > 0 && (
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ mb: 1, display: 'block', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Care Plan Subscriptions
+                </Typography>
+                <Stack spacing={1}>
+                  {enrollments.filter((e) => (e.status || 'pending') !== 'cancelled').map((enr) => (
+                    <Box
+                      key={`enr-${enr.id}`}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1.5, borderRadius: 2.5, bgcolor: '#f0eeff', border: '1px solid #d0c4ff', cursor: 'pointer' }}
+                      onClick={() => navigate(`/patient/${user.id}/careplan`)}
+                    >
+                      <Avatar sx={{ bgcolor: '#6c63ff', color: 'white', width: 40, height: 40 }}>
+                        <CardMembershipIcon fontSize="small" />
+                      </Avatar>
+                      <Box flex={1} minWidth={0}>
+                        <Typography variant="subtitle2" fontWeight={700} noWrap>{enr.plan_name}</Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          Care Plan &middot; {enr.tier ? enr.tier.charAt(0).toUpperCase() + enr.tier.slice(1) : ''} Tier
+                        </Typography>
+                        <Typography variant="caption" color="primary" fontWeight={600}>
+                          Enrolled {enr.enrolled_at ? format(parseISO(enr.enrolled_at), 'dd MMM yyyy') : ''}
+                        </Typography>
+                      </Box>
+                      <Chip
+                        label={enr.status || 'pending'}
+                        size="small"
+                        sx={{
+                          height: 18, fontSize: '0.62rem', fontWeight: 700,
+                          bgcolor: enr.status === 'active' ? '#e8f5e9' : '#fff8e1',
+                          color: enr.status === 'active' ? '#2e7d32' : '#f59e0b',
+                        }}
+                      />
+                    </Box>
+                  ))}
+                </Stack>
+                <Divider sx={{ my: 2 }} />
+              </Box>
+            )}
+
             {/* Week calendar */}
             <Box sx={{ display: 'flex', gap: 0.75, mb: 2.5, overflowX: 'auto', pb: 0.5 }}>
               {weekDays.map((day, i) => {
@@ -1657,14 +1762,17 @@ const PatientDashboard = ({ user }) => {
                 return (
                   <Box
                     key={i}
+                    onClick={() => navigate('/appointments')}
                     sx={{
                       flex: '1 0 40px',
                       minWidth: 40,
                       textAlign: 'center',
                       p: 1,
                       borderRadius: 2.5,
-                      bgcolor: isT ? 'primary.main' : 'grey.100',
-                      color: isT ? 'white' : 'text.secondary',
+                      bgcolor: isT ? 'primary.main' : hasAppt ? '#e3f2fd' : 'grey.100',
+                      color: isT ? 'white' : hasAppt ? 'primary.main' : 'text.secondary',
+                      cursor: 'pointer',
+                      '&:hover': { opacity: 0.8, transform: 'scale(1.05)', transition: 'all 0.15s' },
                     }}
                   >
                     <Typography variant="caption" display="block" fontWeight={600}>{format(day, 'EEE')}</Typography>
@@ -1684,10 +1792,20 @@ const PatientDashboard = ({ user }) => {
               <Stack spacing={1.5}>
                 {upcomingAppts.map((appt) => {
                   const apptDate = appt.appointment_date || appt.scheduled_date || appt.date;
+                  const st = (appt.status || '').toLowerCase();
+                  const filterParam = st === 'cancelled' ? 'cancelled' : ['served','completed','discharged','no-show'].includes(st) ? 'served' : 'upcoming';
+                  const chipColor = st === 'scheduled' || st === 'confirmed' ? { bg: '#e8f5e9', color: '#2e7d32' }
+                    : st === 'proposed' ? { bg: '#e3f2fd', color: '#1976d2' }
+                    : st === 'admitted' ? { bg: '#ede7f6', color: '#6a1b9a' }
+                    : st === 'served' || st === 'completed' || st === 'discharged' ? { bg: '#e8f5e9', color: '#00796b' }
+                    : st === 'cancelled' ? { bg: '#fdecea', color: '#c62828' }
+                    : st === 'no-show' ? { bg: '#fff8e1', color: '#e65100' }
+                    : { bg: '#fff8e1', color: '#f59e0b' };
                   return (
                     <Box
                       key={appt.id}
-                      sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1.5, borderRadius: 2.5, border: '1px solid', borderColor: 'grey.200' }}
+                      onClick={() => navigate(`/appointments?filter=${filterParam}&apptId=${appt.id}`)}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1.5, borderRadius: 2.5, border: '1px solid', borderColor: 'grey.200', cursor: 'pointer', '&:hover': { bgcolor: 'grey.50', borderColor: 'primary.light' } }}
                     >
                       <Avatar sx={{ bgcolor: '#e3f2fd', color: 'primary.main', width: 44, height: 44 }}>
                         <LocalHospitalIcon />
@@ -1700,11 +1818,7 @@ const PatientDashboard = ({ user }) => {
                           <Chip
                             label={appt.status || 'pending'}
                             size="small"
-                            sx={{
-                              height: 16, fontSize: '0.6rem', fontWeight: 700,
-                              bgcolor: appt.status === 'scheduled' ? '#e8f5e9' : appt.status === 'proposed' ? '#e3f2fd' : '#fff8e1',
-                              color: appt.status === 'scheduled' ? '#2e7d32' : appt.status === 'proposed' ? '#1976d2' : '#f59e0b',
-                            }}
+                            sx={{ height: 16, fontSize: '0.6rem', fontWeight: 700, bgcolor: chipColor.bg, color: chipColor.color }}
                           />
                         </Box>
                         <Typography variant="caption" color="text.secondary" display="block">
@@ -1716,7 +1830,7 @@ const PatientDashboard = ({ user }) => {
                       </Box>
                       <Stack direction="row" spacing={0.75} flexShrink={0}>
                         <Tooltip title="Chat with doctor">
-                          <IconButton size="small" onClick={() => setChatAppt(appt)}
+                          <IconButton size="small" onClick={(e) => { e.stopPropagation(); setChatAppt(appt); }}
                             sx={{ bgcolor: unreadCounts[appt.id] ? '#fdecea' : '#e3f2fd', color: unreadCounts[appt.id] ? '#e17055' : 'primary.main', borderRadius: 2 }}>
                             <Badge badgeContent={unreadCounts[appt.id] || 0} color="error" max={9}
                               sx={{ '& .MuiBadge-badge': { fontSize: '0.55rem', minWidth: 14, height: 14 } }}>
@@ -1725,7 +1839,7 @@ const PatientDashboard = ({ user }) => {
                           </IconButton>
                         </Tooltip>
                         <Tooltip title="Video Attend">
-                          <IconButton size="small" sx={{ bgcolor: '#e8f5e9', color: 'success.main', borderRadius: 2 }}>
+                          <IconButton size="small" onClick={(e) => e.stopPropagation()} sx={{ bgcolor: '#e8f5e9', color: 'success.main', borderRadius: 2 }}>
                             <VideocamIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
@@ -1749,10 +1863,23 @@ const PatientDashboard = ({ user }) => {
               <Typography variant="body2" color="text.secondary">No notifications</Typography>
             ) : (
               <Stack divider={<Divider flexItem />}>
-                {appointments.slice(0, 4).map((appt) => {
+                {[...appointments]
+                  .sort((a, b) => {
+                    const da = a.appointment_date || a.scheduled_date || a.date || '';
+                    const db = b.appointment_date || b.scheduled_date || b.date || '';
+                    return new Date(db) - new Date(da);
+                  })
+                  .slice(0, 4)
+                  .map((appt) => {
                   const apptDate = appt.appointment_date || appt.scheduled_date || appt.date;
+                  const st = (appt.status || '').toLowerCase();
+                  const filterParam = st === 'cancelled' ? 'cancelled' : ['served','completed','discharged','no-show'].includes(st) ? 'served' : 'upcoming';
                   return (
-                    <Box key={appt.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25 }}>
+                    <Box
+                      key={appt.id}
+                      onClick={() => navigate(`/appointments?filter=${filterParam}&apptId=${appt.id}`)}
+                      sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, cursor: 'pointer', borderRadius: 1.5, mx: -0.5, px: 0.5, '&:hover': { bgcolor: 'grey.50' } }}
+                    >
                       <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'primary.main', flexShrink: 0 }} />
                       <Box flex={1} minWidth={0}>
                         <Typography variant="body2">
@@ -1765,7 +1892,7 @@ const PatientDashboard = ({ user }) => {
                       <Chip
                         label={appt.status || 'Scheduled'}
                         size="small"
-                        color={appt.status === 'cancelled' ? 'error' : (appt.status === 'served' || appt.status === 'completed') ? 'success' : 'primary'}
+                        color={st === 'cancelled' ? 'error' : (st === 'served' || st === 'completed') ? 'success' : st === 'no-show' ? 'warning' : 'primary'}
                         variant="outlined"
                       />
                     </Box>
@@ -1797,7 +1924,7 @@ const PatientDashboard = ({ user }) => {
                     sx={{
                       width: '100%',
                       height: `${barHeights[analyticsTab][i]}%`,
-                      bgcolor: i === new Date().getDay() % 7 ? 'primary.main' : 'primary.100',
+                      bgcolor: i === new Date().getDay() % 7 ? 'primary.main' : '#bbdefb',
                       borderRadius: '3px 3px 0 0',
                     }}
                   />
@@ -1821,6 +1948,8 @@ const PatientDashboard = ({ user }) => {
               <Stack spacing={1.5}>
                 {pastAppts.map((appt) => {
                   const apptDate = appt.appointment_date || appt.scheduled_date || appt.date;
+                  const apptRef = appt.appointment_id || `#${appt.id}`;
+                  const filterParam = (appt.status || '').toLowerCase() === 'cancelled' ? 'cancelled' : 'served';
                   return (
                     <Box key={appt.id} sx={{ p: 1.5, borderRadius: 2, border: '1px solid', borderColor: 'grey.200' }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -1828,6 +1957,9 @@ const PatientDashboard = ({ user }) => {
                           <LocalHospitalIcon fontSize="small" />
                         </Avatar>
                         <Box minWidth={0} flex={1}>
+                          <Typography variant="caption" sx={{ color: '#1565c0', fontWeight: 700, fontFamily: 'monospace', display: 'block', lineHeight: 1.2 }}>
+                            {apptRef}
+                          </Typography>
                           <Typography variant="body2" fontWeight={700} noWrap>
                             {appt.doctor_name || appt.doctorName || 'Doctor'}
                           </Typography>
@@ -1847,10 +1979,10 @@ const PatientDashboard = ({ user }) => {
                       </Box>
                       <Button
                         size="small" variant="outlined" fullWidth
-                        onClick={() => navigate('/appointments')}
+                        onClick={() => navigate(`/appointments?filter=${filterParam}&apptId=${appt.id}`)}
                         sx={{ textTransform: 'none', borderRadius: 2, fontSize: '0.72rem' }}
                       >
-                        View Details
+                        View Details — {apptRef}
                       </Button>
                     </Box>
                   );
