@@ -203,7 +203,7 @@ const userMsg = (text) => ({ id: ++_msgId, role: 'user',      text });
 // â”€â”€â”€ component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const SymptomBookingBot = ({ departmentId, departmentName } = {}) => {
   const { user } = useAuth();
-  const [open, setOpen]           = useState(true);
+  const [open, setOpen]           = useState(false);
 
   // conversation
   const [phase, setPhase]         = useState('init');
