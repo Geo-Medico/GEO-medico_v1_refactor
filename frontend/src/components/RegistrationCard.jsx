@@ -82,7 +82,7 @@ const RegistrationCard = ({ open, onClose }) => {
     const svgHtml = svgEl ? svgEl.outerHTML : '';
 
     const cardHtml = `
-      <div style="font-family:Arial,sans-serif;width:320px;border:1.5px solid #1976d2;border-radius:10px;overflow:hidden;box-shadow:0 2px 12px rgba(25,118,210,0.15);">
+      <div style="font-family:Arial,sans-serif;width:340px;border:1.5px solid #1976d2;border-radius:10px;overflow:hidden;box-shadow:0 2px 12px rgba(25,118,210,0.15);">
         <!-- Header -->
         <div style="background:#1976d2;padding:12px 16px;display:flex;align-items:center;gap:12px;">
           <div style="width:40px;height:40px;border-radius:50%;background:white;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
@@ -113,9 +113,9 @@ const RegistrationCard = ({ open, onClose }) => {
         </div>
         <hr style="margin:0 16px;border:none;border-top:1px solid #e0e0e0;"/>
         <!-- QR Code -->
-        <div style="display:flex;flex-direction:column;align-items:center;padding:12px;">
-          ${svgHtml}
-          <div style="font-size:8px;color:#888;margin-top:4px;letter-spacing:0.5px;">Scan to login instantly · No password required</div>
+        <div style="display:flex;flex-direction:column;align-items:center;padding:16px 12px 12px;">
+          <div style="line-height:0;">${svgHtml.replace('<svg ', '<svg width="180" height="180" ')}</div>
+          <div style="font-size:8px;color:#888;margin-top:6px;letter-spacing:0.5px;">Scan to login instantly · No password required</div>
         </div>
         <!-- Footer -->
         <div style="background:#1976d2;padding:6px 16px;text-align:center;">
@@ -124,16 +124,17 @@ const RegistrationCard = ({ open, onClose }) => {
       </div>
     `;
 
-    const w = window.open('', '_blank', 'width=480,height=700');
+    const w = window.open('', '_blank', 'width=520,height=760');
     w.document.write(`
       <html>
         <head>
           <title>Registration Card – ${regNo}</title>
           <style>
             body { margin: 24px; background: #f5f5f5; display:flex; align-items:center; justify-content:center; }
+            svg { display:block; }
             @media print {
               body { margin: 0; background: white; }
-              @page { size: 90mm 140mm; margin: 4mm; }
+              @page { size: 90mm 160mm; margin: 4mm; }
             }
           </style>
         </head>
@@ -273,14 +274,14 @@ const RegistrationCard = ({ open, onClose }) => {
                 {cardToken ? (
                   <Tooltip title="Scan to log in instantly — no password needed" placement="top">
                     <Box sx={{ cursor: 'default' }}>
-                      <QRCodeSVG value={scanUrl} size={90} level="M" includeMargin />
+                      <QRCodeSVG value={scanUrl} size={180} level="L" includeMargin />
                     </Box>
                   </Tooltip>
                 ) : (
                   <Box
                     sx={{
-                      width: 90,
-                      height: 90,
+                      width: 180,
+                      height: 180,
                       bgcolor: '#f0f0f0',
                       display: 'flex',
                       alignItems: 'center',
