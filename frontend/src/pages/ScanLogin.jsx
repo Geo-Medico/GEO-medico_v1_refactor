@@ -37,7 +37,18 @@ const ScanLogin = () => {
         localStorage.setItem('token', jwt);
         localStorage.setItem('user', JSON.stringify(user));
         setUser(user); // update AuthContext
-        navigate(`/patient/${user.id}/dashboard`, { replace: true });
+        // Route to the appropriate dashboard based on role
+        const roleRoutes = {
+          patient: `/patient/${user.id}/dashboard`,
+          doctor: '/appointments',
+          nurse: '/nurse-dashboard',
+          hospital: '/hospital-admin',
+          staff: '/dept-appointments',
+          admin: '/admin/users',
+          virtualcare_admin: '/virtual-care/admin',
+          virtualhome_admin: '/virtual-care/admin',
+        };
+        navigate(roleRoutes[user.role] || '/', { replace: true });
       })
       .catch((err) => {
         setErrorMsg(

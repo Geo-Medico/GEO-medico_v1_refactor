@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
-  Container,
   Box,
+  Container,
   TextField,
   Button,
   Typography,
-  Paper,
   Alert,
   MenuItem,
   Stack,
@@ -17,13 +16,36 @@ import {
   Chip,
   Divider,
   InputAdornment,
+  Checkbox,
+  Tooltip,
+  Tabs,
+  Tab,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  Avatar,
+  Card,
+  CardContent,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import PeopleRoundedIcon from '@mui/icons-material/PeopleRounded';
+import PersonAddRoundedIcon from '@mui/icons-material/PersonAddRounded';
+import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded';
+import HowToRegRoundedIcon from '@mui/icons-material/HowToRegRounded';
+import LocalHospitalRoundedIcon from '@mui/icons-material/LocalHospitalRounded';
+import MedicalServicesRoundedIcon from '@mui/icons-material/MedicalServicesRounded';
+import VpnKeyRoundedIcon from '@mui/icons-material/VpnKeyRounded';
+import AirportShuttleIcon from '@mui/icons-material/AirportShuttle';
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
+import CreditCardIcon from '@mui/icons-material/CreditCard';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import AdminRegistrationCard from '../components/AdminRegistrationCard';
 
 const AdminUsers = () => {
   const { user } = useAuth();
+  const [cardUser, setCardUser] = useState(null);
   const [allUsers, setAllUsers] = useState([]);
   const [providers, setProviders] = useState([]);
   const [nurses, setNurses] = useState([]);
@@ -41,6 +63,18 @@ const AdminUsers = () => {
   const [providerSearch, setProviderSearch] = useState('');
   const [providerTypeFilter, setProviderTypeFilter] = useState('');
   const [departments, setDepartments] = useState([]);
+  const [selectedProviderIds, setSelectedProviderIds] = useState(new Set());
+  const [bulkApproving, setBulkApproving] = useState(false);
+
+  // Manage-existing tab (0 = Edit Provider, 1 = Reset Credentials)
+  const [manageTab, setManageTab] = useState(0);
+
+  // Reset credentials state
+  const [resetCreds, setResetCreds] = useState({ identifier: '', newEmail: '', newPassword: '' });
+  const [resetCredsStatus, setResetCredsStatus] = useState({ type: '', message: '' });
+  const [resetCredsLoading, setResetCredsLoading] = useState(false);
+  const [resetCredsShowPw, setResetCredsShowPw] = useState(false);
+  const [driverStatus, setDriverStatus] = useState({ type: '', message: '' });
 
   const [formData, setFormData] = useState({
     email: '',
@@ -78,7 +112,7 @@ const AdminUsers = () => {
   ];
 
   useEffect(() => {
-    if (user?.role === 'admin') {
+    if (['admin','superadmin'].includes(user?.role)) {
       loadDoctorsAndProviders();
       loadDepartments();
       loadNurses();
@@ -131,9 +165,29 @@ const AdminUsers = () => {
     try {
       await api.patch(`/providers/${providerId}/reject`);
       setProviderApprovalStatus({ type: 'success', message: 'Provider request rejected.' });
+      setSelectedProviderIds((prev) => { const n = new Set(prev); n.delete(providerId); return n; });
       await loadPendingProviders();
     } catch (error) {
       setProviderApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to reject provider' });
+    }
+  };
+
+  const handleBulkApproveProviders = async () => {
+    if (selectedProviderIds.size === 0) return;
+    setBulkApproving(true);
+    setProviderApprovalStatus({ type: '', message: '' });
+    const ids = [...selectedProviderIds];
+    const results = await Promise.allSettled(ids.map((id) => api.patch(`/providers/${id}/approve`)));
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    const succeeded = ids.length - failed;
+    setSelectedProviderIds(new Set());
+    await loadPendingProviders();
+    await loadDoctorsAndProviders();
+    setBulkApproving(false);
+    if (failed === 0) {
+      setProviderApprovalStatus({ type: 'success', message: `${succeeded} provider${succeeded !== 1 ? 's' : ''} approved successfully.` });
+    } else {
+      setProviderApprovalStatus({ type: 'error', message: `${succeeded} approved, ${failed} failed.` });
     }
   };
 
@@ -275,6 +329,17 @@ const AdminUsers = () => {
     }
   };
 
+  const toggleDriverActive = async (driver) => {
+    setDriverStatus({ type: '', message: '' });
+    try {
+      await api.put(`/users/${driver.id}`, { isActive: !driver.is_active });
+      setAllUsers((prev) => prev.map((u) => u.id === driver.id ? { ...u, is_active: !driver.is_active } : u));
+      setDriverStatus({ type: 'success', message: `Driver ${!driver.is_active ? 'activated' : 'deactivated'} successfully.` });
+    } catch (err) {
+      setDriverStatus({ type: 'error', message: err.response?.data?.error || 'Failed to update driver status' });
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setStatus({ type: '', message: '' });
@@ -354,7 +419,7 @@ const AdminUsers = () => {
       !q ||
       (p.name || '').toLowerCase().includes(q) ||
       (p.email || '').toLowerCase().includes(q) ||
-      (p.specialization || '').toLowerCase().includes(q) ||
+      (p.specialization || '-').toLowerCase().includes(q) ||
       (p.city || '').toLowerCase().includes(q) ||
       (p.type || '').toLowerCase().includes(q);
     const matchesType = !providerTypeFilter || p.type === providerTypeFilter;
@@ -572,1010 +637,995 @@ const AdminUsers = () => {
     }
   };
 
+  const handleResetCredentials = async (e) => {
+    e.preventDefault();
+    if (!resetCreds.identifier.trim()) return;
+    if (!resetCreds.newEmail && !resetCreds.newPassword) {
+      setResetCredsStatus({ type: 'error', message: 'Provide a new email or new password (or both).' });
+      return;
+    }
+    setResetCredsLoading(true);
+    setResetCredsStatus({ type: '', message: '' });
+    try {
+      const payload = { identifier: resetCreds.identifier.trim() };
+      if (resetCreds.newEmail.trim()) payload.newEmail = resetCreds.newEmail.trim();
+      if (resetCreds.newPassword) payload.newPassword = resetCreds.newPassword;
+      const res = await api.post('/users/admin-reset-credentials', payload);
+      const u = res.data?.user;
+      setResetCredsStatus({ type: 'success', message: `Updated credentials for ${u?.name || u?.email} (${u?.role}).` });
+      setResetCreds({ identifier: '', newEmail: '', newPassword: '' });
+      await loadDoctorsAndProviders();
+    } catch (error) {
+      setResetCredsStatus({ type: 'error', message: error.response?.data?.error || error.response?.data?.errors?.[0]?.msg || 'Failed to update credentials.' });
+    } finally {
+      setResetCredsLoading(false);
+    }
+  };
+
+  const getRoleColor = (role) => {
+    const map = {
+      doctor:            { bgcolor: '#E3F2FD', color: '#1565C0' },
+      patient:           { bgcolor: '#E8F5E9', color: '#2E7D32' },
+      hospital:          { bgcolor: '#F3E5F5', color: '#6A1B9A' },
+      nurse:             { bgcolor: '#E0F2F1', color: '#00695C' },
+      lab:               { bgcolor: '#FFF3E0', color: '#E65100' },
+      lab_admin:         { bgcolor: '#FBE9E7', color: '#BF360C' },
+      admin:             { bgcolor: '#FFEBEE', color: '#B71C1C' },
+      staff:             { bgcolor: '#ECEFF1', color: '#37474F' },
+      virtualcare_admin: { bgcolor: '#FCE4EC', color: '#880E4F' },
+      virtualhome_admin: { bgcolor: '#E8EAF6', color: '#283593' },
+      pharmacy:          { bgcolor: '#F9FBE7', color: '#558B2F' },
+    };
+    return map[role] || { bgcolor: '#ECEFF1', color: '#37474F' };
+  };
+
   return (
-    <Container maxWidth="md">
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" gutterBottom>
-          Admin: Onboard Users
+    <Box sx={{ minHeight: '100vh', bgcolor: '#F0F4F8' }}>
+      {/* â”€â”€ Page Header â”€â”€ */}
+      <Box sx={{
+        background: 'linear-gradient(135deg, #1A237E 0%, #3949AB 100%)',
+        color: 'white',
+        px: { xs: 3, md: 5 },
+        py: { xs: 2.5, md: 3 },
+        boxShadow: '0 4px 24px rgba(26,35,126,0.3)',
+      }}>
+        <Typography variant="h4" fontWeight={800} letterSpacing={-0.5}>
+          User Management
         </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Signed in as {user?.email} ({user?.role})
+        <Typography variant="body2" sx={{ opacity: 0.7, mt: 0.5 }}>
+          Signed in as {user?.email}&nbsp;Â·&nbsp;{user?.role}
         </Typography>
       </Box>
 
-      <Paper sx={{ p: 4 }}>
-        <Typography variant="h6" gutterBottom>
-          Create a new user
-        </Typography>
-        {status.message && (
-          <Alert severity={status.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-            {status.message}
-          </Alert>
-        )}
-        <Box component="form" onSubmit={handleSubmit}>
-          <Stack spacing={2}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              {formData.role === 'hospital' ? (
-                <TextField
-                  required
-                  fullWidth
-                  label="Hospital Name"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                />
-              ) : (
-                <>
-                  <TextField
-                    required
-                    fullWidth
-                    label="First Name"
-                    name="firstName"
-                    value={formData.firstName}
-                    onChange={handleChange}
-                  />
-                  <TextField
-                    required
-                    fullWidth
-                    label="Last Name"
-                    name="lastName"
-                    value={formData.lastName}
-                    onChange={handleChange}
-                  />
-                </>
-              )}
-            </Stack>
-            <TextField
-              required
-              fullWidth
-              label="Email"
-              name="email"
-              type="email"
-              value={formData.email}
-              onChange={handleChange}
-            />
-            <TextField
-              required
-              fullWidth
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              value={formData.password}
-              onChange={handleChange}
-            />
-            <TextField
-              fullWidth
-              label="Phone"
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-            />
-            {formData.role === 'doctor' && (
-              <>
-                <TextField
-                  fullWidth
-                  label="Specialization"
-                  name="specialization"
-                  value={formData.specialization}
-                  onChange={handleChange}
-                />
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                  <TextField
-                    fullWidth
-                    label="City"
-                    name="city"
-                    value={formData.city}
-                    onChange={handleChange}
-                  />
-                  <TextField
-                    fullWidth
-                    label="State"
-                    name="state"
-                    value={formData.state}
-                    onChange={handleChange}
-                  />
-                </Stack>
-              </>
+      <Container maxWidth="lg" sx={{ py: 4 }}>
+        {/* â”€â”€ Stat Cards â”€â”€ */}
+        <Box sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' },
+          gap: 2,
+          mb: 4,
+        }}>
+          <Card elevation={0} sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #E3F2FD, #BBDEFB)', border: '1px solid #90CAF9' }}>
+            <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
+              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                <Avatar sx={{ width: 32, height: 32, bgcolor: '#1565C0' }}>
+                  <PeopleRoundedIcon sx={{ fontSize: 18 }} />
+                </Avatar>
+                <Typography variant="caption" color="#1565C0" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Total Users</Typography>
+              </Stack>
+              <Typography variant="h4" fontWeight={800} color="#0D47A1">{allUsers.length}</Typography>
+            </CardContent>
+          </Card>
+
+          <Card elevation={0} sx={{ borderRadius: 3, background: 'linear-gradient(135deg, #E8F5E9, #C8E6C9)', border: '1px solid #A5D6A7' }}>
+            <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
+              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                <Avatar sx={{ width: 32, height: 32, bgcolor: '#2E7D32' }}>
+                  <MedicalServicesRoundedIcon sx={{ fontSize: 18 }} />
+                </Avatar>
+                <Typography variant="caption" color="#2E7D32" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Providers</Typography>
+              </Stack>
+              <Typography variant="h4" fontWeight={800} color="#1B5E20">{providers.length}</Typography>
+            </CardContent>
+          </Card>
+
+          <Card elevation={0} sx={{ borderRadius: 3, background: pendingUsers.length > 0 ? 'linear-gradient(135deg, #FFF8E1, #FFECB3)' : 'linear-gradient(135deg, #F5F5F5, #EEEEEE)', border: `1px solid ${pendingUsers.length > 0 ? '#FFD54F' : '#E0E0E0'}` }}>
+            <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
+              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                <Avatar sx={{ width: 32, height: 32, bgcolor: pendingUsers.length > 0 ? '#F57F17' : '#9E9E9E' }}>
+                  <HowToRegRoundedIcon sx={{ fontSize: 18 }} />
+                </Avatar>
+                <Typography variant="caption" color={pendingUsers.length > 0 ? '#F57F17' : '#9E9E9E'} fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Pending Users</Typography>
+              </Stack>
+              <Typography variant="h4" fontWeight={800} color={pendingUsers.length > 0 ? '#E65100' : '#9E9E9E'}>{pendingUsers.length}</Typography>
+            </CardContent>
+          </Card>
+
+          <Card elevation={0} sx={{ borderRadius: 3, background: pendingProviders.length > 0 ? 'linear-gradient(135deg, #FBE9E7, #FFCCBC)' : 'linear-gradient(135deg, #F5F5F5, #EEEEEE)', border: `1px solid ${pendingProviders.length > 0 ? '#FF8A65' : '#E0E0E0'}` }}>
+            <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
+              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                <Avatar sx={{ width: 32, height: 32, bgcolor: pendingProviders.length > 0 ? '#BF360C' : '#9E9E9E' }}>
+                  <BadgeRoundedIcon sx={{ fontSize: 18 }} />
+                </Avatar>
+                <Typography variant="caption" color={pendingProviders.length > 0 ? '#BF360C' : '#9E9E9E'} fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Pending Providers</Typography>
+              </Stack>
+              <Typography variant="h4" fontWeight={800} color={pendingProviders.length > 0 ? '#BF360C' : '#9E9E9E'}>{pendingProviders.length}</Typography>
+            </CardContent>
+          </Card>
+        </Box>
+
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        {/* 1 Â· CREATE NEW USER                                             */}
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <Accordion defaultExpanded disableGutters elevation={0} sx={{
+          mb: 2, borderRadius: '12px !important', overflow: 'hidden',
+          border: '1px solid #C5CAE9', '&:before': { display: 'none' },
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{
+            px: 3, py: 1.5,
+            background: 'linear-gradient(135deg, #E8EAF6 0%, #EDE7F6 100%)',
+            '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5, my: 0.5 },
+          }}>
+            <Avatar sx={{ width: 36, height: 36, bgcolor: '#3949AB' }}>
+              <PersonAddRoundedIcon sx={{ fontSize: 20 }} />
+            </Avatar>
+            <Box>
+              <Typography fontWeight={700} color="#1A237E" fontSize={15}>Create New User</Typography>
+              <Typography variant="caption" color="text.secondary">Onboard patients, doctors, hospitals, labs and more</Typography>
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 3, py: 3, bgcolor: 'white' }}>
+            {status.message && (
+              <Alert severity={status.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>{status.message}</Alert>
             )}
-            <TextField
-              required
-              fullWidth
-              select
-              label="Role"
-              name="role"
-              value={formData.role}
-              onChange={handleChange}
-            >
-              <MenuItem value="patient">Patient</MenuItem>
-              <MenuItem value="doctor">Doctor</MenuItem>
-              <MenuItem value="nurse">Nurse</MenuItem>
-              <MenuItem value="hospital">Hospital</MenuItem>
-              <MenuItem value="staff">Staff</MenuItem>
-              <MenuItem value="admin">Admin</MenuItem>
-              <MenuItem value="virtualcare_admin">Virtual Care Admin</MenuItem>
-              <MenuItem value="virtualhome_admin">Virtual Home Admin</MenuItem>
-            </TextField>
-            {SINGLETON_ROLES.includes(formData.role) && singletonRoleTaken[formData.role] && (
-              <Alert severity="warning">
-                {formData.role === 'admin' ? 'Super Admin'
-                  : formData.role === 'virtualcare_admin' ? 'Virtual Care Admin'
-                  : 'Virtual Home Admin'} already exists. Only one account is allowed for this role.
+
+            <Box component="form" onSubmit={handleSubmit}>
+              <Stack spacing={2}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  {formData.role === 'hospital' ? (
+                    <TextField required fullWidth label="Hospital Name" name="name" value={formData.name} onChange={handleChange} />
+                  ) : (
+                    <>
+                      <TextField required fullWidth label="First Name" name="firstName" value={formData.firstName} onChange={handleChange} />
+                      <TextField required fullWidth label="Last Name" name="lastName" value={formData.lastName} onChange={handleChange} />
+                    </>
+                  )}
+                </Stack>
+                <TextField required fullWidth label="Email" name="email" type="email" value={formData.email} onChange={handleChange} />
+                <TextField required fullWidth label="Password" name="password" type="password" autoComplete="current-password" value={formData.password} onChange={handleChange} />
+                <TextField fullWidth label="Phone" name="phone" value={formData.phone} onChange={handleChange} />
+                {formData.role === 'doctor' && (
+                  <>
+                    <TextField fullWidth label="Specialization" name="specialization" value={formData.specialization} onChange={handleChange} />
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <TextField fullWidth label="City" name="city" value={formData.city} onChange={handleChange} />
+                      <TextField fullWidth label="State" name="state" value={formData.state} onChange={handleChange} />
+                    </Stack>
+                  </>
+                )}
+                <TextField required fullWidth select label="Role" name="role" value={formData.role} onChange={handleChange}>
+                  <MenuItem value="patient">Patient</MenuItem>
+                  <MenuItem value="doctor">Doctor</MenuItem>
+                  <MenuItem value="nurse">Nurse</MenuItem>
+                  <MenuItem value="hospital">Hospital</MenuItem>
+                  <MenuItem value="staff">Staff</MenuItem>
+                  <MenuItem value="lab">Diagnostic Lab</MenuItem>
+                  <MenuItem value="lab_admin">Lab Admin</MenuItem>
+                  <MenuItem value="admin">Admin</MenuItem>
+                  <MenuItem value="virtualcare_admin">Virtual Care Admin</MenuItem>
+                  <MenuItem value="virtualhome_admin">Virtual Home Admin</MenuItem>
+                </TextField>
+                {SINGLETON_ROLES.includes(formData.role) && singletonRoleTaken[formData.role] && (
+                  <Alert severity="warning">
+                    {formData.role === 'admin' ? 'Super Admin' : formData.role === 'virtualcare_admin' ? 'Virtual Care Admin' : 'Virtual Home Admin'} already exists. Only one account is allowed for this role.
+                  </Alert>
+                )}
+                {formData.role === 'hospital' && (
+                  <>
+                    <TextField fullWidth label="Address" name="address" value={formData.address} onChange={handleChange} />
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <TextField fullWidth label="Registration Number" name="registrationNumber" value={formData.registrationNumber} onChange={handleChange} />
+                      <TextField fullWidth label="Years of Service" name="yearsOfService" type="number" value={formData.yearsOfService} onChange={handleChange} />
+                    </Stack>
+                    <TextField select fullWidth label="Service Lines / Departments"
+                      SelectProps={{ multiple: true, value: formData.departmentIds, onChange: handleDepartmentChange }}
+                      helperText="Choose all that apply">
+                      {departments.map((d) => (
+                        <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                      ))}
+                    </TextField>
+                  </>
+                )}
+                <Button type="submit" variant="contained" sx={{ alignSelf: 'flex-start', px: 4, borderRadius: 2 }}
+                  disabled={submitting || (SINGLETON_ROLES.includes(formData.role) && singletonRoleTaken[formData.role])}>
+                  {submitting ? 'Creating...' : 'Create User'}
+                </Button>
+              </Stack>
+            </Box>
+          </AccordionDetails>
+        </Accordion>
+
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        {/* 2 Â· PENDING PROVIDER APPROVALS                                  */}
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <Accordion defaultExpanded={pendingProviders.length > 0} disableGutters elevation={0} sx={{
+          mb: 2, borderRadius: '12px !important', overflow: 'hidden',
+          border: `1px solid ${pendingProviders.length > 0 ? '#FFAB91' : '#CFD8DC'}`,
+          '&:before': { display: 'none' },
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{
+            px: 3, py: 1.5,
+            background: pendingProviders.length > 0
+              ? 'linear-gradient(135deg, #FBE9E7 0%, #FFCCBC 100%)'
+              : 'linear-gradient(135deg, #FAFAFA 0%, #F5F5F5 100%)',
+            '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5, my: 0.5 },
+          }}>
+            <Avatar sx={{ width: 36, height: 36, bgcolor: pendingProviders.length > 0 ? '#BF360C' : '#9E9E9E' }}>
+              <BadgeRoundedIcon sx={{ fontSize: 20 }} />
+            </Avatar>
+            <Box sx={{ flex: 1 }}>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Typography fontWeight={700} color={pendingProviders.length > 0 ? '#BF360C' : 'text.primary'} fontSize={15}>
+                  Pending Provider Approvals
+                </Typography>
+                {pendingProviders.length > 0 && (
+                  <Chip label={pendingProviders.length} size="small" color="error" sx={{ height: 20, fontSize: 11 }} />
+                )}
+              </Stack>
+              <Typography variant="caption" color="text.secondary">Doctors and hospitals awaiting activation</Typography>
+            </Box>
+            {selectedProviderIds.size > 0 && (
+              <Tooltip title={`Approve all ${selectedProviderIds.size} selected providers`}>
+                <Button variant="contained" color="success" size="small"
+                  disabled={bulkApproving}
+                  onClick={(e) => { e.stopPropagation(); handleBulkApproveProviders(); }}
+                  sx={{ mr: 1, borderRadius: 2 }}>
+                  {bulkApproving ? 'Approving...' : `Approve Selected (${selectedProviderIds.size})`}
+                </Button>
+              </Tooltip>
+            )}
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 3, py: 2, bgcolor: 'white' }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Approve to make providers visible to patients.
+            </Typography>
+            {providerApprovalStatus.message && (
+              <Alert severity={providerApprovalStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                {providerApprovalStatus.message}
               </Alert>
             )}
-            {formData.role === 'hospital' && (
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
+                  <TableCell padding="checkbox">
+                    <Tooltip title={selectedProviderIds.size === pendingProviders.length && pendingProviders.length > 0 ? 'Deselect all' : 'Select all'}>
+                      <Checkbox size="small" disabled={pendingProviders.length === 0}
+                        checked={pendingProviders.length > 0 && selectedProviderIds.size === pendingProviders.length}
+                        indeterminate={selectedProviderIds.size > 0 && selectedProviderIds.size < pendingProviders.length}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedProviderIds(new Set(pendingProviders.map((p) => p.id)));
+                          else setSelectedProviderIds(new Set());
+                        }}
+                      />
+                    </Tooltip>
+                  </TableCell>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>Email</TableCell>
+                  <TableCell>Specialization</TableCell>
+                  <TableCell>Submitted</TableCell>
+                  <TableCell align="right">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {pendingProviders.map((p, idx) => (
+                  <TableRow key={p.id} hover selected={selectedProviderIds.has(p.id)}
+                    onClick={() => setSelectedProviderIds((prev) => { const n = new Set(prev); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })}
+                    sx={{ cursor: 'pointer', bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
+                    <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox size="small" checked={selectedProviderIds.has(p.id)}
+                        onChange={() => setSelectedProviderIds((prev) => { const n = new Set(prev); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{p.name}</TableCell>
+                    <TableCell>
+                      <Chip label={p.type} size="small" sx={{ ...getRoleColor(p.type), fontWeight: 600, fontSize: 11 }} />
+                    </TableCell>
+                    <TableCell>{p.email || 'â€”'}</TableCell>
+                    <TableCell>{p.specialization || '-'}</TableCell>
+                    <TableCell>{p.created_at ? new Date(p.created_at).toLocaleDateString() : 'â€”'}</TableCell>
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                      <Button size="small" variant="contained" color="success" sx={{ mr: 1, borderRadius: 2 }} onClick={() => handleApproveProvider(p.id)}>Approve</Button>
+                      <Button size="small" variant="outlined" color="error" sx={{ borderRadius: 2 }} onClick={() => handleRejectProvider(p.id)}>Reject</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {pendingProviders.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 3 }}>
+                      <Typography variant="body2" color="text.secondary">No pending provider applications.</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </AccordionDetails>
+        </Accordion>
+
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        {/* 3 Â· PENDING REGISTRATION APPROVALS                              */}
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <Accordion defaultExpanded={pendingUsers.length > 0} disableGutters elevation={0} sx={{
+          mb: 2, borderRadius: '12px !important', overflow: 'hidden',
+          border: `1px solid ${pendingUsers.length > 0 ? '#FFD54F' : '#CFD8DC'}`,
+          '&:before': { display: 'none' },
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{
+            px: 3, py: 1.5,
+            background: pendingUsers.length > 0
+              ? 'linear-gradient(135deg, #FFF8E1 0%, #FFECB3 100%)'
+              : 'linear-gradient(135deg, #FAFAFA 0%, #F5F5F5 100%)',
+            '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5, my: 0.5 },
+          }}>
+            <Avatar sx={{ width: 36, height: 36, bgcolor: pendingUsers.length > 0 ? '#F57F17' : '#9E9E9E' }}>
+              <HowToRegRoundedIcon sx={{ fontSize: 20 }} />
+            </Avatar>
+            <Box>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Typography fontWeight={700} color={pendingUsers.length > 0 ? '#E65100' : 'text.primary'} fontSize={15}>
+                  Pending Registration Approvals
+                </Typography>
+                {pendingUsers.length > 0 && (
+                  <Chip label={pendingUsers.length} size="small" color="warning" sx={{ height: 20, fontSize: 11 }} />
+                )}
+              </Stack>
+              <Typography variant="caption" color="text.secondary">Self-registered users awaiting activation</Typography>
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 3, py: 2, bgcolor: 'white' }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              New self-registered users cannot log in until approved here.
+            </Typography>
+            {approvalStatus.message && (
+              <Alert severity={approvalStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                {approvalStatus.message}
+              </Alert>
+            )}
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Email</TableCell>
+                  <TableCell>Role</TableCell>
+                  <TableCell>Registered</TableCell>
+                  <TableCell>Rejection Reason</TableCell>
+                  <TableCell align="right">Actions</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {pendingUsers.map((u, idx) => (
+                  <TableRow key={u.id} hover sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || 'â€”'}</TableCell>
+                    <TableCell>{u.email}</TableCell>
+                    <TableCell>
+                      <Chip label={u.role} size="small" sx={{ ...getRoleColor(u.role), fontWeight: 600, fontSize: 11 }} />
+                    </TableCell>
+                    <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : 'â€”'}</TableCell>
+                    <TableCell>
+                      <TextField size="small" placeholder="Optional reason" value={rejectReason[u.id] || ''}
+                        onChange={(e) => setRejectReason((prev) => ({ ...prev, [u.id]: e.target.value }))}
+                        sx={{ width: 180 }}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Button size="small" variant="contained" color="success" sx={{ mr: 1, borderRadius: 2 }} onClick={() => handleApprove(u.id)}>Approve</Button>
+                      <Button size="small" variant="outlined" color="error" sx={{ borderRadius: 2 }} onClick={() => handleReject(u.id)}>Reject</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {pendingUsers.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 3 }}>
+                      <Typography variant="body2" color="text.secondary">No pending registrations.</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </AccordionDetails>
+        </Accordion>
+
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        {/* 4 Â· MANAGE PROVIDERS                                            */}
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <Accordion defaultExpanded disableGutters elevation={0} sx={{
+          mb: 2, borderRadius: '12px !important', overflow: 'hidden',
+          border: '1px solid #B2DFDB',
+          '&:before': { display: 'none' },
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{
+            px: 3, py: 1.5,
+            background: 'linear-gradient(135deg, #E0F2F1 0%, #B2EBF2 100%)',
+            '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5, my: 0.5 },
+          }}>
+            <Avatar sx={{ width: 36, height: 36, bgcolor: '#00695C' }}>
+              <ManageAccountsRoundedIcon sx={{ fontSize: 20 }} />
+            </Avatar>
+            <Box>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Typography fontWeight={700} color="#00695C" fontSize={15}>Manage Providers</Typography>
+                <Chip label={`${providers.length} total`} size="small" sx={{ bgcolor: '#00695C', color: 'white', height: 20, fontSize: 11 }} />
+              </Stack>
+              <Typography variant="caption" color="text.secondary">Edit, activate, delete, and reset credentials</Typography>
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 3, py: 3, bgcolor: 'white' }}>
+            {/* Search / filter */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }} alignItems="center">
+              <TextField
+                size="small"
+                placeholder="Search by name, email, specialty, cityâ€¦"
+                value={providerSearch}
+                onChange={(e) => setProviderSearch(e.target.value)}
+                InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+                sx={{ flexGrow: 1 }}
+              />
+              <TextField select size="small" label="Filter by type" value={providerTypeFilter}
+                onChange={(e) => setProviderTypeFilter(e.target.value)} sx={{ minWidth: 160 }}>
+                <MenuItem value="">All types</MenuItem>
+                <MenuItem value="doctor">Doctor</MenuItem>
+                <MenuItem value="hospital">Hospital</MenuItem>
+                <MenuItem value="lab">Lab</MenuItem>
+                <MenuItem value="pharmacy">Pharmacy</MenuItem>
+              </TextField>
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                {filteredProviders.length} of {providers.length} shown
+              </Typography>
+            </Stack>
+            {providerStatus.message && (
+              <Alert severity={providerStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                {providerStatus.message}
+              </Alert>
+            )}
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>License</TableCell>
+                  <TableCell>Specialty</TableCell>
+                  <TableCell>Fee</TableCell>
+                  <TableCell>Tier</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filteredProviders.map((p, idx) => (
+                  <TableRow key={p.id} hover sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>{p.name}</TableCell>
+                    <TableCell>
+                      <Chip label={p.type} size="small" sx={{ ...getRoleColor(p.type), fontWeight: 600, fontSize: 11 }} />
+                    </TableCell>
+                    <TableCell>{p.license_number || '-'}</TableCell>
+                    <TableCell>{p.specialization || '-'}</TableCell>
+                    <TableCell>{p.consultation_fee ? 'Rs. ' + p.consultation_fee : '-'}</TableCell>
+                    <TableCell>{p.subscription_tier || '-'}</TableCell>
+                    <TableCell>
+                      <Chip label={p.is_active ? 'Active' : 'Inactive'} size="small"
+                        color={p.is_active ? 'success' : 'warning'} />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Button size="small" variant="outlined" sx={{ borderRadius: 2, mr: 1 }} onClick={() => { openProviderEdit(p); setManageTab(0); }}>Edit</Button>
+                      {p.email !== '2025bidip@gmail.com' && (
+                        <Button size="small" color="error" sx={{ borderRadius: 2 }} onClick={() => deleteProvider(p.id)}>Delete</Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {filteredProviders.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 3 }}>
+                      <Typography variant="body2" color="text.secondary">
+                        {providers.length === 0 ? 'No providers found.' : 'No providers match your search.'}
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+
+            {/* â”€â”€ Tabs: Edit Provider / Reset Credentials â”€â”€ */}
+            <Divider sx={{ mt: 3, mb: 0 }} />
+            <Tabs value={manageTab} onChange={(_, v) => setManageTab(v)} sx={{ mb: 2 }}>
+              <Tab label={providerForm ? `Editing: ${providerForm.name}` : 'Edit Provider'} />
+              <Tab label="Reset Credentials" icon={<VpnKeyRoundedIcon sx={{ fontSize: 16 }} />} iconPosition="start" />
+            </Tabs>
+
+            {/* Tab 0 â€” Edit Provider */}
+            {manageTab === 0 && (
               <>
-                <TextField
-                  fullWidth
-                  label="Address"
-                  name="address"
-                  value={formData.address}
-                  onChange={handleChange}
-                />
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                  <TextField
-                    fullWidth
-                    label="Registration Number"
-                    name="registrationNumber"
-                    value={formData.registrationNumber}
-                    onChange={handleChange}
-                  />
-                  <TextField
-                    fullWidth
-                    label="Years of Service"
-                    name="yearsOfService"
-                    type="number"
-                    value={formData.yearsOfService}
-                    onChange={handleChange}
-                  />
-                </Stack>
-                <TextField
-                  select
-                  fullWidth
-                  label="Service Lines / Departments"
-                  SelectProps={{ multiple: true, value: formData.departmentIds, onChange: handleDepartmentChange }}
-                  helperText="Choose all that apply"
-                >
-                  {departments.map((d) => (
-                    <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-                  ))}
-                </TextField>
+                {!providerForm && (
+                  <Typography variant="body2" color="text.secondary">
+                    Click <strong>Edit</strong> on any provider in the table above to open the edit form here.
+                  </Typography>
+                )}
+                {providerForm && (
+                  <Box>
+                    {providerStatus.message && (
+                      <Alert severity={providerStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                        {providerStatus.message}
+                      </Alert>
+                    )}
+                    <Stack spacing={2}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <TextField label="Name" value={providerForm.name} onChange={(e) => setProviderForm({ ...providerForm, name: e.target.value })} fullWidth />
+                        <TextField select label="Type" value={providerForm.type} onChange={(e) => setProviderForm({ ...providerForm, type: e.target.value })} fullWidth>
+                          <MenuItem value="doctor">Doctor</MenuItem>
+                          <MenuItem value="hospital">Hospital</MenuItem>
+                          <MenuItem value="lab">Lab</MenuItem>
+                          <MenuItem value="pharmacy">Pharmacy</MenuItem>
+                        </TextField>
+                      </Stack>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <TextField label="License number" value={providerForm.licenseNumber} onChange={(e) => setProviderForm({ ...providerForm, licenseNumber: e.target.value })} fullWidth />
+                        <TextField label="Primary Specialty" value={providerForm.specialization} onChange={(e) => setProviderForm({ ...providerForm, specialization: e.target.value })} fullWidth helperText="Main specialization shown on public profile" />
+                      </Stack>
+                      <TextField
+                        select
+                        label="Practice Areas / Service Lines"
+                        SelectProps={{
+                          multiple: true,
+                          value: Array.isArray(providerForm.services) ? providerForm.services : [],
+                          onChange: handleEditServicesChange,
+                          renderValue: (selected) => selected.join(', '),
+                        }}
+                        helperText="Select all specializations this provider practices"
+                        fullWidth
+                      >
+                        {MEDICAL_SPECIALIZATIONS.map((s) => (
+                          <MenuItem key={s} value={s}
+                            sx={{ fontWeight: (Array.isArray(providerForm.services) && providerForm.services.includes(s)) ? 700 : 400 }}>
+                            {s}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <TextField
+                        select
+                        label="Service Lines / Departments"
+                        SelectProps={{ multiple: true, value: providerForm.departmentIds || [], onChange: (e) => setProviderForm({ ...providerForm, departmentIds: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value }) }}
+                        helperText="Choose all that apply (saved to hospital_departments)"
+                        fullWidth
+                      >
+                        {departments.map((d) => (
+                          <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                        ))}
+                      </TextField>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <TextField label="Years of experience" type="number" value={providerForm.experienceYears} onChange={(e) => setProviderForm({ ...providerForm, experienceYears: e.target.value })} fullWidth />
+                        <TextField label="Consultation fee" type="number" value={providerForm.consultationFee} onChange={(e) => setProviderForm({ ...providerForm, consultationFee: e.target.value })} fullWidth />
+                        <TextField label="Subscription tier" value={providerForm.subscriptionTier} onChange={(e) => setProviderForm({ ...providerForm, subscriptionTier: e.target.value })} fullWidth />
+                      </Stack>
+                      <TextField label="Bio / Profile" multiline minRows={2} value={providerForm.bio} onChange={(e) => setProviderForm({ ...providerForm, bio: e.target.value })} fullWidth />
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <TextField label="City" value={providerForm.city} onChange={(e) => setProviderForm({ ...providerForm, city: e.target.value })} fullWidth />
+                        <TextField label="State" value={providerForm.state} onChange={(e) => setProviderForm({ ...providerForm, state: e.target.value })} fullWidth />
+                      </Stack>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <TextField label="Phone" value={providerForm.phone} onChange={(e) => setProviderForm({ ...providerForm, phone: e.target.value })} fullWidth />
+                        <TextField label="Email" value={providerForm.email} onChange={(e) => setProviderForm({ ...providerForm, email: e.target.value })} fullWidth />
+                      </Stack>
+                      <Stack direction="row" spacing={2} alignItems="center">
+                        <Button variant="contained" sx={{ borderRadius: 2 }} onClick={saveProvider}>Save provider</Button>
+                        <Button variant="text" onClick={() => setProviderForm(null)}>Cancel</Button>
+                        <Typography variant="body2" color="text.secondary">Status: {providerForm.is_active ? 'Active' : 'Inactive'}</Typography>
+                        <Button variant="outlined" size="small" sx={{ borderRadius: 2 }} onClick={() => setProviderForm({ ...providerForm, is_active: !providerForm.is_active })}>Toggle active</Button>
+                      </Stack>
+                    </Stack>
+                  </Box>
+                )}
               </>
             )}
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={submitting || (SINGLETON_ROLES.includes(formData.role) && singletonRoleTaken[formData.role])}
-            >
-              {submitting ? 'Creating...' : 'Create User'}
-            </Button>
-          </Stack>
-        </Box>
-      </Paper>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Nurse Management                                                    */}
-      {/* ------------------------------------------------------------------ */}
-      <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="h6" gutterBottom>Manage Nurses</Typography>
-        {nurseStatus.message && (
-          <Alert severity={nurseStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-            {nurseStatus.message}
-          </Alert>
-        )}
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Reg. Number</TableCell>
-              <TableCell>Qualification</TableCell>
-              <TableCell>Specialization</TableCell>
-              <TableCell>License Verified</TableCell>
-              <TableCell>Active</TableCell>
-              <TableCell align="right">Action</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {nurses.map((n) => (
-              <TableRow key={n.nurse_id} hover>
-                <TableCell>{`${n.first_name || ''} ${n.last_name || ''}`.trim() || '—'}</TableCell>
-                <TableCell>{n.email}</TableCell>
-                <TableCell>{n.registration_number || '—'}</TableCell>
-                <TableCell>{n.qualification || '—'}</TableCell>
-                <TableCell>{n.specialization || '—'}</TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={n.license_verified ? 'Verified' : 'Pending'}
-                    color={n.license_verified ? 'success' : 'warning'}
-                  />
-                </TableCell>
-                <TableCell>{n.is_active ? 'Yes' : 'No'}</TableCell>
-                <TableCell align="right">
-                  <Button size="small" variant="outlined" onClick={() => openNurseEdit(n)}>
-                    Edit
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {nurses.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={8} align="center">
-                  <Typography variant="body2" color="text.secondary">No nurses registered yet.</Typography>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-
-        {nurseEditForm && (
-          <Box sx={{ mt: 3 }}>
-            <Divider sx={{ mb: 2 }} />
-            <Typography variant="subtitle1" gutterBottom>
-              Edit nurse — {nurseEditForm.firstName} {nurseEditForm.lastName} ({nurseEditForm.email})
-            </Typography>
-            <Stack spacing={2}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="First Name"
-                  value={nurseEditForm.firstName}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, firstName: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Last Name"
-                  value={nurseEditForm.lastName}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, lastName: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="Email"
-                  type="email"
-                  value={nurseEditForm.email}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, email: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Phone"
-                  value={nurseEditForm.phone}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, phone: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="Registration Number"
-                  value={nurseEditForm.registrationNumber}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, registrationNumber: e.target.value })}
-                  fullWidth
-                  helperText="e.g. MH/2020/12345"
-                />
-                <TextField
-                  label="Nursing Council"
-                  value={nurseEditForm.nursingCouncilRegistration}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, nursingCouncilRegistration: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="Qualification"
-                  value={nurseEditForm.qualification}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, qualification: e.target.value })}
-                  fullWidth
-                  placeholder="B.Sc Nursing, GNM, ANM"
-                />
-                <TextField
-                  label="Specialization"
-                  value={nurseEditForm.specialization}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, specialization: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="License Number"
-                  value={nurseEditForm.licenseNumber}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseNumber: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="License Issuing Authority"
-                  value={nurseEditForm.licenseIssuingAuthority}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseIssuingAuthority: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="License Valid From"
-                  type="date"
-                  value={nurseEditForm.licenseValidFrom}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseValidFrom: e.target.value })}
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                />
-                <TextField
-                  label="License Valid Until"
-                  type="date"
-                  value={nurseEditForm.licenseValidUntil}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseValidUntil: e.target.value })}
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                />
-                <TextField
-                  label="Years of Experience"
-                  type="number"
-                  value={nurseEditForm.experienceYears}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, experienceYears: e.target.value })}
-                  fullWidth
-                  inputProps={{ min: 0 }}
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  select
-                  label="Employment Type"
-                  value={nurseEditForm.employmentType}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, employmentType: e.target.value })}
-                  fullWidth
-                >
-                  {['FULL_TIME','PART_TIME','CONTRACT','VISITING','TRAINEE','VOLUNTEER'].map((v) => (
-                    <MenuItem key={v} value={v}>{v.replace('_',' ')}</MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  select
-                  label="Preferred Shift"
-                  value={nurseEditForm.preferredShift}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, preferredShift: e.target.value })}
-                  fullWidth
-                >
-                  {['DAY','NIGHT','ROTATING','FLEXIBLE'].map((v) => (
-                    <MenuItem key={v} value={v}>{v}</MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  label="Max Hours/Week"
-                  type="number"
-                  value={nurseEditForm.maxHoursPerWeek}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, maxHoursPerWeek: e.target.value })}
-                  fullWidth
-                  inputProps={{ min: 0, max: 80 }}
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  select
-                  label="Availability Status"
-                  value={nurseEditForm.availabilityStatus}
-                  onChange={(e) => setNurseEditForm({ ...nurseEditForm, availabilityStatus: e.target.value })}
-                  fullWidth
-                >
-                  {['AVAILABLE','ON_DUTY','ON_BREAK','OFF_DUTY','ON_LEAVE','UNAVAILABLE'].map((v) => (
-                    <MenuItem key={v} value={v}>{v.replace(/_/g,' ')}</MenuItem>
-                  ))}
-                </TextField>
-              </Stack>
-              <Stack direction="row" spacing={2} flexWrap="wrap">
-                <Button
-                  variant={nurseEditForm.licenseVerified ? 'contained' : 'outlined'}
-                  color={nurseEditForm.licenseVerified ? 'success' : 'inherit'}
-                  onClick={() => setNurseEditForm({ ...nurseEditForm, licenseVerified: !nurseEditForm.licenseVerified })}
-                >
-                  License {nurseEditForm.licenseVerified ? 'Verified ✓' : 'Unverified'}
-                </Button>
-                <Button
-                  variant={nurseEditForm.isVerified ? 'contained' : 'outlined'}
-                  color={nurseEditForm.isVerified ? 'success' : 'inherit'}
-                  onClick={() => setNurseEditForm({ ...nurseEditForm, isVerified: !nurseEditForm.isVerified })}
-                >
-                  Profile {nurseEditForm.isVerified ? 'Verified ✓' : 'Unverified'}
-                </Button>
-                <Button
-                  variant={nurseEditForm.isActive ? 'contained' : 'outlined'}
-                  color={nurseEditForm.isActive ? 'primary' : 'error'}
-                  onClick={() => setNurseEditForm({ ...nurseEditForm, isActive: !nurseEditForm.isActive })}
-                >
-                  {nurseEditForm.isActive ? 'Active' : 'Inactive'}
-                </Button>
-              </Stack>
-              <Stack direction="row" spacing={2}>
-                <Button variant="contained" onClick={saveNurse}>Save Nurse</Button>
-                <Button variant="text" onClick={() => setNurseEditForm(null)}>Cancel</Button>
-              </Stack>
-            </Stack>
-          </Box>
-        )}
-      </Paper>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Pending Provider Approvals                                          */}
-      {/* ------------------------------------------------------------------ */}
-      <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="h6" gutterBottom>
-          Pending Provider Approvals
-          {pendingProviders.length > 0 && (
-            <Chip label={pendingProviders.length} color="warning" size="small" sx={{ ml: 1 }} />
-          )}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Doctors and hospitals who have submitted a provider profile. Approve to make them visible to patients.
-        </Typography>
-        {providerApprovalStatus.message && (
-          <Alert severity={providerApprovalStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-            {providerApprovalStatus.message}
-          </Alert>
-        )}
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Type</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Specialization</TableCell>
-              <TableCell>Submitted</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {pendingProviders.map((p) => (
-              <TableRow key={p.id} hover>
-                <TableCell>{p.name}</TableCell>
-                <TableCell>
-                  <Chip label={p.type} size="small" variant="outlined" />
-                </TableCell>
-                <TableCell>{p.email || '—'}</TableCell>
-                <TableCell>{p.specialization || '—'}</TableCell>
-                <TableCell>{p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</TableCell>
-                <TableCell align="right">
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="success"
-                    sx={{ mr: 1 }}
-                    onClick={() => handleApproveProvider(p.id)}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="error"
-                    onClick={() => handleRejectProvider(p.id)}
-                  >
-                    Reject
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {pendingProviders.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} align="center">
-                  <Typography variant="body2" color="text.secondary">
-                    No pending provider applications.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </Paper>
-
-      <Paper sx={{ p: 4, mt: 4 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} sx={{ mb: 2 }}>
-          <Typography variant="h6">Manage Providers</Typography>
-          <Typography variant="body2" color="text.secondary">{filteredProviders.length} of {providers.length} shown</Typography>
-        </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
-          <TextField
-            size="small"
-            placeholder="Search by name, email, specialty, city…"
-            value={providerSearch}
-            onChange={(e) => setProviderSearch(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            }}
-            sx={{ flexGrow: 1 }}
-          />
-          <TextField
-            select
-            size="small"
-            label="Filter by type"
-            value={providerTypeFilter}
-            onChange={(e) => setProviderTypeFilter(e.target.value)}
-            sx={{ minWidth: 160 }}
-          >
-            <MenuItem value="">All types</MenuItem>
-            <MenuItem value="doctor">Doctor</MenuItem>
-            <MenuItem value="hospital">Hospital</MenuItem>
-            <MenuItem value="lab">Lab</MenuItem>
-            <MenuItem value="pharmacy">Pharmacy</MenuItem>
-          </TextField>
-        </Stack>
-        {providerStatus.message && (
-          <Alert severity={providerStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-            {providerStatus.message}
-          </Alert>
-        )}
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Type</TableCell>
-              <TableCell>License</TableCell>
-              <TableCell>Specialty</TableCell>
-              <TableCell>Services</TableCell>
-              <TableCell>Fee</TableCell>
-              <TableCell>Tier</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell align="right">Action</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filteredProviders.map((p) => (
-              <TableRow key={p.id} hover>
-                <TableCell>{p.name}</TableCell>
-                <TableCell>{p.type}</TableCell>
-                <TableCell>{p.license_number || '—'}</TableCell>
-                <TableCell>{p.specialization || '—'}</TableCell>
-                <TableCell>{Array.isArray(p.services) ? (p.services.join(', ') || '—') : p.services || '—'}</TableCell>
-                <TableCell>{p.consultation_fee || '—'}</TableCell>
-                <TableCell>{p.subscription_tier || '—'}</TableCell>
-                <TableCell>
-                  <Chip
-                    label={p.is_active ? 'Active' : 'Pending'}
-                    size="small"
-                    color={p.is_active ? 'success' : 'warning'}
-                  />
-                </TableCell>
-                <TableCell align="right">
-                  <Button size="small" variant="outlined" onClick={() => openProviderEdit(p)}>
-                    Edit
-                  </Button>
-                  <Button size="small" color="error" sx={{ ml: 1 }} onClick={() => deleteProvider(p.id)}>
-                    Delete
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {filteredProviders.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={9} align="center">
-                  <Typography variant="body2" color="text.secondary">
-                    {providers.length === 0 ? 'No providers found.' : 'No providers match your search.'}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-
-        {providerForm && (
-          <Box sx={{ mt: 3 }}>
-            <Typography variant="subtitle1" gutterBottom>
-              Edit provider #{providerForm.id}
-            </Typography>
-            <Stack spacing={2}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField label="Name" value={providerForm.name} onChange={(e) => setProviderForm({ ...providerForm, name: e.target.value })} fullWidth />
-                <TextField
-                  select
-                  label="Type"
-                  value={providerForm.type}
-                  onChange={(e) => setProviderForm({ ...providerForm, type: e.target.value })}
-                  fullWidth
-                >
-                  <MenuItem value="doctor">Doctor</MenuItem>
-                  <MenuItem value="hospital">Hospital</MenuItem>
-                  <MenuItem value="lab">Lab</MenuItem>
-                  <MenuItem value="pharmacy">Pharmacy</MenuItem>
-                </TextField>
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="License number"
-                  value={providerForm.licenseNumber}
-                  onChange={(e) => setProviderForm({ ...providerForm, licenseNumber: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Primary Specialty"
-                  value={providerForm.specialization}
-                  onChange={(e) => setProviderForm({ ...providerForm, specialization: e.target.value })}
-                  fullWidth
-                  helperText="Main specialization shown on public profile"
-                />
-              </Stack>
-              <TextField
-                select
-                label="Practice Areas / Service Lines"
-                SelectProps={{
-                  multiple: true,
-                  value: Array.isArray(providerForm.services) ? providerForm.services : [],
-                  onChange: handleEditServicesChange,
-                  renderValue: (selected) => selected.join(', '),
-                }}
-                helperText="Select all specializations this provider practices"
-                fullWidth
-              >
-                {MEDICAL_SPECIALIZATIONS.map((s) => (
-                  <MenuItem key={s} value={s}
-                    sx={{ fontWeight: (Array.isArray(providerForm.services) && providerForm.services.includes(s)) ? 700 : 400 }}
-                  >
-                    {s}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                label="Service Lines / Departments"
-                SelectProps={{ multiple: true, value: providerForm.departmentIds || [], onChange: (e) => setProviderForm({ ...providerForm, departmentIds: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value }) }}
-                helperText="Choose all that apply (saved to hospital_departments)"
-                fullWidth
-              >
-                {departments.map((d) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {d.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="Years of experience"
-                  type="number"
-                  value={providerForm.experienceYears}
-                  onChange={(e) => setProviderForm({ ...providerForm, experienceYears: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Consultation fee"
-                  type="number"
-                  value={providerForm.consultationFee}
-                  onChange={(e) => setProviderForm({ ...providerForm, consultationFee: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Subscription tier"
-                  value={providerForm.subscriptionTier}
-                  onChange={(e) => setProviderForm({ ...providerForm, subscriptionTier: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <TextField
-                label="Bio / Profile"
-                multiline
-                minRows={2}
-                value={providerForm.bio}
-                onChange={(e) => setProviderForm({ ...providerForm, bio: e.target.value })}
-                fullWidth
-              />
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField label="City" value={providerForm.city} onChange={(e) => setProviderForm({ ...providerForm, city: e.target.value })} fullWidth />
-                <TextField label="State" value={providerForm.state} onChange={(e) => setProviderForm({ ...providerForm, state: e.target.value })} fullWidth />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField label="Phone" value={providerForm.phone} onChange={(e) => setProviderForm({ ...providerForm, phone: e.target.value })} fullWidth />
-                <TextField label="Email" value={providerForm.email} onChange={(e) => setProviderForm({ ...providerForm, email: e.target.value })} fullWidth />
-              </Stack>
-              <Stack direction="row" spacing={2} alignItems="center">
-                <Button variant="contained" onClick={saveProvider}>
-                  Save provider
-                </Button>
-                <Button variant="text" onClick={() => setProviderForm(null)}>
-                  Cancel
-                </Button>
-                <Typography variant="body2" color="text.secondary">
-                  Status: {providerForm.is_active ? 'Active' : 'Inactive'}
+            {/* Tab 1 â€” Reset Credentials */}
+            {manageTab === 1 && (
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Look up any user by their current email or phone number and update their login email and/or password.
                 </Typography>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  onClick={() => setProviderForm({ ...providerForm, is_active: !providerForm.is_active })}
-                >
-                  Toggle active
-                </Button>
-              </Stack>
-            </Stack>
-          </Box>
-        )}
-      </Paper>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Pending User Approvals                                              */}
-      {/* ------------------------------------------------------------------ */}
-      <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="h6" gutterBottom>
-          Pending Registration Approvals
-          {pendingUsers.length > 0 && (
-            <Chip label={pendingUsers.length} color="warning" size="small" sx={{ ml: 1 }} />
-          )}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          New self-registered users cannot log in until approved here.
-        </Typography>
-        {approvalStatus.message && (
-          <Alert severity={approvalStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-            {approvalStatus.message}
-          </Alert>
-        )}
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Role</TableCell>
-              <TableCell>Registered</TableCell>
-              <TableCell>Rejection Reason</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {pendingUsers.map((u) => (
-              <TableRow key={u.id} hover>
-                <TableCell>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || '—'}</TableCell>
-                <TableCell>{u.email}</TableCell>
-                <TableCell>
-                  <Chip label={u.role} size="small" variant="outlined" />
-                </TableCell>
-                <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}</TableCell>
-                <TableCell>
-                  <TextField
-                    size="small"
-                    placeholder="Optional reason"
-                    value={rejectReason[u.id] || ''}
-                    onChange={(e) => setRejectReason((prev) => ({ ...prev, [u.id]: e.target.value }))}
-                    sx={{ width: 180 }}
-                  />
-                </TableCell>
-                <TableCell align="right">
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="success"
-                    sx={{ mr: 1 }}
-                    onClick={() => handleApprove(u.id)}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="error"
-                    onClick={() => handleReject(u.id)}
-                  >
-                    Reject
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {pendingUsers.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} align="center">
-                  <Typography variant="body2" color="text.secondary">
-                    No pending registrations.
-                  </Typography>
-                </TableCell>
-              </TableRow>
+                {resetCredsStatus.message && (
+                  <Alert severity={resetCredsStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }} onClose={() => setResetCredsStatus({ type: '', message: '' })}>
+                    {resetCredsStatus.message}
+                  </Alert>
+                )}
+                <Box component="form" onSubmit={handleResetCredentials}>
+                  <Stack spacing={2}>
+                    <TextField
+                      required
+                      fullWidth
+                      label="Find user by Email or Phone"
+                      placeholder="e.g. user@example.com  or  +919876543210"
+                      value={resetCreds.identifier}
+                      onChange={(e) => setResetCreds((p) => ({ ...p, identifier: e.target.value }))}
+                      InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+                    />
+                    <Divider>New values (fill one or both)</Divider>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                      <TextField fullWidth label="New Email (optional)" type="email"
+                        value={resetCreds.newEmail} onChange={(e) => setResetCreds((p) => ({ ...p, newEmail: e.target.value }))} />
+                      <TextField fullWidth label="New Password (optional, min 6 chars)"
+                        type={resetCredsShowPw ? 'text' : 'password'}
+                        value={resetCreds.newPassword} onChange={(e) => setResetCreds((p) => ({ ...p, newPassword: e.target.value }))}
+                        InputProps={{
+                          endAdornment: (
+                            <InputAdornment position="end">
+                              <Button size="small" onClick={() => setResetCredsShowPw((s) => !s)} sx={{ minWidth: 0, fontSize: 11, textTransform: 'none' }}>
+                                {resetCredsShowPw ? 'Hide' : 'Show'}
+                              </Button>
+                            </InputAdornment>
+                          ),
+                        }}
+                      />
+                    </Stack>
+                    <Box>
+                      <Button type="submit" variant="contained" color="warning" sx={{ borderRadius: 2 }}
+                        disabled={resetCredsLoading || !resetCreds.identifier.trim()}>
+                        {resetCredsLoading ? 'Updatingâ€¦' : 'Reset Credentials'}
+                      </Button>
+                    </Box>
+                  </Stack>
+                </Box>
+              </Box>
             )}
-          </TableBody>
-        </Table>
-      </Paper>
+          </AccordionDetails>
+        </Accordion>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* All Registered Users                                                */}
-      {/* ------------------------------------------------------------------ */}
-      <Paper sx={{ p: 4, mt: 4 }}>
-        <Typography variant="h6" gutterBottom>
-          All Registered Users
-        </Typography>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Role</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Joined</TableCell>
-              <TableCell align="right">Action</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {allUsers.map((u) => (
-              <TableRow key={u.id} hover>
-                <TableCell>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || '—'}</TableCell>
-                <TableCell>{u.email}</TableCell>
-                <TableCell>
-                  <Chip label={u.role} size="small" variant="outlined" />
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    label={u.approval_status || 'approved'}
-                    size="small"
-                    color={
-                      u.approval_status === 'pending' ? 'warning'
-                      : u.approval_status === 'rejected' ? 'error'
-                      : 'success'
-                    }
-                  />
-                </TableCell>
-                <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}</TableCell>
-                <TableCell align="right">
-                  <Stack direction="row" spacing={1} justifyContent="flex-end">
-                    {u.role === 'doctor' && !doctorHasProvider(u) && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        disabled={syncingId === u.id}
-                        onClick={() => createProviderForDoctor(u)}
-                      >
-                        {syncingId === u.id ? 'Creating…' : 'Create Provider'}
-                      </Button>
-                    )}
-                    {(u.approval_status === 'pending' || u.approval_status === 'rejected') && (
-                      <Button
-                        size="small"
-                        variant="contained"
-                        color="success"
-                        onClick={() => handleApprove(u.id)}
-                      >
-                        Approve
-                      </Button>
-                    )}
-                    {u.approval_status === 'pending' && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        color="warning"
-                        onClick={() => handleReject(u.id)}
-                      >
-                        Reject
-                      </Button>
-                    )}
-                    {(u.role === 'patient' || u.role === 'staff') && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => openPatientEdit(u)}
-                      >
-                        Edit
-                      </Button>
-                    )}
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      color="error"
-                      onClick={() => handleDeleteUser(u)}
-                    >
-                      Delete
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        {/* 5 Â· MANAGE NURSES                                               */}
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <Accordion disableGutters elevation={0} sx={{
+          mb: 2, borderRadius: '12px !important', overflow: 'hidden',
+          border: '1px solid #D1C4E9',
+          '&:before': { display: 'none' },
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{
+            px: 3, py: 1.5,
+            background: 'linear-gradient(135deg, #EDE7F6 0%, #D1C4E9 100%)',
+            '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5, my: 0.5 },
+          }}>
+            <Avatar sx={{ width: 36, height: 36, bgcolor: '#6A1B9A' }}>
+              <LocalHospitalRoundedIcon sx={{ fontSize: 20 }} />
+            </Avatar>
+            <Box>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Typography fontWeight={700} color="#6A1B9A" fontSize={15}>Manage Nurses</Typography>
+                <Chip label={nurses.length} size="small" sx={{ bgcolor: '#6A1B9A', color: 'white', height: 20, fontSize: 11 }} />
+              </Stack>
+              <Typography variant="caption" color="text.secondary">View and edit nurse profiles, licenses, availability</Typography>
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 3, py: 2, bgcolor: 'white' }}>
+            {nurseStatus.message && (
+              <Alert severity={nurseStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                {nurseStatus.message}
+              </Alert>
+            )}
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Email</TableCell>
+                  <TableCell>Reg. Number</TableCell>
+                  <TableCell>Qualification</TableCell>
+                  <TableCell>Specialization</TableCell>
+                  <TableCell>License Verified</TableCell>
+                  <TableCell>Active</TableCell>
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {nurses.map((n, idx) => (
+                  <TableRow key={n.nurse_id} hover sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>{`${n.first_name || ''} ${n.last_name || ''}`.trim() || 'â€”'}</TableCell>
+                    <TableCell>{n.email}</TableCell>
+                    <TableCell>{n.registration_number || 'â€”'}</TableCell>
+                    <TableCell>{n.qualification || 'â€”'}</TableCell>
+                    <TableCell>{n.specialization || 'â€”'}</TableCell>
+                    <TableCell>
+                      <Chip size="small" label={n.license_verified ? 'Verified' : 'Pending'} color={n.license_verified ? 'success' : 'warning'} />
+                    </TableCell>
+                    <TableCell>{n.is_active ? 'Yes' : 'No'}</TableCell>
+                    <TableCell align="right">
+                      <Button size="small" variant="outlined" sx={{ borderRadius: 2 }} onClick={() => openNurseEdit(n)}>Edit</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {nurses.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 3 }}>
+                      <Typography variant="body2" color="text.secondary">No nurses registered yet.</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+
+            {nurseEditForm && (
+              <Box sx={{ mt: 3 }}>
+                <Divider sx={{ mb: 2 }} />
+                <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+                  Edit nurse â€” {nurseEditForm.firstName} {nurseEditForm.lastName} ({nurseEditForm.email})
+                </Typography>
+                <Stack spacing={2}>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="First Name" value={nurseEditForm.firstName} onChange={(e) => setNurseEditForm({ ...nurseEditForm, firstName: e.target.value })} fullWidth />
+                    <TextField label="Last Name" value={nurseEditForm.lastName} onChange={(e) => setNurseEditForm({ ...nurseEditForm, lastName: e.target.value })} fullWidth />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="Email" type="email" value={nurseEditForm.email} onChange={(e) => setNurseEditForm({ ...nurseEditForm, email: e.target.value })} fullWidth />
+                    <TextField label="Phone" value={nurseEditForm.phone} onChange={(e) => setNurseEditForm({ ...nurseEditForm, phone: e.target.value })} fullWidth />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="Registration Number" value={nurseEditForm.registrationNumber} onChange={(e) => setNurseEditForm({ ...nurseEditForm, registrationNumber: e.target.value })} fullWidth helperText="e.g. MH/2020/12345" />
+                    <TextField label="Nursing Council" value={nurseEditForm.nursingCouncilRegistration} onChange={(e) => setNurseEditForm({ ...nurseEditForm, nursingCouncilRegistration: e.target.value })} fullWidth />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="Qualification" value={nurseEditForm.qualification} onChange={(e) => setNurseEditForm({ ...nurseEditForm, qualification: e.target.value })} fullWidth placeholder="B.Sc Nursing, GNM, ANM" />
+                    <TextField label="Specialization" value={nurseEditForm.specialization} onChange={(e) => setNurseEditForm({ ...nurseEditForm, specialization: e.target.value })} fullWidth />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="License Number" value={nurseEditForm.licenseNumber} onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseNumber: e.target.value })} fullWidth />
+                    <TextField label="License Issuing Authority" value={nurseEditForm.licenseIssuingAuthority} onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseIssuingAuthority: e.target.value })} fullWidth />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="License Valid From" type="date" value={nurseEditForm.licenseValidFrom} onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseValidFrom: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} />
+                    <TextField label="License Valid Until" type="date" value={nurseEditForm.licenseValidUntil} onChange={(e) => setNurseEditForm({ ...nurseEditForm, licenseValidUntil: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} />
+                    <TextField label="Years of Experience" type="number" value={nurseEditForm.experienceYears} onChange={(e) => setNurseEditForm({ ...nurseEditForm, experienceYears: e.target.value })} fullWidth inputProps={{ min: 0 }} />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField select label="Employment Type" value={nurseEditForm.employmentType} onChange={(e) => setNurseEditForm({ ...nurseEditForm, employmentType: e.target.value })} fullWidth>
+                      {['FULL_TIME','PART_TIME','CONTRACT','VISITING','TRAINEE','VOLUNTEER'].map((v) => (
+                        <MenuItem key={v} value={v}>{v.replace('_',' ')}</MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField select label="Preferred Shift" value={nurseEditForm.preferredShift} onChange={(e) => setNurseEditForm({ ...nurseEditForm, preferredShift: e.target.value })} fullWidth>
+                      {['DAY','NIGHT','ROTATING','FLEXIBLE'].map((v) => (
+                        <MenuItem key={v} value={v}>{v}</MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField label="Max Hours/Week" type="number" value={nurseEditForm.maxHoursPerWeek} onChange={(e) => setNurseEditForm({ ...nurseEditForm, maxHoursPerWeek: e.target.value })} fullWidth inputProps={{ min: 0, max: 80 }} />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField select label="Availability Status" value={nurseEditForm.availabilityStatus} onChange={(e) => setNurseEditForm({ ...nurseEditForm, availabilityStatus: e.target.value })} fullWidth>
+                      {['AVAILABLE','ON_DUTY','ON_BREAK','OFF_DUTY','ON_LEAVE','UNAVAILABLE'].map((v) => (
+                        <MenuItem key={v} value={v}>{v.replace(/_/g,' ')}</MenuItem>
+                      ))}
+                    </TextField>
+                  </Stack>
+                  <Stack direction="row" spacing={2} flexWrap="wrap">
+                    <Button variant={nurseEditForm.licenseVerified ? 'contained' : 'outlined'} color={nurseEditForm.licenseVerified ? 'success' : 'inherit'}
+                      onClick={() => setNurseEditForm({ ...nurseEditForm, licenseVerified: !nurseEditForm.licenseVerified })}>
+                      License {nurseEditForm.licenseVerified ? 'Verified âœ“' : 'Unverified'}
+                    </Button>
+                    <Button variant={nurseEditForm.isVerified ? 'contained' : 'outlined'} color={nurseEditForm.isVerified ? 'success' : 'inherit'}
+                      onClick={() => setNurseEditForm({ ...nurseEditForm, isVerified: !nurseEditForm.isVerified })}>
+                      Profile {nurseEditForm.isVerified ? 'Verified âœ“' : 'Unverified'}
+                    </Button>
+                    <Button variant={nurseEditForm.isActive ? 'contained' : 'outlined'} color={nurseEditForm.isActive ? 'primary' : 'error'}
+                      onClick={() => setNurseEditForm({ ...nurseEditForm, isActive: !nurseEditForm.isActive })}>
+                      {nurseEditForm.isActive ? 'Active' : 'Inactive'}
                     </Button>
                   </Stack>
-                </TableCell>
-              </TableRow>
-            ))}
-            {allUsers.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} align="center">
-                  <Typography variant="body2" color="text.secondary">No users found.</Typography>
-                </TableCell>
-              </TableRow>
+                  <Stack direction="row" spacing={2}>
+                    <Button variant="contained" sx={{ borderRadius: 2 }} onClick={saveNurse}>Save Nurse</Button>
+                    <Button variant="text" onClick={() => setNurseEditForm(null)}>Cancel</Button>
+                  </Stack>
+                </Stack>
+              </Box>
             )}
-          </TableBody>
-        </Table>
+          </AccordionDetails>
+        </Accordion>
 
-        {patientEditForm && (
-          <Box sx={{ mt: 3 }}>
-            <Divider sx={{ mb: 2 }} />
-            <Typography variant="subtitle1" gutterBottom>
-              Edit User — {patientEditForm.firstName} {patientEditForm.lastName} ({patientEditForm.email})
-            </Typography>
-            {patientStatus.message && (
-              <Alert severity={patientStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
-                {patientStatus.message}
-              </Alert>
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        {/* 6 Â· ALL REGISTERED USERS                                        */}
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <Accordion disableGutters elevation={0} sx={{
+          mb: 4, borderRadius: '12px !important', overflow: 'hidden',
+          border: '1px solid #CFD8DC',
+          '&:before': { display: 'none' },
+          boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{
+            px: 3, py: 1.5,
+            background: 'linear-gradient(135deg, #ECEFF1 0%, #CFD8DC 100%)',
+            '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5, my: 0.5 },
+          }}>
+            <Avatar sx={{ width: 36, height: 36, bgcolor: '#455A64' }}>
+              <PeopleRoundedIcon sx={{ fontSize: 20 }} />
+            </Avatar>
+            <Box>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Typography fontWeight={700} color="#37474F" fontSize={15}>All Registered Users</Typography>
+                <Chip label={allUsers.length} size="small" sx={{ bgcolor: '#455A64', color: 'white', height: 20, fontSize: 11 }} />
+              </Stack>
+              <Typography variant="caption" color="text.secondary">Full user directory with approve, edit and delete actions</Typography>
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails sx={{ px: 3, py: 2, bgcolor: 'white' }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Email</TableCell>
+                  <TableCell>Role</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Joined</TableCell>
+                  <TableCell align="right">Action</TableCell>
+                  <TableCell align="center">Card</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {allUsers.map((u, idx) => (
+                  <TableRow key={u.id} hover sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || 'â€”'}</TableCell>
+                    <TableCell>{u.email}</TableCell>
+                    <TableCell>
+                      <Chip label={u.role} size="small" sx={{ ...getRoleColor(u.role), fontWeight: 600, fontSize: 11 }} />
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        label={u.approval_status || 'approved'}
+                        size="small"
+                        color={
+                          u.approval_status === 'pending' ? 'warning'
+                          : u.approval_status === 'rejected' ? 'error'
+                          : 'success'
+                        }
+                      />
+                    </TableCell>
+                    <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : 'â€”'}</TableCell>
+                    <TableCell align="right">
+                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        {u.role === 'doctor' && !doctorHasProvider(u) && (
+                          <Button size="small" variant="outlined" sx={{ borderRadius: 2 }} disabled={syncingId === u.id} onClick={() => createProviderForDoctor(u)}>
+                            {syncingId === u.id ? 'Creatingâ€¦' : 'Create Provider'}
+                          </Button>
+                        )}
+                        {(u.approval_status === 'pending' || u.approval_status === 'rejected') && (
+                          <Button size="small" variant="contained" color="success" sx={{ borderRadius: 2 }} onClick={() => handleApprove(u.id)}>Approve</Button>
+                        )}
+                        {u.approval_status === 'pending' && (
+                          <Button size="small" variant="outlined" color="warning" sx={{ borderRadius: 2 }} onClick={() => handleReject(u.id)}>Reject</Button>
+                        )}
+                        {(u.role === 'patient' || u.role === 'staff') && (
+                          <Button size="small" variant="outlined" sx={{ borderRadius: 2 }} onClick={() => openPatientEdit(u)}>Edit</Button>
+                        )}
+                        {u.role !== 'admin' && (
+                          <Button size="small" variant="outlined" color="error" sx={{ borderRadius: 2 }} onClick={() => handleDeleteUser(u)}>Delete</Button>
+                        )}
+                        <Tooltip title="Registration Card">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="primary"
+                            sx={{ borderRadius: 2, minWidth: 0, px: 0.75 }}
+                            onClick={() => setCardUser(u)}
+                          >
+                            <CreditCardIcon sx={{ fontSize: 16 }} />
+                          </Button>
+                        </Tooltip>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {allUsers.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center" sx={{ py: 3 }}>
+                      <Typography variant="body2" color="text.secondary">No users found.</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+
+            {patientEditForm && (
+              <Box sx={{ mt: 3 }}>
+                <Divider sx={{ mb: 2 }} />
+                <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+                  Edit User â€” {patientEditForm.firstName} {patientEditForm.lastName} ({patientEditForm.email})
+                </Typography>
+                {patientStatus.message && (
+                  <Alert severity={patientStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }}>
+                    {patientStatus.message}
+                  </Alert>
+                )}
+                <Stack spacing={2}>
+                  <TextField
+                    label="Email Address"
+                    type="email"
+                    value={patientEditForm.email}
+                    onChange={(e) => setPatientEditForm({ ...patientEditForm, email: e.target.value })}
+                    fullWidth
+                  />
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="First Name" value={patientEditForm.firstName} onChange={(e) => setPatientEditForm({ ...patientEditForm, firstName: e.target.value })} fullWidth />
+                    <TextField label="Last Name" value={patientEditForm.lastName} onChange={(e) => setPatientEditForm({ ...patientEditForm, lastName: e.target.value })} fullWidth />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="Phone" value={patientEditForm.phone} onChange={(e) => setPatientEditForm({ ...patientEditForm, phone: e.target.value })} fullWidth />
+                    <TextField label="Date of Birth" type="date" value={patientEditForm.dateOfBirth}
+                      onChange={(e) => setPatientEditForm({ ...patientEditForm, dateOfBirth: e.target.value })} fullWidth InputLabelProps={{ shrink: true }} />
+                  </Stack>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField
+                      select
+                      label="Gender"
+                      value={patientEditForm.gender}
+                      onChange={(e) => setPatientEditForm({ ...patientEditForm, gender: e.target.value })}
+                      fullWidth
+                    >
+                      {['Male','Female','Other','Prefer not to say'].map((g) => (
+                        <MenuItem key={g} value={g}>{g}</MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      select
+                      label="Blood Group"
+                      value={patientEditForm.bloodGroup}
+                      onChange={(e) => setPatientEditForm({ ...patientEditForm, bloodGroup: e.target.value })}
+                      fullWidth
+                    >
+                      {['A+','A-','B+','B-','AB+','AB-','O+','O-'].map((b) => (
+                        <MenuItem key={b} value={b}>{b}</MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      label="ABHA Number"
+                      value={patientEditForm.abhaNumber}
+                      onChange={(e) => setPatientEditForm({ ...patientEditForm, abhaNumber: e.target.value })}
+                      fullWidth
+                      helperText="14-digit ABHA / Health ID"
+                    />
+                  </Stack>
+                  <TextField
+                    label="Address"
+                    value={patientEditForm.address}
+                    onChange={(e) => setPatientEditForm({ ...patientEditForm, address: e.target.value })}
+                    fullWidth
+                    multiline
+                    rows={2}
+                  />
+                  <Stack direction="row" spacing={2}>
+                    <Button
+                      variant={patientEditForm.isActive ? 'contained' : 'outlined'}
+                      color={patientEditForm.isActive ? 'primary' : 'error'}
+                      onClick={() => setPatientEditForm({ ...patientEditForm, isActive: !patientEditForm.isActive })}
+                    >
+                      {patientEditForm.isActive ? 'Active' : 'Inactive'}
+                    </Button>
+                  </Stack>
+                  <Stack direction="row" spacing={2}>
+                    <Button variant="contained" sx={{ borderRadius: 2 }} onClick={savePatient}>Save Changes</Button>
+                    <Button variant="text" onClick={() => { setPatientEditForm(null); setPatientStatus({ type: '', message: '' }); }}>Cancel</Button>
+                  </Stack>
+                </Stack>
+              </Box>
             )}
-            <Stack spacing={2}>
-              <TextField
-                label="Email Address"
-                type="email"
-                value={patientEditForm.email}
-                onChange={(e) => setPatientEditForm({ ...patientEditForm, email: e.target.value })}
-                fullWidth
-              />
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="First Name"
-                  value={patientEditForm.firstName}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, firstName: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Last Name"
-                  value={patientEditForm.lastName}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, lastName: e.target.value })}
-                  fullWidth
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  label="Phone"
-                  value={patientEditForm.phone}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, phone: e.target.value })}
-                  fullWidth
-                />
-                <TextField
-                  label="Date of Birth"
-                  type="date"
-                  value={patientEditForm.dateOfBirth}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, dateOfBirth: e.target.value })}
-                  fullWidth
-                  InputLabelProps={{ shrink: true }}
-                />
-              </Stack>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <TextField
-                  select
-                  label="Gender"
-                  value={patientEditForm.gender}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, gender: e.target.value })}
-                  fullWidth
-                >
-                  {['Male','Female','Other','Prefer not to say'].map((g) => (
-                    <MenuItem key={g} value={g}>{g}</MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  select
-                  label="Blood Group"
-                  value={patientEditForm.bloodGroup}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, bloodGroup: e.target.value })}
-                  fullWidth
-                >
-                  {['A+','A-','B+','B-','AB+','AB-','O+','O-'].map((b) => (
-                    <MenuItem key={b} value={b}>{b}</MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  label="ABHA Number"
-                  value={patientEditForm.abhaNumber}
-                  onChange={(e) => setPatientEditForm({ ...patientEditForm, abhaNumber: e.target.value })}
-                  fullWidth
-                  helperText="14-digit ABHA / Health ID"
-                />
-              </Stack>
-              <TextField
-                label="Address"
-                value={patientEditForm.address}
-                onChange={(e) => setPatientEditForm({ ...patientEditForm, address: e.target.value })}
-                fullWidth
-                multiline
-                rows={2}
-              />
-              <Stack direction="row" spacing={2}>
-                <Button
-                  variant={patientEditForm.isActive ? 'contained' : 'outlined'}
-                  color={patientEditForm.isActive ? 'primary' : 'error'}
-                  onClick={() => setPatientEditForm({ ...patientEditForm, isActive: !patientEditForm.isActive })}
-                >
-                  {patientEditForm.isActive ? 'Active' : 'Inactive'}
-                </Button>
-              </Stack>
-              <Stack direction="row" spacing={2}>
-                <Button variant="contained" onClick={savePatient}>Save Changes</Button>
-                <Button variant="text" onClick={() => { setPatientEditForm(null); setPatientStatus({ type: '', message: '' }); }}>Cancel</Button>
-              </Stack>
-            </Stack>
-          </Box>
-        )}
-      </Paper>
-    </Container>
+          </AccordionDetails>
+        </Accordion>
+
+      </Container>
+      <AdminRegistrationCard
+        open={!!cardUser}
+        onClose={() => setCardUser(null)}
+        targetUser={cardUser}
+      />
+    </Box>
   );
 };
 

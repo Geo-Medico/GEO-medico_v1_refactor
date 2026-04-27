@@ -497,6 +497,33 @@ router.post(
   }
 );
 
+// ── Admin: generate registration card token for any user ─────────────────────
+// Admins can generate a card token for any user to produce registration cards
+// from the /admin/users panel. Requires admin role.
+router.get('/admin/users/:userId/card-token', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+  try {
+    const parsedId = parseInt(req.params.userId, 10);
+    if (!parsedId || isNaN(parsedId)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+    const { rows } = await pool.query(
+      'SELECT id, email, role, is_active FROM users WHERE id = $1',
+      [parsedId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'User not found' });
+    if (!rows[0].is_active) return res.status(400).json({ error: 'User account is not active' });
+
+    const cardToken = jwt.sign(
+      { userId: parsedId, cardLogin: true },
+      process.env.JWT_SECRET,
+      { expiresIn: '365d' }
+    );
+    res.json({ cardToken });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // ── Registration Card: scan-to-login (no MFA) ────────────────────────────────
 // The card QR code encodes a signed cardToken. This endpoint validates it and
 // issues a full session JWT — no password or OTP required.
@@ -527,9 +554,6 @@ router.post('/card-login', async (req, res, next) => {
 
     if (!user || !user.is_active) {
       return res.status(401).json({ error: 'Account not found or disabled' });
-    }
-    if (user.role !== 'patient') {
-      return res.status(403).json({ error: 'Card login is only available for patient accounts' });
     }
     if (user.approval_status === 'pending') {
       return res.status(403).json({ error: 'Your account is awaiting admin approval' });
