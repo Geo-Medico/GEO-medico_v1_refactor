@@ -17,22 +17,19 @@ router.post(
     body('password').isLength({ min: 8 }),
     body('firstName').trim().notEmpty(),
     body('lastName').trim().notEmpty(),
-    body('role').isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse', 'virtualcare_admin', 'virtualhome_admin']),
+    body('role').isIn(['patient', 'doctor', 'admin', 'staff', 'hospital', 'nurse']),
   ],
   async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
-      const SINGLETON_ROLES = ['admin', 'virtualcare_admin', 'virtualhome_admin'];
+      const SINGLETON_ROLES = ['admin'];
       if (SINGLETON_ROLES.includes(req.body.role)) {
         const count = await UserModel.countByRole(req.body.role);
         if (count > 0) {
-          const label = req.body.role === 'admin' ? 'Super admin'
-            : req.body.role === 'virtualcare_admin' ? 'Virtual Care Admin'
-            : 'Virtual Home Admin';
           return res.status(409).json({
-            error: `${label} already exists. Only one account is allowed for this role.`,
+            error: `Super admin already exists. Only one account is allowed for this role.`,
           });
         }
       }
@@ -173,6 +170,10 @@ router.put(
 router.delete('/:id', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
   try {
     const { id } = req.params;
+    const target = await UserModel.findById(id);
+    if (target && target.role === 'admin') {
+      return res.status(403).json({ error: 'Admin accounts cannot be deleted.' });
+    }
     await UserModel.delete(id);
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
@@ -205,6 +206,74 @@ router.post('/:id/change-password', authMiddleware, async (req, res, next) => {
     next(error);
   }
 });
+
+// POST /api/users/admin-reset-credentials — admin resets email/password for any user by email or phone
+router.post(
+  '/admin-reset-credentials',
+  authMiddleware,
+  roleMiddleware('admin'),
+  [
+    body('identifier').trim().notEmpty().withMessage('Email or phone is required'),
+    body('newEmail').optional().trim().isEmail().withMessage('Invalid new email'),
+    body('newPassword').optional().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  ],
+  async (req, res, next) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+      const { identifier, newEmail, newPassword } = req.body;
+      if (!newEmail && !newPassword) {
+        return res.status(400).json({ error: 'Provide at least newEmail or newPassword to update.' });
+      }
+
+      // Look up by email or phone
+      const lookup = await pool.query(
+        'SELECT id, email, phone, first_name, last_name, role FROM users WHERE email = $1 OR phone = $1 LIMIT 1',
+        [identifier.trim()]
+      );
+      if (!lookup.rows[0]) {
+        return res.status(404).json({ error: 'No user found with that email or phone number.' });
+      }
+      const target = lookup.rows[0];
+
+      // Build update set
+      const setClauses = ['updated_at = CURRENT_TIMESTAMP'];
+      const params = [];
+
+      if (newEmail) {
+        // Ensure new email isn't taken by another user
+        const emailCheck = await pool.query('SELECT id FROM users WHERE email = $1 AND id != $2', [newEmail, target.id]);
+        if (emailCheck.rows[0]) return res.status(409).json({ error: 'That email is already in use by another account.' });
+        params.push(newEmail);
+        setClauses.push(`email = $${params.length}`);
+      }
+      if (newPassword) {
+        const hash = await bcrypt.hash(newPassword, 10);
+        params.push(hash);
+        setClauses.push(`password_hash = $${params.length}`);
+      }
+
+      params.push(target.id);
+      await pool.query(
+        `UPDATE users SET ${setClauses.join(', ')} WHERE id = $${params.length}`,
+        params
+      );
+
+      res.json({
+        message: 'Credentials updated successfully.',
+        user: {
+          id: target.id,
+          role: target.role,
+          email: newEmail || target.email,
+          name: `${target.first_name || ''} ${target.last_name || ''}`.trim() || target.email,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // PATCH /api/users/:id/approve
 router.patch('/:id/approve', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
