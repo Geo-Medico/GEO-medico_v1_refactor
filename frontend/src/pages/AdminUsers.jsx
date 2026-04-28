@@ -26,6 +26,10 @@ import {
   Avatar,
   Card,
   CardContent,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -75,6 +79,17 @@ const AdminUsers = () => {
   const [resetCredsLoading, setResetCredsLoading] = useState(false);
   const [resetCredsShowPw, setResetCredsShowPw] = useState(false);
   const [driverStatus, setDriverStatus] = useState({ type: '', message: '' });
+
+  // All Registered Users — search/filter
+  const [allUsersSearch, setAllUsersSearch] = useState('');
+  const [allUsersRoleFilter, setAllUsersRoleFilter] = useState('');
+
+  // Quick reset-password dialog (per-row in All Registered Users)
+  const [resetPwTarget, setResetPwTarget] = useState(null); // user object
+  const [resetPwForm, setResetPwForm] = useState({ newEmail: '', newPassword: '' });
+  const [resetPwLoading, setResetPwLoading] = useState(false);
+  const [resetPwStatus, setResetPwStatus] = useState({ type: '', message: '' });
+  const [resetPwShowPw, setResetPwShowPw] = useState(false);
 
   const [formData, setFormData] = useState({
     email: '',
@@ -634,6 +649,29 @@ const AdminUsers = () => {
       setStatus({ type: 'success', message: `User ${u.email} deleted.` });
     } catch (error) {
       setStatus({ type: 'error', message: error.response?.data?.error || 'Failed to delete user' });
+    }
+  };
+
+  const handleResetPwDirect = async () => {
+    if (!resetPwTarget) return;
+    if (!resetPwForm.newEmail && !resetPwForm.newPassword) {
+      setResetPwStatus({ type: 'error', message: 'Provide a new email or new password (or both).' });
+      return;
+    }
+    setResetPwLoading(true);
+    setResetPwStatus({ type: '', message: '' });
+    try {
+      const payload = { identifier: resetPwTarget.email };
+      if (resetPwForm.newEmail.trim()) payload.newEmail = resetPwForm.newEmail.trim();
+      if (resetPwForm.newPassword) payload.newPassword = resetPwForm.newPassword;
+      const res = await api.post('/users/admin-reset-credentials', payload);
+      const u = res.data?.user;
+      setResetPwStatus({ type: 'success', message: `Credentials updated for ${u?.name || u?.email}.` });
+      await loadDoctorsAndProviders();
+    } catch (error) {
+      setResetPwStatus({ type: 'error', message: error.response?.data?.error || error.response?.data?.errors?.[0]?.msg || 'Failed to update credentials.' });
+    } finally {
+      setResetPwLoading(false);
     }
   };
 
@@ -1434,7 +1472,7 @@ const AdminUsers = () => {
         {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
         {/* 6 Â· ALL REGISTERED USERS                                        */}
         {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        <Accordion disableGutters elevation={0} sx={{
+        <Accordion defaultExpanded disableGutters elevation={0} sx={{
           mb: 4, borderRadius: '12px !important', overflow: 'hidden',
           border: '1px solid #CFD8DC',
           '&:before': { display: 'none' },
@@ -1457,6 +1495,31 @@ const AdminUsers = () => {
             </Box>
           </AccordionSummary>
           <AccordionDetails sx={{ px: 3, py: 2, bgcolor: 'white' }}>
+            {/* Search + role filter */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }} alignItems="center">
+              <TextField
+                size="small"
+                placeholder="Search by name, email or phone…"
+                value={allUsersSearch}
+                onChange={(e) => setAllUsersSearch(e.target.value)}
+                InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+                sx={{ flexGrow: 1 }}
+              />
+              <TextField select size="small" label="Filter by role" value={allUsersRoleFilter}
+                onChange={(e) => setAllUsersRoleFilter(e.target.value)} sx={{ minWidth: 160 }}>
+                <MenuItem value="">All roles</MenuItem>
+                {['patient','doctor','nurse','hospital','staff','lab','lab_admin','admin','virtualcare_admin','virtualhome_admin','pharmacy'].map((r) => (
+                  <MenuItem key={r} value={r}>{r}</MenuItem>
+                ))}
+              </TextField>
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                {allUsers.filter((u) => {
+                  const q = allUsersSearch.toLowerCase();
+                  return (!q || (u.email||'').toLowerCase().includes(q) || (`${u.first_name||''} ${u.last_name||''}`).toLowerCase().includes(q) || (u.phone||'').includes(q))
+                    && (!allUsersRoleFilter || u.role === allUsersRoleFilter);
+                }).length} of {allUsers.length} shown
+              </Typography>
+            </Stack>
             <Table size="small">
               <TableHead>
                 <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
@@ -1470,7 +1533,11 @@ const AdminUsers = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {allUsers.map((u, idx) => (
+                {allUsers.filter((u) => {
+                  const q = allUsersSearch.toLowerCase();
+                  return (!q || (u.email||'').toLowerCase().includes(q) || (`${u.first_name||''} ${u.last_name||''}`).toLowerCase().includes(q) || (u.phone||'').includes(q))
+                    && (!allUsersRoleFilter || u.role === allUsersRoleFilter);
+                }).map((u, idx) => (
                   <TableRow key={u.id} hover sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
                     <TableCell sx={{ fontWeight: 600 }}>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || 'â€”'}</TableCell>
                     <TableCell>{u.email}</TableCell>
@@ -1505,6 +1572,12 @@ const AdminUsers = () => {
                         {(u.role === 'patient' || u.role === 'staff') && (
                           <Button size="small" variant="outlined" sx={{ borderRadius: 2 }} onClick={() => openPatientEdit(u)}>Edit</Button>
                         )}
+                        <Tooltip title="Reset Password / Email">
+                          <Button size="small" variant="outlined" color="warning" sx={{ borderRadius: 2 }}
+                            onClick={() => { setResetPwTarget(u); setResetPwForm({ newEmail: '', newPassword: '' }); setResetPwStatus({ type: '', message: '' }); setResetPwShowPw(false); }}>
+                            Reset PW
+                          </Button>
+                        </Tooltip>
                         {u.role !== 'admin' && (
                           <Button size="small" variant="outlined" color="error" sx={{ borderRadius: 2 }} onClick={() => handleDeleteUser(u)}>Delete</Button>
                         )}
@@ -1523,10 +1596,16 @@ const AdminUsers = () => {
                     </TableCell>
                   </TableRow>
                 ))}
-                {allUsers.length === 0 && (
+                {allUsers.filter((u) => {
+                  const q = allUsersSearch.toLowerCase();
+                  return (!q || (u.email||'').toLowerCase().includes(q) || (`${u.first_name||''} ${u.last_name||''}`).toLowerCase().includes(q) || (u.phone||'').includes(q))
+                    && (!allUsersRoleFilter || u.role === allUsersRoleFilter);
+                }).length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 3 }}>
-                      <Typography variant="body2" color="text.secondary">No users found.</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {allUsers.length === 0 ? 'No users found.' : 'No users match your search.'}
+                      </Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -1625,6 +1704,63 @@ const AdminUsers = () => {
         onClose={() => setCardUser(null)}
         targetUser={cardUser}
       />
+
+      {/* ── Quick Reset Password Dialog ── */}
+      <Dialog open={!!resetPwTarget} onClose={() => { setResetPwTarget(null); setResetPwStatus({ type: '', message: '' }); }} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>
+          Reset Credentials
+          {resetPwTarget && (
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 400, mt: 0.5 }}>
+              {`${resetPwTarget.first_name || ''} ${resetPwTarget.last_name || ''}`.trim() || resetPwTarget.email}
+              {' — '}<Chip label={resetPwTarget.role} size="small" sx={{ ...getRoleColor(resetPwTarget.role), fontWeight: 600, fontSize: 11, verticalAlign: 'middle' }} />
+            </Typography>
+          )}
+        </DialogTitle>
+        <DialogContent>
+          {resetPwStatus.message && (
+            <Alert severity={resetPwStatus.type === 'error' ? 'error' : 'success'} sx={{ mb: 2 }} onClose={() => setResetPwStatus({ type: '', message: '' })}>
+              {resetPwStatus.message}
+            </Alert>
+          )}
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              fullWidth
+              label="New Email (optional)"
+              type="email"
+              value={resetPwForm.newEmail}
+              onChange={(e) => setResetPwForm((p) => ({ ...p, newEmail: e.target.value }))}
+              helperText={resetPwTarget ? `Current: ${resetPwTarget.email}` : ''}
+            />
+            <TextField
+              fullWidth
+              label="New Password (optional, min 6 chars)"
+              type={resetPwShowPw ? 'text' : 'password'}
+              value={resetPwForm.newPassword}
+              onChange={(e) => setResetPwForm((p) => ({ ...p, newPassword: e.target.value }))}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <Button size="small" onClick={() => setResetPwShowPw((s) => !s)} sx={{ minWidth: 0, fontSize: 11, textTransform: 'none' }}>
+                      {resetPwShowPw ? 'Hide' : 'Show'}
+                    </Button>
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => { setResetPwTarget(null); setResetPwStatus({ type: '', message: '' }); }}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            disabled={resetPwLoading || (!resetPwForm.newEmail.trim() && !resetPwForm.newPassword)}
+            onClick={handleResetPwDirect}
+          >
+            {resetPwLoading ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };
