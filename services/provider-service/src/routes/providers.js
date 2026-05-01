@@ -214,7 +214,16 @@ router.get('/public-stats', async (req, res, next) => {
       `SELECT
         COUNT(*) FILTER (WHERE type='hospital' AND is_active=true)::int  AS hospitals,
         COUNT(*) FILTER (WHERE type='doctor'   AND is_active=true)::int  AS doctors,
-        COALESCE(SUM(total_beds) FILTER (WHERE type='hospital' AND is_active=true), 0)::int AS beds
+        COALESCE(
+          SUM(
+            CASE
+              WHEN total_beds > 0 THEN total_beds
+              WHEN bio ~ 'Beds:\\s*\\d+' THEN
+                CAST(regexp_replace(bio, '.*Beds:\\s*(\\d+).*', '\\1', 'i') AS INTEGER)
+              ELSE 0
+            END
+          ) FILTER (WHERE type='hospital' AND is_active=true),
+        0)::int AS beds
        FROM providers`
     );
     res.json(result.rows[0]);
