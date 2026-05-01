@@ -241,6 +241,9 @@ services:
       - CONSENT_SERVICE_URL=http://consent-service:3005
       - BILLING_SERVICE_URL=http://billing-service:3006
       - ANALYTICS_SERVICE_URL=http://analytics-service:3007
+      - CAREPLAN_SERVICE_URL=http://careplan-service:3008
+      - VIRTUALCARE_SERVICE_URL=http://virtualcare-service:3009
+      - AMBULANCE_SERVICE_URL=http://ambulance-service:4000
     depends_on:
       - user-service
       - provider-service
@@ -249,7 +252,78 @@ services:
       - consent-service
       - billing-service
       - analytics-service
+      - careplan-service
+      - virtualcare-service
+      - ambulance-service
       - peerjs-server
+    networks:
+      - healthcare-network
+
+  # ── Care Plan Service ────────────────────────────────────────────────────────
+  careplan-service:
+    build:
+      context: ./services
+      dockerfile: careplan-service/Dockerfile
+    ports:
+      - "3008:3008"
+    environment:
+      - NODE_ENV=development
+      - PORT=3008
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - DEPARTMENT_JWT_SECRET=${DEPARTMENT_JWT_SECRET:-dept-secret-change-in-production}
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # ── Virtual Care Service ──────────────────────────────────────────────────────
+  virtualcare-service:
+    build:
+      context: ./services
+      dockerfile: virtualcare-service/Dockerfile
+    ports:
+      - "3009:3009"
+    environment:
+      - NODE_ENV=development
+      - PORT=3009
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      - DEPARTMENT_JWT_SECRET=${DEPARTMENT_JWT_SECRET:-dept-secret-change-in-production}
+    depends_on:
+      - postgres
+    networks:
+      - healthcare-network
+
+  # ── Ambulance Service ─────────────────────────────────────────────────────────
+  ambulance-service:
+    build:
+      context: ./services
+      dockerfile: ambulance-service/Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      - NODE_ENV=development
+      - PORT=4000
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${POSTGRES_DB:-healthcare}
+      - DB_USER=${POSTGRES_USER:-healthcare}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
+      - AMBULANCE_JWT_SECRET=${AMBULANCE_JWT_SECRET:-ambulance-jwt-secret-change-me}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
+      - BROADCAST_RADIUS_KM=${BROADCAST_RADIUS_KM:-15}
+      - BROADCAST_TIMEOUT_SECONDS=${BROADCAST_TIMEOUT_SECONDS:-60}
+    depends_on:
+      - postgres
     networks:
       - healthcare-network
 

@@ -175,6 +175,10 @@ const services = {
   billing: process.env.BILLING_SERVICE_URL || 'http://localhost:3006',
   analytics: process.env.ANALYTICS_SERVICE_URL || 'http://localhost:3007',
   peerjs:    process.env.PEERJS_SERVER_URL     || 'http://peerjs-server:9000',
+  // Dedicated microservices (split out of user-service)
+  careplan:    process.env.CAREPLAN_SERVICE_URL    || 'http://localhost:3008',
+  virtualcare: process.env.VIRTUALCARE_SERVICE_URL || 'http://localhost:3009',
+  ambulance:   process.env.AMBULANCE_SERVICE_URL   || 'http://localhost:4000',
 };
 
 // Proxy configuration
@@ -251,7 +255,7 @@ app.use(
 app.use(
   '/api/virtual-care',
   createProxyMiddleware({
-    target: services.user,
+    target: services.virtualcare,
     pathRewrite: { '^/api/virtual-care': '/api/virtual-care' },
     ...proxyOptions,
   })
@@ -260,9 +264,21 @@ app.use(
 app.use(
   '/api/care-plans',
   createProxyMiddleware({
-    target: services.user,
+    target: services.careplan,
     pathRewrite: { '^/api/care-plans': '/api/care-plans' },
     ...proxyOptions,
+  })
+);
+
+// Ambulance service — dispatch, GPS tracking, crew chat
+app.use(
+  '/ambulance',
+  createProxyMiddleware({
+    target: services.ambulance,
+    pathRewrite: { '^/ambulance': '/ambulance' },
+    ...proxyOptions,
+    // Socket.IO upgrade support
+    ws: true,
   })
 );
 
