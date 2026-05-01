@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Button, Container, Grid, Paper,
@@ -264,8 +264,89 @@ const Landing = () => {
 
   const quickStart = () => navigate(user ? '/dashboard' : '/login');
 
+  const BULLETIN_ITEMS = [
+    '🏥 GeoMedico now live across 12+ countries',
+    '🚑 Emergency Ambulance Booking available 24/7',
+    '👨‍⚕️ 500+ verified doctors onboarded',
+    '🔬 Lab test results delivered automatically',
+    '💊 Digital prescriptions & care plans',
+    '📱 Mobile-optimised experience',
+    '🌐 12 languages supported',
+    '🩺 Virtual Home Care service',
+    '🔐 HIPAA-compliant data encryption',
+  ];
+
   return (
     <Box sx={{ bgcolor: BG, minHeight: '100vh' }}>
+
+      {/* LIVE BULLETIN TICKER */}
+      <Box sx={{
+        bgcolor: TEAL_DARK,
+        borderBottom: '2px solid #00BFA5',
+        overflow: 'hidden',
+        height: 36,
+        display: 'flex',
+        alignItems: 'center',
+      }}>
+        {/* LIVE badge */}
+        <Box sx={{
+          flexShrink: 0,
+          px: 2,
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          bgcolor: TEAL,
+          borderRight: '2px solid #00BFA5',
+          gap: 0.75,
+          zIndex: 1,
+        }}>
+          <Box sx={{
+            width: 7, height: 7, borderRadius: '50%', bgcolor: '#69F0AE',
+            boxShadow: '0 0 0 3px rgba(105,240,174,0.3)',
+            animation: 'liveBlip 1.2s ease-in-out infinite',
+            '@keyframes liveBlip': {
+              '0%,100%': { opacity: 1, boxShadow: '0 0 0 3px rgba(105,240,174,0.3)' },
+              '50%': { opacity: 0.5, boxShadow: '0 0 0 6px rgba(105,240,174,0.1)' },
+            },
+          }} />
+          <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: '0.68rem', letterSpacing: 1.5, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+            LIVE
+          </Typography>
+        </Box>
+
+        {/* Scrolling items */}
+        <Box sx={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              gap: 0,
+              animation: `bulletinScroll ${BULLETIN_ITEMS.length * 7}s linear infinite`,
+              width: 'max-content',
+              '&:hover': { animationPlayState: 'paused' },
+              '@keyframes bulletinScroll': {
+                '0%': { transform: 'translateX(0%)' },
+                '100%': { transform: 'translateX(-50%)' },
+              },
+            }}
+          >
+            {[...BULLETIN_ITEMS, ...BULLETIN_ITEMS].map((item, i) => (
+              <Box key={i} sx={{ display: 'flex', alignItems: 'center', px: 0 }}>
+                <Typography sx={{
+                  color: '#E0F2F1',
+                  fontSize: '0.78rem',
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                  px: 3,
+                  letterSpacing: 0.3,
+                }}>
+                  {item}
+                </Typography>
+                <Box sx={{ width: 1, height: 14, bgcolor: 'rgba(255,255,255,0.2)', flexShrink: 0 }} />
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      </Box>
 
       {/* HERO */}
       <Box sx={{
