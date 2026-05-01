@@ -1,29 +1,8 @@
 ﻿version: '3.8'
-# Ambulance service stack – runs independently alongside GeoMedico
+# Ambulance service stack – runs alongside GeoMedico, shares healthcare postgres
 # Start with: docker compose -f docker-compose.ambulance.yml up -d
 
 services:
-  # Dedicated PostgreSQL for ambulance (separate DB, separate volume)
-  ambulance-postgres:
-    image: postgis/postgis:15-3.3-alpine
-    container_name: ambulance-postgres-1
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${AMBULANCE_DB_USER:-ambulance}
-      POSTGRES_PASSWORD: ${AMBULANCE_DB_PASSWORD:-ambulance123}
-      POSTGRES_DB: ${AMBULANCE_DB_NAME:-ambulance_db}
-    ports:
-      - "5433:5432"
-    volumes:
-      - ambulance_pg_data:/var/lib/postgresql/data
-    networks:
-      - ambulance-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${AMBULANCE_DB_USER:-ambulance}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   # Redis for real-time location cache
   ambulance-redis:
     image: redis:7-alpine
@@ -52,13 +31,7 @@ services:
       NODE_ENV: production
       PORT: 4000
       API_VERSION: v1
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: ${POSTGRES_DB:-healthcare}
-      DB_USER: ${POSTGRES_USER:-healthcare}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-healthcare123}
-      # Legacy single-URL fallback (overrides DB_* above if set)
-      DATABASE_URL: ${AMBULANCE_DATABASE_URL:-}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-healthcare}:${POSTGRES_PASSWORD:-healthcare123}@healthcare-postgres-1:5432/${POSTGRES_DB:-healthcaredb}
       REDIS_URL: redis://ambulance-redis:6379
       AMBULANCE_JWT_SECRET: ${AMBULANCE_JWT_SECRET:-ambulance-jwt-secret-change-me}
       JWT_EXPIRES_IN: 7d
@@ -94,6 +67,3 @@ networks:
   healthcare-network:
     external: true
     name: healthcare_healthcare-network
-
-volumes:
-  ambulance_pg_data:
