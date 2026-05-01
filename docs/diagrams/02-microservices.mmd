@@ -1,0 +1,53 @@
+flowchart LR
+    FE(["⚛️ React SPA\nfrontend\nVite · i18n · Tailwind"])
+
+    subgraph GW ["API Gateway  :3000"]
+      gw["Express Gateway\nJWT auth · rate-limit · proxy"]
+    end
+
+    subgraph SVCS ["Backend Microservices"]
+      direction TB
+      us["user-service :3001\nregistration · OTP · Keycloak sync"]
+      ps["provider-service :3002\nhospitals · doctors · depts · beds · billing"]
+      as["appointment-service :3003\nbooking · scheduling · notifications"]
+      ms["medical-records-service :3004\nrecords · labs · DICOM · FHIR"]
+      bs["billing-service :3005\nplans · invoices · payments"]
+      ans["analytics-service :3006\ndashboard KPIs · reports"]
+      cs["consent-service :3007\npatient consents · audit trail"]
+    end
+
+    subgraph WORKERS ["Background Workers"]
+      direction TB
+      fhir["fhir-sync-worker\nHL7 FHIR R4 outbound"]
+      hl7["hl7-ingester\ninbound HL7 v2 parser"]
+      vt["voice-transcriber\nOllama Whisper clinical notes"]
+    end
+
+    subgraph DS ["Data Stores"]
+      direction TB
+      pg[("PostgreSQL\nCloudSQL")]
+      mongo[("MongoDB\nmedical records")]
+      redis[("Redis\nsessions · cache")]
+      gcs[("GCS\nDICOM · PDFs")]
+    end
+
+    FE --> gw
+    gw --> us & ps & as & ms & bs & ans & cs
+    us & ps & as & ms & bs & ans & cs --> pg
+    ms --> mongo & gcs
+    us --> redis
+    fhir & hl7 <--> ms
+    vt --> ms
+
+    style FE fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style GW fill:#14532d,stroke:#22c55e,color:#bbf7d0
+    style SVCS fill:#111827,stroke:#374151,color:#e2e8f0
+    style WORKERS fill:#1c1917,stroke:#78716c,color:#e2e8f0
+    style DS fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    style us fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style ps fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style as fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style ms fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style bs fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style ans fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style cs fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff

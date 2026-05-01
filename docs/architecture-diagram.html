@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GeoMedico Platform — Architecture Diagram</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      padding: 32px 24px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #60a5fa;
+      margin-bottom: 6px;
+      letter-spacing: 0.04em;
+    }
+    .subtitle {
+      text-align: center;
+      color: #94a3b8;
+      font-size: 0.95rem;
+      margin-bottom: 40px;
+    }
+    .section {
+      margin-bottom: 56px;
+    }
+    .section-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #34d399;
+      border-left: 4px solid #34d399;
+      padding-left: 12px;
+      margin-bottom: 20px;
+    }
+    .diagram-card {
+      background: #1a1f2e;
+      border: 1px solid #2d3748;
+      border-radius: 12px;
+      padding: 24px 16px;
+      overflow-x: auto;
+    }
+    .diagram-card .mermaid {
+      display: flex;
+      justify-content: center;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 1100px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    hr { border: none; border-top: 1px solid #2d3748; margin: 40px 0; }
+    .badge {
+      display: inline-block;
+      background: #1e3a5f;
+      color: #60a5fa;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+
+<h1>GeoMedico Platform</h1>
+<p class="subtitle">Multi-Tenant Healthcare SaaS · Google Kubernetes Engine (Autopilot) · geomedico.com · v1.0 · April 2026</p>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 1. PLATFORM OVERVIEW -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">1 · Platform Overview — Traffic Flow</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+flowchart TD
+    Internet(["🌐 Internet\nUsers / Clients"])
+    DNS["☁️ GCP Cloud DNS\n*.geomedico.com\nWildcard TLS"]
+    GLB["⚖️ GCP Global Load Balancer\nAnycast IP"]
+    NGINX["🔀 NGINX Ingress Controller\n(GKE — ingress-nginx ns)"]
+
+    subgraph GKE ["GKE Cluster: geomedico-prod  (us-central1 · Autopilot)"]
+      direction TB
+      SC["📦 shared-core\ndoctor-svc · patient-svc\nhospital-registry-svc"]
+      HNS["🏥 hospital-ns\ncaehospital · manipal…"]
+      LNS["🔬 lab-ns\npatholab · patholab2…"]
+      PNS["💊 pharmacy-ns\npharma1 · pharma2…"]
+      VNS["💻 virtualcare-ns\nvc1 · vc2…"]
+      INF["⚙️ infra-shared\nKeycloak · Redis · Pub/Sub\nPrometheus · Grafana · ArgoCD"]
+    end
+
+    Internet --> DNS --> GLB --> NGINX
+    NGINX -->|"/doctor/* /patient/* /hospital/*"| SC
+    NGINX -->|"{hospital}.geomedico.com"| HNS
+    NGINX -->|"{lab}.geomedico.com"| LNS
+    NGINX -->|"{pharma}.geomedico.com"| PNS
+    NGINX -->|"{vc}.geomedico.com"| VNS
+
+    SC & HNS & LNS & PNS & VNS --> INF
+
+    style Internet fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style DNS fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style GLB fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style NGINX fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style GKE fill:#0f172a,stroke:#334155,color:#e2e8f0
+    style SC fill:#14532d,stroke:#22c55e,color:#e2e8f0
+    style HNS fill:#1e1b4b,stroke:#818cf8,color:#e2e8f0
+    style LNS fill:#1c1917,stroke:#f97316,color:#e2e8f0
+    style PNS fill:#1c1a2e,stroke:#a78bfa,color:#e2e8f0
+    style VNS fill:#162032,stroke:#38bdf8,color:#e2e8f0
+    style INF fill:#1f1f1f,stroke:#6b7280,color:#e2e8f0
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 2. GKE NAMESPACE LAYOUT -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">2 · GKE Namespace Layout</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+graph LR
+    subgraph SC ["shared-core"]
+      doc["doctor-svc\n:8080"]
+      pat["patient-svc\n:8080"]
+      hreg["hospital-registry-svc\n:8080"]
+    end
+
+    subgraph HNS ["hospital-ns"]
+      direction TB
+      care["carehospital-app\n+ carehospital-admin"]
+      manip["manipalhospital-app\n+ manipal-admin"]
+    end
+
+    subgraph LNS ["lab-ns"]
+      direction TB
+      pl["patholab-app\n+ patholab-admin\n+ PVC 50Gi"]
+      pl2["patholab2-app\n+ patholab2-admin\n+ PVC 50Gi"]
+    end
+
+    subgraph PNS ["pharmacy-ns"]
+      direction TB
+      ph1["pharma1-app\n+ pharma1-admin\ninventory_db + prescription_db"]
+      ph2["pharma2-app\n+ pharma2-admin\ninventory_db + prescription_db"]
+    end
+
+    subgraph VNS ["virtualcare-ns"]
+      direction TB
+      vc1["vc1-app + vc1-signaling\n+ vc1-admin"]
+      vc2["vc2-app + vc2-signaling\n+ vc2-admin"]
+    end
+
+    subgraph INF ["infra-shared"]
+      direction TB
+      kc["Keycloak\nOIDC / realm-per-tenant"]
+      redis["Redis\nsession · rate-limit · HPA metrics"]
+      pgproxy["CloudSQL Auth Proxy\n+ PgBouncer sidecars"]
+      ps["GCP Pub/Sub Proxy\nasync events"]
+      prom["Prometheus + Grafana\n+ Alertmanager"]
+      argo["ArgoCD\nGitOps deployments"]
+      promadapt["Prometheus Adapter\ncustom metrics → HPA"]
+    end
+
+    subgraph DB ["GCP CloudSQL (PostgreSQL)"]
+      dbshared["shared-core DB\nschema-per-service"]
+      dbhosp["hospital schemas\nschema-per-tenant + RLS"]
+      dblab["lab instances\ndedicated-per-tenant (recommended)"]
+      dbpharma["pharma schemas\n2 schemas per tenant"]
+      dbvc["virtualcare schemas\nschema-per-tenant"]
+    end
+
+    doc & pat & hreg --> dbshared
+    care & manip --> dbhosp
+    pl & pl2 --> dblab
+    ph1 & ph2 --> dbpharma
+    vc1 & vc2 --> dbvc
+
+    SC & HNS & LNS & PNS & VNS -.->|auth| kc
+    SC & HNS & LNS & PNS & VNS -.->|cache| redis
+    SC & HNS & LNS & PNS & VNS -.->|db conn| pgproxy
+    SC & HNS & LNS & PNS & VNS -.->|events| ps
+    SC & HNS & LNS & PNS & VNS -.->|metrics| prom
+
+    pgproxy --> DB
+
+    style SC fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style HNS fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style LNS fill:#431407,stroke:#f97316,color:#ffedd5
+    style PNS fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style VNS fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style INF fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    style DB fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 3. BACKEND MICROSERVICES (CURRENT CODEBASE) -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">3 · Backend Microservices Architecture</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+flowchart LR
+    FE(["React SPA\nfrontend\n(Vite · i18n · TailwindCSS)"])
+
+    subgraph GW ["API Gateway  :3000"]
+      gw["Express Gateway\nJWT auth · rate-limit\nroute proxy"]
+    end
+
+    subgraph SVCS ["Backend Microservices"]
+      us["user-service\n:3001\nregistration · OTP\nKeycloak sync"]
+      ps["provider-service\n:3002\nhospitals · doctors\ndepts · beds · billing"]
+      as["appointment-service\n:3003\nbooking · scheduling\nnotifications"]
+      ms["medical-records-service\n:3004\nrecords · labs\nDICOM · FHIR"]
+      bs["billing-service\n:3005\nplans · invoices\npayments"]
+      ans["analytics-service\n:3006\ndashboard KPIs\nreports"]
+      cs["consent-service\n:3007\npatient consents\naudit trail"]
+    end
+
+    subgraph WORKERS ["Background Workers"]
+      fhir["fhir-sync-worker\nHL7 / FHIR R4\noutbound sync"]
+      hl7["hl7-ingester\ninbound HL7 v2\nmessage parser"]
+      vt["voice-transcriber\nOllama / Whisper\nclinical notes"]
+    end
+
+    subgraph DATASTORES ["Data Stores"]
+      pg[("PostgreSQL\nCloudSQL\nhealthcare_ddl")]
+      mongo[("MongoDB\npatient records\nmedical history")]
+      redis2[("Redis\nsessions · cache")]
+      gcs[("GCS\nDICOM · PDFs\nrecordings")]
+    end
+
+    FE --> GW
+    GW --> us & ps & as & ms & bs & ans & cs
+    us & ps & as & ms & bs & ans & cs --> pg
+    ms --> mongo
+    us --> redis2
+    ms --> gcs
+    fhir & hl7 <--> ms
+    vt --> ms
+
+    style FE fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style GW fill:#14532d,stroke:#22c55e,color:#bbf7d0
+    style SVCS fill:#0f172a,stroke:#334155,color:#e2e8f0
+    style WORKERS fill:#1c1917,stroke:#78716c,color:#e2e8f0
+    style DATASTORES fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 4. FRONTEND PAGES BY PERSONA -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">4 · Frontend Portals by Persona</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+graph TD
+    LAND["Landing Page"] --> LOGIN["Login / Register"]
+    LOGIN --> AUTH{"Role"}
+
+    AUTH -->|geo_admin| GEOA["GeoAdmin\nPlatform super-admin"]
+    AUTH -->|hospital_admin| HA["HospitalAdmin\nHospital management"]
+    AUTH -->|hospital_dashboard| HD["HospitalDashboard\noperational view"]
+    AUTH -->|dept_head| DD["DepartmentDashboard\nDepartmentAppointments\nDepartmentAccess"]
+    AUTH -->|doctor| DR["DoctorProfile\nDoctorPatients\nDoctorPrescriptions"]
+    AUTH -->|patient| PT["Dashboard\nAppointments\nMedicalRecords\nLabs · Consents\nCare Plans"]
+    AUTH -->|lab_admin| LA["LabAdmin\nLabPortal · Labs\nLabConsent"]
+    AUTH -->|lab_partner| LP["LabPartner"]
+    AUTH -->|pharmacy| PH["Billing\nDepartment views"]
+    AUTH -->|doctor_partner| DP["DoctorPartner\nDoctorPatients"]
+    AUTH -->|patient_partner| PP["PatientPartner"]
+    AUTH -->|admin| ADM["AdminUsers"]
+    AUTH -->|emergency| EM["EmergencyFlow"]
+    AUTH -->|virtual_care| VC["VirtualCare portal"]
+
+    GEOA & HA & HD & ADM -->|manage| GW2["API Gateway"]
+    DR & PT & LA & LP & PH & DP & PP & EM & VC & DD --> GW2
+
+    subgraph SHARED_UI ["Shared UI Components"]
+      NAV["Navigation"]
+      BOT["PersonaRouterBot\nChatbotWidget"]
+      BAP["BookAppointmentDialog"]
+      ADB["AdminDashboard"]
+      HDB["HospitalDashboard component"]
+    end
+
+    style LAND fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style LOGIN fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style AUTH fill:#14532d,stroke:#22c55e,color:#bbf7d0
+    style SHARED_UI fill:#1f2937,stroke:#4b5563,color:#d1d5db
+    style GEOA fill:#7f1d1d,stroke:#ef4444,color:#fee2e2
+    style HA fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style HD fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style DD fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style PT fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style DR fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style LA fill:#431407,stroke:#f97316,color:#ffedd5
+    style LP fill:#431407,stroke:#f97316,color:#ffedd5
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 5. ASYNC EVENT FLOW (PUB/SUB) -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">5 · Async Event Flow via Cloud Pub/Sub</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+sequenceDiagram
+    participant H as hospital-ns
+    participant PS as GCP Pub/Sub
+    participant L as lab-ns
+    participant PH as pharmacy-ns
+    participant PT as Patient Notification
+
+    rect rgb(30, 27, 75)
+        Note over H,L: Appointment → Lab Order
+        H->>PS: appointment.booked {patient_id, tests[]}
+        PS->>L: trigger test order creation
+        L->>PS: results.ready {patient_id, report_url}
+        PS->>H: update patient record
+        PS->>PT: notify patient (email/SMS)
+    end
+
+    rect rgb(28, 26, 46)
+        Note over H,PH: Prescription → Dispense
+        H->>PS: prescription.issued {rx_id, drug_id, qty}
+        PS->>PH: create prescription record
+        PH->>PS: dispense.complete {rx_id, batch_id}
+        PS->>H: update billing & patient record
+    end
+
+    rect rgb(12, 42, 63)
+        Note over L,PT: Lab Report Delivery
+        L->>PS: report.generated {pdf_url, signed}
+        PS->>PT: deliver report to patient portal
+    end
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 6. SECURITY LAYERS -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">6 · Four-Layer Tenant Isolation Model</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+flowchart TD
+    REQ(["Incoming API Request"])
+
+    subgraph L1 ["Layer 1 — Network (Kubernetes NetworkPolicy)"]
+      NP["NetworkPolicy:\nOnly ingress-nginx → namespaces\nNo direct cross-namespace pod access\nmTLS via Istio service mesh"]
+    end
+
+    subgraph L2 ["Layer 2 — Identity (Keycloak per-tenant realm)"]
+      KC["Keycloak auth-sidecar:\n1. Verify JWT signature (public key cached 60s)\n2. Check token expiry\n3. Match role → endpoint permission matrix\n4. Stamp X-Tenant-ID header (not caller-settable)"]
+    end
+
+    subgraph L3 ["Layer 3 — Application (X-Tenant-ID enforcement)"]
+      APP["Service code:\nAll DB queries include WHERE tenant_id = :tid\nX-Tenant-ID from sidecar header only\nNo cross-tenant API calls (only Pub/Sub)"]
+    end
+
+    subgraph L4 ["Layer 4 — Database (PostgreSQL RLS)"]
+      RLS["Row Level Security:\nSET LOCAL app.current_tenant = 'carehospital'\nPOLICY tenant_isolation:\n  USING (tenant_id = current_setting('app.current_tenant'))\nActive even if app-layer bug exists"]
+    end
+
+    JWT_CLAIMS["JWT: { sub, tenant_id, roles, module, exp }"]
+
+    REQ --> L1 --> L2
+    JWT_CLAIMS -.-> L2
+    L2 --> L3 --> L4
+    L4 --> RESP(["Scoped Response\n(only this tenant's rows)"])
+
+    style REQ fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style L1 fill:#1a1212,stroke:#ef4444,color:#fee2e2
+    style L2 fill:#1a1a0a,stroke:#eab308,color:#fef9c3
+    style L3 fill:#0a1a0a,stroke:#22c55e,color:#dcfce7
+    style L4 fill:#0a0a1a,stroke:#818cf8,color:#e0e7ff
+    style JWT_CLAIMS fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    style RESP fill:#14532d,stroke:#22c55e,color:#bbf7d0
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 7. DATABASE STRATEGY -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">7 · Database Architecture</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+graph TD
+    subgraph CSPG ["CloudSQL PostgreSQL Clusters"]
+      direction LR
+
+      subgraph SHARED_INST ["Shared CloudSQL Instance"]
+        SC_DB["shared-core\nschema-per-service\n(doctors, patients, hospitals)"]
+        H_DB["hospital schemas\nschema-per-tenant + RLS\n(carehospital_db, manipal_db…)"]
+        VC_DB["virtualcare schemas\nschema-per-tenant + RLS\n(vc1_db, vc2_db…)"]
+      end
+
+      subgraph LAB_INST ["Dedicated Lab Instances (HIPAA)"]
+        L1_DB["patholab_db\nDedicated CloudSQL\nStrict audit + RLS"]
+        L2_DB["patholab2_db\nDedicated CloudSQL\nStrict audit + RLS"]
+      end
+
+      subgraph PHARMA_INST ["Pharmacy (Dual Schema per Tenant)"]
+        PH1_INV["pharma1_inventory_db\nstock · batches\nsuppliers · optimistic lock"]
+        PH1_RX["pharma1_prescription_db\nprescriptions · dispensing\nbilling"]
+        PH2_INV["pharma2_inventory_db"]
+        PH2_RX["pharma2_prescription_db"]
+      end
+    end
+
+    subgraph MONGO ["MongoDB (Atlas)"]
+      MDB["Patient medical records\nDICOM metadata\nUnstructured clinical notes"]
+    end
+
+    subgraph PGBOUNCER ["PgBouncer Sidecar (every pod)"]
+      PGB["Transaction-mode pooling\nmax_client_conn: 100\npool_size: 10\nPrevents HPA connection storm"]
+    end
+
+    PGB -->|CloudSQL Auth Proxy| SHARED_INST & LAB_INST & PHARMA_INST
+
+    style SHARED_INST fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style LAB_INST fill:#431407,stroke:#f97316,color:#ffedd5
+    style PHARMA_INST fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style MONGO fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    style PGBOUNCER fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 8. HPA / AUTOSCALING STRATEGY -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">8 · HPA Autoscaling Strategy</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+graph LR
+    subgraph TRIGGERS ["HPA Triggers by Module"]
+      direction TB
+      SCH["shared-core\n──────────\nCPU > 70%\nMem > 80%\n2→6 pods\nScale-up: 60s\nScale-down: 300s"]
+      HOSPH["hospital-ns\n──────────\nCPU > 70%\nMem > 80%\n2→8 pods\nScale-up: 60s\nScale-down: 300s"]
+      LABH["lab-ns\n──────────\nCPU > 70%\nMem > 80%\n2→8 pods\nScale-up: 60s\nScale-down: 300s★"]
+      PHARMAH["pharmacy-ns\n──────────\nCPU > 65%★\nMem > 75%\nrx_queue_depth > 50★\n2→10 pods\nScale-up: 0s (immediate)★\nScale-down: 180s"]
+      VCH["virtualcare-ns\n──────────\nCPU > 70%\nMem > 80%\n2→8 pods\nScale-up: 60s\nScale-down: 300s"]
+    end
+
+    subgraph CUSTOM ["Custom Metric Pipeline (pharmacy-ns)"]
+      APP_M["pharma-app\nexpose /metrics\nrx_queue_depth gauge"]
+      PROM_S["Prometheus\nscrape every 15s\nServiceMonitor CRD"]
+      PROM_A["Prometheus Adapter\ncustom.metrics.k8s.io\nrx_queue_depth"]
+      HPA_C["HPA Controller\nreads custom metric\nscales pods"]
+      APP_M --> PROM_S --> PROM_A --> HPA_C
+    end
+
+    subgraph NOTES ["Design Notes"]
+      N1["★ lab scale-down 300s:\nIn-flight PDF reports 30–90s\nterminationGracePeriod: 60s"]
+      N2["★ pharma CPU 65%:\nDrug-interaction check CPU-heavy\np99 latency >2s at 70%"]
+      N3["★ pharma immediate scale-up:\nMorning Rx rush — don't wait\nQueue metric fires before CPU climbs"]
+    end
+
+    style SCH fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style HOSPH fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style LABH fill:#431407,stroke:#f97316,color:#ffedd5
+    style PHARMAH fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style VCH fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style CUSTOM fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    style NOTES fill:#111827,stroke:#374151,color:#9ca3af
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 9. INFRA-SHARED SERVICES -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">9 · infra-shared — Shared Platform Services</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+graph TD
+    subgraph INFRA ["infra-shared Namespace"]
+      direction LR
+
+      subgraph AUTH_BLOCK ["Identity & Auth"]
+        KC2["Keycloak\nStatefulSet :8080\nOIDC / OAuth2\nOne realm per tenant\nmaster realm = platform-admin"]
+        ESO["External Secrets Operator\nGCP Secret Manager\nDB creds · SMTP · HMAC keys"]
+      end
+
+      subgraph CACHE_MSG ["Cache & Messaging"]
+        REDIS3["Redis\nStatefulSet :6379\nSession store\nHPA metric staging\nRate-limit counters"]
+        PUBSUB["GCP Pub/Sub Proxy\nasync cross-module events\nno direct DB cross-calls"]
+      end
+
+      subgraph OBS ["Observability"]
+        PROM2["Prometheus\nStatefulSet :9090\nScrapes all namespaces\nevery 15s via ServiceMonitor"]
+        GRAF["Grafana\n:3000\nPer-namespace dashboards\nPer-tenant tenant-health"]
+        AM["Alertmanager\nPagerDuty (P1/P2)\nSlack (P3/P4)"]
+        PA["Prometheus Adapter\ncustom.metrics.k8s.io\nrx_queue_depth → HPA"]
+      end
+
+      subgraph GITOPS ["GitOps & Deployment"]
+        ARGO2["ArgoCD\nautomated sync\nself-heal · prune\nper-namespace Applications"]
+        BAUTHZ["Binary Authorization\nCosign image signing\nGKE admission controller\nRejects unsigned images"]
+      end
+
+      subgraph DB_PROXY ["DB Connectivity"]
+        CSPROXY["CloudSQL Auth Proxy\nWorkload Identity\nIAM-authenticated connections"]
+      end
+    end
+
+    ALL_NS(["All Module Namespaces\nshared-core · hospital-ns\nlab-ns · pharmacy-ns\nvirtualcare-ns"])
+
+    ALL_NS -->|OIDC auth| KC2
+    ALL_NS -->|cache / sessions| REDIS3
+    ALL_NS -->|async events| PUBSUB
+    ALL_NS -->|/metrics scrape| PROM2
+    ALL_NS -->|DB connections| CSPROXY
+
+    PROM2 --> GRAF & AM & PA
+    ESO -->|inject secrets| ALL_NS
+    ARGO2 -->|deploy manifests| ALL_NS
+
+    style INFRA fill:#1f2937,stroke:#4b5563,color:#d1d5db
+    style AUTH_BLOCK fill:#1a1a0a,stroke:#eab308,color:#fef9c3
+    style CACHE_MSG fill:#0a1a1a,stroke:#06b6d4,color:#cffafe
+    style OBS fill:#0a0a1a,stroke:#818cf8,color:#e0e7ff
+    style GITOPS fill:#0a1a0a,stroke:#22c55e,color:#dcfce7
+    style DB_PROXY fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    style ALL_NS fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 10. TENANT ONBOARDING LIFECYCLE -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">10 · Tenant Onboarding / Offboarding Lifecycle</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+flowchart LR
+    START(["New Tenant Request\n(hospital / lab / pharma / vc)"])
+
+    subgraph ONBOARD ["Onboarding Steps"]
+      S1["1. Create\nvalues YAML\ntenant_id · hostname\nbranding · smtp\nreplicas · HPA limits"]
+      S2["2. Provision\nDB Schema\nkubectl run db-init\nidempotent job"]
+      S3["3. Create\nKeycloak Realm\n./scripts/keycloak/create-realm.sh\nAdmin user seeded"]
+      S4["4. Helm Install\nhelm install {tenant}\n./charts/{module}-tenant\n--values ./tenants/{tenant}.yaml"]
+      S5["5. DNS Record\ngcloud dns record-sets create\n{tenant}.geomedico.com → NGINX IP"]
+    end
+
+    subgraph RUNTIME ["Runtime Resources Created"]
+      R1["Deployment: app + admin pods\n(min 2 replicas)"]
+      R2["Services: ClusterIP app + admin"]
+      R3["Ingress: {tenant}.geomedico.com"]
+      R4["HPA: CPU + mem + (pharma: queue)"]
+      R5["PDB: minAvailable 1"]
+      R6["ServiceAccount + RBAC"]
+      R7["NetworkPolicy: strict egress"]
+      R8["ExternalSecret → GCP Secret Manager"]
+    end
+
+    subgraph OFFBOARD ["Offboarding Steps"]
+      O1["helm uninstall\n(PVCs retained)"]
+      O2["Archive DB schema\n90-day retention policy"]
+      O3["Delete Keycloak realm\n(after retention period)"]
+      O4["Remove DNS record"]
+    end
+
+    START --> S1 --> S2 --> S3 --> S4 --> S5
+    S4 -->|creates| R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8
+    S5 --> LIVE(["Tenant Live\n{tenant}.geomedico.com"])
+    LIVE --> OFFBOARD
+
+    style START fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style ONBOARD fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style RUNTIME fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style OFFBOARD fill:#7f1d1d,stroke:#ef4444,color:#fee2e2
+    style LIVE fill:#14532d,stroke:#22c55e,color:#bbf7d0
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════ -->
+<!-- 11. MODULE DEPENDENCY MAP -->
+<!-- ════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-title">11 · Module Dependency Map</div>
+  <div class="diagram-card">
+    <div class="mermaid">
+graph TD
+    subgraph CORE ["shared-core — read by all modules"]
+      DOC_SVC["doctor-svc\nprofiles · schedules\nspecializations"]
+      PAT_SVC["patient-svc\ndemographics\nmedical history refs"]
+      HREG_SVC["hospital-registry-svc\nmetadata · affiliations\nlocations (read-only)"]
+    end
+
+    subgraph MODULES ["Business Modules"]
+      HNS2["hospital-ns\nAppointments · EMR\nBilling · Staff\nDepartments"]
+      LNS2["lab-ns\nTest orders · Samples\nReports · Equipment"]
+      PNS2["pharmacy-ns\nInventory · Prescriptions\nDispensing · Billing"]
+      VNS2["virtualcare-ns\nVideo sessions\nDoctor availability\nRecordings"]
+    end
+
+    HNS2 & LNS2 & PNS2 & VNS2 -->|read doctors| DOC_SVC
+    HNS2 & LNS2 & PNS2 & VNS2 -->|read patients| PAT_SVC
+    LNS2 & PNS2 & VNS2 -->|lookup hospitals| HREG_SVC
+
+    HNS2 -->|"[appointment.booked]"| LNS2
+    LNS2 -->|"[results.ready]"| HNS2
+    HNS2 -->|"[prescription.issued]"| PNS2
+    PNS2 -->|"[dispense.complete]"| HNS2
+
+    PUBSUB2(["GCP Pub/Sub\nasync only\nno direct cross-namespace\nDB or API calls"])
+
+    HNS2 & LNS2 & PNS2 & VNS2 <-->|events via| PUBSUB2
+
+    style CORE fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style MODULES fill:#0f172a,stroke:#334155,color:#e2e8f0
+    style HNS2 fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style LNS2 fill:#431407,stroke:#f97316,color:#ffedd5
+    style PNS2 fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style VNS2 fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style PUBSUB2 fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    </div>
+  </div>
+</div>
+
+<hr />
+<p style="text-align:center;color:#475569;font-size:0.8rem;padding:16px 0">
+  GeoMedico Platform Architecture · Generated April 2026 · GKE Autopilot · us-central1
+</p>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      background: '#1a1f2e',
+      primaryColor: '#1e3a5f',
+      primaryTextColor: '#e2e8f0',
+      primaryBorderColor: '#60a5fa',
+      lineColor: '#60a5fa',
+      secondaryColor: '#14532d',
+      tertiaryColor: '#1f2937',
+      edgeLabelBackground: '#1a1f2e',
+      clusterBkg: '#0f1117',
+      titleColor: '#e2e8f0',
+      nodeBorder: '#4b5563',
+      fontFamily: 'Segoe UI, Arial, sans-serif',
+    },
+    flowchart: { htmlLabels: true, curve: 'basis' },
+    sequence: {
+      mirrorActors: false,
+      bottomMarginAdj: 1,
+      useMaxWidth: true,
+    }
+  });
+</script>
+</body>
+</html>

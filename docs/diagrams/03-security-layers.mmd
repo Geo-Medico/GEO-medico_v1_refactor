@@ -1,0 +1,33 @@
+flowchart TD
+    REQ(["Incoming API Request"])
+
+    subgraph L1 ["Layer 1 — Network  Kubernetes NetworkPolicy + mTLS Istio"]
+      NP["Block all cross-namespace pod-to-pod TCP\nmTLS enforced for all service mesh traffic\nOnly ingress-nginx may reach module pods"]
+    end
+
+    subgraph L2 ["Layer 2 — Identity  Keycloak Auth Sidecar"]
+      KC["1. Verify JWT signature  Keycloak public key cached 60s\n2. Check token expiry\n3. Match role against endpoint permission matrix\n4. Stamp X-Tenant-ID header  caller cannot override"]
+    end
+
+    subgraph L3 ["Layer 3 — Application  X-Tenant-ID Enforcement"]
+      APP["All DB queries include WHERE tenant_id = X-Tenant-ID\nNo direct cross-namespace API calls\nCross-module comms via Pub/Sub only"]
+    end
+
+    subgraph L4 ["Layer 4 — Database  PostgreSQL Row Level Security"]
+      RLS["SET LOCAL app.current_tenant = tenant_id\nPOLICY: USING tenant_id = current_setting app.current_tenant\nActive even if application layer has a bug"]
+    end
+
+    JWT["JWT Payload\nsub · tenant_id · roles · module · exp"]
+
+    REQ --> L1 --> L2
+    JWT -.->|token claims| L2
+    L2 --> L3 --> L4
+    L4 --> RESP(["Scoped Response\nOnly this tenant's data"])
+
+    style REQ fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe
+    style JWT fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    style L1 fill:#3b0a0a,stroke:#ef4444,color:#fee2e2
+    style L2 fill:#3b2f00,stroke:#eab308,color:#fef9c3
+    style L3 fill:#0a2e0a,stroke:#22c55e,color:#dcfce7
+    style L4 fill:#0a0a3b,stroke:#818cf8,color:#e0e7ff
+    style RESP fill:#14532d,stroke:#22c55e,color:#bbf7d0

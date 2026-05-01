@@ -1,0 +1,36 @@
+graph TD
+    subgraph CORE ["shared-core  read by all modules"]
+      DOC["doctor-svc\nprofiles · schedules · specializations"]
+      PAT["patient-svc\ndemographics · medical history refs"]
+      HREG["hospital-registry-svc\nmetadata · affiliations  read-only"]
+    end
+
+    subgraph MODULES ["Business Module Namespaces"]
+      HNS["hospital-ns\nAppointments · EMR\nBilling · Departments"]
+      LNS["lab-ns\nTest orders · Samples\nReports · Equipment"]
+      PNS["pharmacy-ns\nInventory · Prescriptions\nDispensing · Billing"]
+      VNS["virtualcare-ns\nVideo sessions · WebRTC\nDoctor availability"]
+    end
+
+    PS(["GCP Pub/Sub\nAsync only — no direct\ncross-namespace DB or API calls"])
+
+    HNS & LNS & PNS & VNS -->|read doctor profiles| DOC
+    HNS & LNS & PNS & VNS -->|read patient data| PAT
+    LNS & PNS & VNS -->|hospital lookup| HREG
+
+    HNS -->|"appointment.booked"| PS
+    PS -->|"trigger test order"| LNS
+    LNS -->|"results.ready"| PS
+    PS -->|"update record + notify"| HNS
+    HNS -->|"prescription.issued"| PS
+    PS -->|"create prescription"| PNS
+    PNS -->|"dispense.complete"| PS
+    PS -->|"update billing"| HNS
+
+    style CORE fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style HNS fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style LNS fill:#431407,stroke:#f97316,color:#ffedd5
+    style PNS fill:#2d1b69,stroke:#a78bfa,color:#ede9fe
+    style VNS fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style PS fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    style MODULES fill:#111827,stroke:#374151,color:#e2e8f0

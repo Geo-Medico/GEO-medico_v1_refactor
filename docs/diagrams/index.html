@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GeoMedico — Architecture Diagrams</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      padding: 32px 24px 64px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #60a5fa;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      text-align: center;
+      color: #64748b;
+      font-size: 0.9rem;
+      margin-bottom: 48px;
+    }
+    .section { margin-bottom: 60px; }
+    .section-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #34d399;
+      border-left: 4px solid #34d399;
+      padding-left: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: #1a1f2e;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 24px;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .card img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    hr { border: none; border-top: 1px solid #1e293b; margin: 48px 0; }
+    footer {
+      text-align: center;
+      color: #334155;
+      font-size: 0.78rem;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>GeoMedico Platform</h1>
+<p class="subtitle">Architecture Diagrams · GKE Autopilot · us-central1 · v1.0 · April 2026</p>
+
+<div class="section">
+  <div class="section-title">1 · Platform Overview — Traffic Flow</div>
+  <div class="card"><img src="01-platform-overview.svg" alt="Platform Overview" /></div>
+</div>
+
+<hr />
+
+<div class="section">
+  <div class="section-title">2 · Backend Microservices</div>
+  <div class="card"><img src="02-microservices.svg" alt="Microservices" /></div>
+</div>
+
+<hr />
+
+<div class="section">
+  <div class="section-title">3 · Four-Layer Tenant Isolation / Security</div>
+  <div class="card"><img src="03-security-layers.svg" alt="Security Layers" /></div>
+</div>
+
+<hr />
+
+<div class="section">
+  <div class="section-title">4 · Database Architecture</div>
+  <div class="card"><img src="04-database-strategy.svg" alt="Database Strategy" /></div>
+</div>
+
+<hr />
+
+<div class="section">
+  <div class="section-title">5 · Module Dependencies + Pub/Sub Event Flow</div>
+  <div class="card"><img src="05-module-dependencies.svg" alt="Module Dependencies" /></div>
+</div>
+
+<hr />
+
+<div class="section">
+  <div class="section-title">6 · infra-shared — Shared Platform Services</div>
+  <div class="card"><img src="06-infra-shared.svg" alt="Infra Shared" /></div>
+</div>
+
+<footer>GeoMedico Platform · Generated April 2026</footer>
+</body>
+</html>

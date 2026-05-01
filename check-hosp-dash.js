@@ -1,0 +1,10 @@
+const fs=require('fs');
+const c=fs.readFileSync('frontend/src/pages/HospitalDashboard.jsx','utf8');
+const hasT = c.includes('useTranslation') || c.includes("t('") || c.includes('t("');
+console.log('Uses translation:', hasT);
+const matches = c.match(/\bt\('[^']+'\)/g)||[];
+console.log('t() call count:', matches.length);
+if(matches.length>0) console.log('Sample:', matches.slice(0,5));
+const keys = [...new Set(matches.map(m=>m.match(/\bt\('([^']+)'\)/)[1]))];
+console.log('Unique key count:', keys.length);
+if(keys.length>0) keys.forEach(k=>console.log(' ',k));

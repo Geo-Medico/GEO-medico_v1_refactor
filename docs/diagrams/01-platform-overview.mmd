@@ -1,0 +1,35 @@
+flowchart TD
+    Internet(["🌐 Internet\nUsers / Clients"])
+    DNS["☁️ GCP Cloud DNS\n*.geomedico.com  Wildcard TLS"]
+    GLB["⚖️ GCP Global Load Balancer\nAnycast IP"]
+    NGINX["🔀 NGINX Ingress Controller\ningress-nginx namespace"]
+
+    subgraph GKE ["  GKE Cluster: geomedico-prod  ·  us-central1  ·  Autopilot  "]
+      direction TB
+      SC["📦 shared-core\ndoctor-svc · patient-svc\nhospital-registry-svc"]
+      HNS["🏥 hospital-ns\ncaehospital · manipalhospital"]
+      LNS["🔬 lab-ns\npatholab · patholab2"]
+      PNS["💊 pharmacy-ns\npharma1 · pharma2"]
+      VNS["💻 virtualcare-ns\nvc1 · vc2"]
+      INF["⚙️ infra-shared\nKeycloak · Redis · Pub/Sub\nPrometheus · Grafana · ArgoCD"]
+    end
+
+    Internet --> DNS --> GLB --> NGINX
+    NGINX -->|"/doctor  /patient  /hospital"| SC
+    NGINX -->|"{hospital}.geomedico.com"| HNS
+    NGINX -->|"{lab}.geomedico.com"| LNS
+    NGINX -->|"{pharma}.geomedico.com"| PNS
+    NGINX -->|"{vc}.geomedico.com"| VNS
+    SC & HNS & LNS & PNS & VNS --> INF
+
+    style Internet fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style DNS fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style GLB fill:#1e3a5f,stroke:#60a5fa,color:#e2e8f0
+    style NGINX fill:#1c3a2e,stroke:#34d399,color:#e2e8f0
+    style GKE fill:#0f172a,stroke:#334155,color:#e2e8f0
+    style SC fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style HNS fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
+    style LNS fill:#431407,stroke:#f97316,color:#ffedd5
+    style PNS fill:#2d1b69,stroke:#a78bfa,color:#ede9fe
+    style VNS fill:#0c2a3f,stroke:#38bdf8,color:#e0f2fe
+    style INF fill:#1f2937,stroke:#6b7280,color:#d1d5db

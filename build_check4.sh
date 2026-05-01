@@ -1,0 +1,1 @@
+cd /opt/healthcare && docker compose build --no-cache frontend 2>&1 | grep -v "^#[0-9]* \[" | grep -v "^time=" | grep -v "^$" | grep -v " Building" | grep -v " DONE" | grep -v " CACHED" | grep -v "transferring\|load\|resolve\|COPY\|RUN\|FROM\|WORK\|naming\|unpack\|export\|attest\|prov" | head -30

@@ -1,0 +1,1 @@
+SELECT "patientId", "patientName", status FROM emergency_requests LIMIT 5;

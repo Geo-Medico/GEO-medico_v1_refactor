@@ -1,0 +1,49 @@
+graph LR
+    ALL(["All Module Namespaces\nshared-core · hospital-ns\nlab-ns · pharmacy-ns · virtualcare-ns"])
+
+    subgraph INFRA ["infra-shared Namespace"]
+      direction TB
+
+      subgraph AUTH ["Identity"]
+        KC["Keycloak StatefulSet\nOIDC OAuth2\nOne realm per tenant\nmaster realm = platform-admin"]
+        ESO["External Secrets Operator\nGCP Secret Manager\nDB creds · SMTP · keys"]
+      end
+
+      subgraph CACHE ["Cache and Messaging"]
+        REDIS["Redis StatefulSet\nsession store\nrate-limit counters\nHPA metric staging"]
+        PUBSUB["GCP Pub/Sub Proxy\nasync cross-module events\nno direct cross-DB calls"]
+      end
+
+      subgraph OBS ["Observability"]
+        PROM["Prometheus StatefulSet\nScrapes all namespaces 15s\nServiceMonitor CRDs"]
+        GRAF["Grafana\nper-namespace dashboards\nper-tenant health views"]
+        AM["Alertmanager\nPagerDuty P1 P2\nSlack P3 P4"]
+        PA["Prometheus Adapter\ncustom.metrics.k8s.io\nrx_queue_depth to HPA"]
+      end
+
+      subgraph DEPLOY ["GitOps and Security"]
+        ARGO["ArgoCD\nautomated sync · self-heal\nper-namespace Applications"]
+        BAUTHZ["Binary Authorization\nCosign image signing\nrejects unsigned images"]
+      end
+
+      subgraph DBCONN ["DB Connectivity"]
+        CSPROXY["CloudSQL Auth Proxy\nWorkload Identity\nIAM-authenticated connections"]
+      end
+    end
+
+    ALL -->|OIDC auth| KC
+    ALL -->|cache sessions| REDIS
+    ALL -->|async events| PUBSUB
+    ALL -->|metrics scrape| PROM
+    ALL -->|DB connections| CSPROXY
+    PROM --> GRAF & AM & PA
+    ESO -->|inject secrets| ALL
+    ARGO -->|deploy| ALL
+
+    style INFRA fill:#1f2937,stroke:#4b5563,color:#d1d5db
+    style AUTH fill:#3b2f00,stroke:#eab308,color:#fef9c3
+    style CACHE fill:#0a2a2a,stroke:#06b6d4,color:#cffafe
+    style OBS fill:#0a0a3b,stroke:#818cf8,color:#e0e7ff
+    style DEPLOY fill:#0a2e0a,stroke:#22c55e,color:#dcfce7
+    style DBCONN fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    style ALL fill:#1e3a5f,stroke:#60a5fa,color:#bfdbfe

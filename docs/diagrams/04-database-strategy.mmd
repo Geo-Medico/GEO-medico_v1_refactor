@@ -1,0 +1,40 @@
+graph TD
+    subgraph CONN ["Connection Layer  every pod"]
+      PGB["PgBouncer Sidecar\ntransaction-mode pooling\nmax_client_conn 100  pool_size 10"]
+      PROXY["CloudSQL Auth Proxy\nWorkload Identity IAM\nno static passwords"]
+      PGB --> PROXY
+    end
+
+    subgraph SHARED ["Shared CloudSQL Instance"]
+      SC_DB["shared-core schemas\ndoctors · patients · hospitals\ncross-service joins allowed"]
+      H_DB["hospital schemas\nschema-per-tenant + RLS\ncaehospital_db · manipal_db"]
+      VC_DB["virtualcare schemas\nschema-per-tenant + RLS\nvc1_db · vc2_db"]
+    end
+
+    subgraph LAB ["Dedicated CloudSQL per Lab  HIPAA"]
+      L1["patholab_db\nDedicated instance\nStrict audit + RLS"]
+      L2["patholab2_db\nDedicated instance\nStrict audit + RLS"]
+    end
+
+    subgraph PHARMA ["Pharmacy  Dual Schema per Tenant"]
+      PH1I["pharma1_inventory_db\nstock · batches · suppliers\noptimistic locking version col"]
+      PH1R["pharma1_prescription_db\nprescriptions · dispensing\nbilling records"]
+      PH2I["pharma2_inventory_db"]
+      PH2R["pharma2_prescription_db"]
+    end
+
+    subgraph NOSQL ["MongoDB  Atlas"]
+      MDB["Patient medical records\nDICOM metadata\nUnstructured clinical notes"]
+    end
+
+    PROXY --> SHARED & LAB & PHARMA
+
+    style CONN fill:#1f2937,stroke:#6b7280,color:#d1d5db
+    style SHARED fill:#14532d,stroke:#22c55e,color:#d1fae5
+    style LAB fill:#431407,stroke:#f97316,color:#ffedd5
+    style PHARMA fill:#2d1b69,stroke:#a78bfa,color:#ede9fe
+    style NOSQL fill:#1a0a2e,stroke:#7c3aed,color:#ede9fe
+    style PH1I fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style PH1R fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style PH2I fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
+    style PH2R fill:#1c1a2e,stroke:#a78bfa,color:#ede9fe
