@@ -193,6 +193,8 @@ class ProviderModel {
       department_id: 'department_id',
       workSchedule: 'work_schedule',
       work_schedule: 'work_schedule',
+      healthTips: 'health_tips',
+      health_tips: 'health_tips',
     };
 
     Object.keys(providerData).forEach((key) => {

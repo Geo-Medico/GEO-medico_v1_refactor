@@ -23,6 +23,44 @@ const router = express.Router();
 
 // ── Dept-Spec Agent admin routes ──────────────────────────────────────────────
 
+/**
+ * GET /api/providers/health-tips
+ * Public endpoint — returns the latest health tips from all doctors.
+ * Each entry: { providerId, name, specialization, avatarUrl, tips: [{title, body, publishedAt}] }
+ */
+router.get('/health-tips', async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, specialization, health_tips
+       FROM providers
+       WHERE type = 'doctor'
+         AND is_active = true
+         AND health_tips IS NOT NULL
+         AND jsonb_array_length(health_tips) > 0
+       ORDER BY updated_at DESC
+       LIMIT 20`
+    );
+    const tips = result.rows
+      .flatMap((row) => {
+        const arr = Array.isArray(row.health_tips) ? row.health_tips : [];
+        return arr.map((tip) => ({
+          providerId: row.id,
+          doctorName: row.name,
+          specialization: row.specialization || '',
+          title: tip.title || '',
+          body: tip.body || '',
+          publishedAt: tip.publishedAt || null,
+        }));
+      })
+      .filter((t) => t.title && t.body)
+      .sort((a, b) => new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0))
+      .slice(0, 12);
+    res.json({ tips });
+  } catch (error) {
+    next(error);
+  }
+});
+
 /** GET /api/providers/agent/dept-spec/status — view agent status (admin only) */
 router.get('/agent/dept-spec/status', (req, res) => {
   if (!req.user || req.user.role !== 'admin') {

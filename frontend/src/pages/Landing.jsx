@@ -16,6 +16,7 @@ import AirportShuttleIcon from '@mui/icons-material/AirportShuttle';
 import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import LightbulbIcon from '@mui/icons-material/Lightbulb';
 import PersonaRouterBot from '../components/PersonaRouterBot';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
@@ -91,11 +92,15 @@ const Landing = () => {
   const [geoConfig, setGeoConfig] = useState(GEO_CONFIG._DEFAULT);
   const [taglineVisible, setTaglineVisible] = useState(false);
   const [doctors, setDoctors] = useState([]);
+  const [healthTips, setHealthTips] = useState([]);
   const prevCountry = useRef(null);
 
   useEffect(() => {
     api.get('/providers/directory').then((r) => {
       if (r.data?.providers?.length) setDoctors(r.data.providers);
+    }).catch(() => {});
+    api.get('/providers/health-tips').then((r) => {
+      if (r.data?.tips?.length) setHealthTips(r.data.tips);
     }).catch(() => {});
   }, []);
 
@@ -548,6 +553,70 @@ const Landing = () => {
           ))}
         </Grid>
       </Container>
+
+      {/* DOCTOR HEALTH TIPS BULLETIN */}
+      {healthTips.length > 0 && (
+        <Box sx={{ bgcolor: '#FFFBEB', py: 8, borderTop: '1px solid #FDE68A', borderBottom: '1px solid #FDE68A' }}>
+          <Container maxWidth="lg">
+            <Box sx={{ textAlign: 'center', mb: 5 }}>
+              <Stack direction="row" spacing={1} justifyContent="center" alignItems="center" sx={{ mb: 1 }}>
+                <LightbulbIcon sx={{ color: '#F59E0B', fontSize: 28 }} />
+                <Typography variant="overline" sx={{ color: '#D97706', fontWeight: 700, letterSpacing: 2 }}>
+                  DOCTOR HEALTH BULLETIN
+                </Typography>
+              </Stack>
+              <Typography variant="h4" fontWeight={800} sx={{ color: NAVY, mt: 0.5 }}>
+                Health Tips from Our Doctors
+              </Typography>
+              <Typography variant="body1" sx={{ color: GRAY, mt: 1, maxWidth: 500, mx: 'auto' }}>
+                Expert advice shared directly by GeoMedico physicians
+              </Typography>
+            </Box>
+            <Grid container spacing={3}>
+              {healthTips.slice(0, 6).map((tip, idx) => (
+                <Grid item xs={12} sm={6} md={4} key={idx}>
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      p: 3, borderRadius: 3, height: '100%',
+                      border: '1px solid #FDE68A',
+                      background: 'linear-gradient(135deg,#FFFBEB 0%,#FFF9E6 100%)',
+                      transition: 'box-shadow 0.2s',
+                      '&:hover': { boxShadow: '0 8px 28px rgba(245,158,11,0.15)' },
+                      display: 'flex', flexDirection: 'column', gap: 1.5,
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <LightbulbIcon sx={{ color: '#F59E0B', fontSize: 20, flexShrink: 0 }} />
+                      <Typography variant="subtitle1" fontWeight={700} sx={{ color: NAVY, lineHeight: 1.3 }}>
+                        {tip.title}
+                      </Typography>
+                    </Box>
+                    <Typography variant="body2" sx={{ color: GRAY, lineHeight: 1.7, flexGrow: 1 }}>
+                      {tip.body}
+                    </Typography>
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ pt: 1, borderTop: '1px solid #FDE68A' }}>
+                      <Avatar sx={{ width: 28, height: 28, bgcolor: TEAL, fontSize: 12, fontWeight: 700 }}>
+                        {tip.doctorName?.charAt(0) || 'D'}
+                      </Avatar>
+                      <Box>
+                        <Typography variant="caption" fontWeight={700} sx={{ color: NAVY, display: 'block', lineHeight: 1.2 }}>
+                          {tip.doctorName}
+                        </Typography>
+                        {tip.specialization && (
+                          <Typography variant="caption" sx={{ color: TEAL, fontSize: '0.65rem' }}>
+                            {tip.specialization}
+                          </Typography>
+                        )}
+                      </Box>
+                    </Stack>
+                  </Paper>
+                </Grid>
+              ))}
+            </Grid>
+          </Container>
+        </Box>
+      )}
 
       {/* TESTIMONIALS */}
       <Box sx={{ bgcolor: '#fff', py: 8 }}>

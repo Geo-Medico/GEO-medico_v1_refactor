@@ -26,6 +26,9 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import LogoutIcon from '@mui/icons-material/Logout';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
+import LightbulbIcon from '@mui/icons-material/Lightbulb';
+import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
+import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import BadgeIcon from '@mui/icons-material/Badge';
 import WorkIcon from '@mui/icons-material/Work';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
@@ -117,6 +120,11 @@ export default function DoctorProfile() {
   const [providerId, setProviderId] = useState(null);
   const [snack, setSnack] = useState({ open: false, msg: '', severity: 'success' });
 
+  // health tips state
+  const EMPTY_TIP = { title: '', body: '' };
+  const [tips, setTips] = useState([{ ...EMPTY_TIP }]);
+  const [savingTips, setSavingTips] = useState(false);
+
   const [avatarSrc, setAvatarSrc] = useState(null);
 
   // form fields
@@ -189,6 +197,9 @@ export default function DoctorProfile() {
             bio: provider.bio || '',
             services: parsedServices,
           }));
+          // load health tips
+          const rawTips = Array.isArray(provider.health_tips) ? provider.health_tips : [];
+          setTips(rawTips.length ? rawTips.map((t) => ({ title: t.title || '', body: t.body || '' })) : [{ ...EMPTY_TIP }]);
         } else {
           // No provider record yet — pre-fill from auth user
           setForm((prev) => ({
@@ -298,6 +309,23 @@ export default function DoctorProfile() {
     }
   };
 
+  const handleSaveTips = async () => {
+    if (!providerId) return;
+    setSavingTips(true);
+    try {
+      const payload = tips
+        .filter((t) => t.title.trim() && t.body.trim())
+        .slice(0, 3)
+        .map((t) => ({ title: t.title.trim(), body: t.body.trim(), publishedAt: new Date().toISOString() }));
+      await api.put(`/providers/${providerId}`, { healthTips: payload });
+      showSnack('Health tips published to the bulletin!');
+    } catch (err) {
+      showSnack(err.response?.data?.error || 'Failed to save health tips.', 'error');
+    } finally {
+      setSavingTips(false);
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -332,6 +360,7 @@ export default function DoctorProfile() {
         }}
       >
         <Tab label="Account Settings" />
+        <Tab label="Health Tips" />
         <Tab label="Notifications" />
         <Tab label="Security" />
       </Tabs>
@@ -627,8 +656,72 @@ export default function DoctorProfile() {
         </>
       )}
 
-      {/* ── TAB 1: Notifications ── */}
+      {/* ── TAB 1: Health Tips ── */}
       {tab === 1 && (
+        <SectionCard
+          icon={<LightbulbIcon sx={{ color: '#F59E0B' }} />}
+          title="Health Tips for Patients"
+          subtitle="Write up to 3 health tips. They appear in the GeoMedico landing page bulletin board — visible to all visitors."
+        >
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {tips.slice(0, 3).map((tip, idx) => (
+              <Box key={idx} sx={{ p: 2.5, border: '1px solid', borderColor: 'divider', borderRadius: 2, position: 'relative' }}>
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: 1 }}>
+                  TIP {idx + 1}
+                </Typography>
+                <TextField
+                  fullWidth size="small" label="Title"
+                  placeholder="e.g. Stay Hydrated This Summer"
+                  value={tip.title}
+                  onChange={(e) => setTips((prev) => prev.map((t, i) => i === idx ? { ...t, title: e.target.value } : t))}
+                  sx={{ mb: 1.5 }}
+                  inputProps={{ maxLength: 100 }}
+                />
+                <TextField
+                  fullWidth multiline rows={3} label="Tip Content"
+                  placeholder="Write your health advice here..."
+                  value={tip.body}
+                  onChange={(e) => setTips((prev) => prev.map((t, i) => i === idx ? { ...t, body: e.target.value } : t))}
+                  inputProps={{ maxLength: 500 }}
+                />
+                {tips.length > 1 && (
+                  <Button
+                    size="small" color="error"
+                    startIcon={<RemoveCircleOutlineIcon />}
+                    onClick={() => setTips((prev) => prev.filter((_, i) => i !== idx))}
+                    sx={{ mt: 1, textTransform: 'none' }}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </Box>
+            ))}
+            {tips.length < 3 && (
+              <Button
+                variant="outlined" startIcon={<AddCircleOutlineIcon />}
+                onClick={() => setTips((prev) => [...prev, { ...EMPTY_TIP }])}
+                sx={{ textTransform: 'none', alignSelf: 'flex-start' }}
+              >
+                Add Another Tip
+              </Button>
+            )}
+          </Box>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 3 }}>
+            <Button
+              variant="contained"
+              startIcon={savingTips ? <CircularProgress size={16} color="inherit" /> : <LightbulbIcon />}
+              onClick={handleSaveTips}
+              disabled={savingTips || !providerId}
+              sx={{ textTransform: 'none', borderRadius: 2, px: 4, fontWeight: 600, bgcolor: '#F59E0B', '&:hover': { bgcolor: '#D97706' } }}
+            >
+              {savingTips ? 'Publishing…' : 'Publish Tips'}
+            </Button>
+          </Box>
+        </SectionCard>
+      )}
+
+      {/* ── TAB 2: Notifications (was TAB 1) ── */}
+      {tab === 2 && (
         <SectionCard
           icon={<NotificationsIcon color="primary" />}
           title="Notification Preferences"
@@ -687,8 +780,8 @@ export default function DoctorProfile() {
         </SectionCard>
       )}
 
-      {/* ── TAB 2: Security ── */}
-      {tab === 2 && (
+      {/* ── TAB 3: Security (was TAB 2) ── */}
+      {tab === 3 && (
         <SectionCard
           icon={<SecurityIcon color="primary" />}
           title="Security Settings"
