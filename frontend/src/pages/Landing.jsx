@@ -264,7 +264,7 @@ const Landing = () => {
 
   const quickStart = () => navigate(user ? '/dashboard' : '/login');
 
-  const BULLETIN_ITEMS = [
+  const STATIC_BULLETIN = [
     '🏥 GeoMedico now live across 12+ countries',
     '🚑 Emergency Ambulance Booking available 24/7',
     '👨‍⚕️ 500+ verified doctors onboarded',
@@ -274,6 +274,12 @@ const Landing = () => {
     '🌐 12 languages supported',
     '🩺 Virtual Home Care service',
     '🔐 HIPAA-compliant data encryption',
+  ];
+
+  // Merge doctor health tips into the ticker: "💡 Dr. Name: Tip title"
+  const allBulletinItems = [
+    ...STATIC_BULLETIN,
+    ...healthTips.map((tip) => `💡 Dr. ${tip.doctorName}: ${tip.title}`),
   ];
 
   return (
@@ -320,7 +326,7 @@ const Landing = () => {
             sx={{
               display: 'flex',
               gap: 0,
-              animation: `bulletinScroll ${BULLETIN_ITEMS.length * 7}s linear infinite`,
+              animation: `bulletinScroll ${allBulletinItems.length * 7}s linear infinite`,
               width: 'max-content',
               '&:hover': { animationPlayState: 'paused' },
               '@keyframes bulletinScroll': {
@@ -329,7 +335,7 @@ const Landing = () => {
               },
             }}
           >
-            {[...BULLETIN_ITEMS, ...BULLETIN_ITEMS].map((item, i) => (
+            {[...allBulletinItems, ...allBulletinItems].map((item, i) => (
               <Box key={i} sx={{ display: 'flex', alignItems: 'center', px: 0 }}>
                 <Typography sx={{
                   color: '#E0F2F1',
