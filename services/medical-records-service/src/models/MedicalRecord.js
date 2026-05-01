@@ -130,6 +130,10 @@ class MedicalRecordModel {
   }
 
   static async list(filters = {}) {
+    // Require at least one scoping filter to prevent a full-table scan with 3 LATERAL subqueries
+    if (!filters.patientId && !filters.appointmentId && !filters.providerId) {
+      throw new Error('list() requires at least one of: patientId, appointmentId, or providerId');
+    }
     let query = `SELECT mr.*,
             p.id AS prescription_id, p.prescription_text, p.ai_suggested, p.ai_symptoms, p.ai_history, p.ai_meds,
                         labs.labs AS labs, vitals.vitals AS vitals,

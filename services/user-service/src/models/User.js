@@ -118,7 +118,7 @@ class UserModel {
   }
 
   static async list(filters = {}) {
-    let query = `SELECT id, user_id, email, first_name, last_name, role, phone, is_active, email_verified, approval_status, created_at 
+    let query = `SELECT id, user_id, email, first_name, last_name, role, phone, is_active, email_verified, approval_status, avatar, created_at 
                  FROM users WHERE 1=1`;
     const values = [];
     let paramIndex = 1;

@@ -113,9 +113,16 @@ router.get('/stats', async (req, res) => {
 /** GET /api/geo-admin/hospitals — list all hospital providers */
 router.get('/hospitals', async (req, res) => {
   try {
-    const data = await providerFetch('GET', '/providers', req.headers.authorization, null, { type: 'hospital' });
-    const providers = data?.providers || (Array.isArray(data) ? data : []);
-    // Also fetch user accounts for hospitals so we can show email
+    // Query providers table directly (same DB as user-service).
+    // All clinic-type records have been migrated to type='hospital'.
+    const result = await pool.query(
+      `SELECT p.*, u.avatar
+       FROM providers p
+       LEFT JOIN users u ON u.email = p.email
+       WHERE p.type = 'hospital' AND p.is_active = true
+       ORDER BY p.rating DESC NULLS LAST, p.name ASC`
+    );
+    const providers = result.rows;
     const userList = await UserModel.list({ role: 'hospital' });
     res.json({ hospitals: providers, userAccounts: userList });
   } catch (err) {
@@ -169,40 +176,143 @@ router.post('/hospitals/:userId/reset-password', async (req, res) => {
 
 // ─── Doctor Management ───────────────────────────────────────────────────────
 
-/** GET /api/geo-admin/doctors — list all doctor providers */
+/** GET /api/geo-admin/doctors — list all doctor providers with hospital name */
 router.get('/doctors', async (req, res) => {
   try {
-    const data = await providerFetch('GET', '/providers', req.headers.authorization, null, { type: 'doctor' });
-    const providers = data?.providers || (Array.isArray(data) ? data : []);
-    res.json({ doctors: providers });
+    const result = await pool.query(
+      `SELECT DISTINCT ON (p.email) p.*,
+              u.avatar,
+              h.name AS hospital_name,
+              d.name AS department_name
+       FROM providers p
+       LEFT JOIN users       u ON u.email = p.email
+       LEFT JOIN providers   h ON h.id = p.hospital_id
+       LEFT JOIN departments d ON d.id = p.department_id
+       WHERE p.type = 'doctor' AND p.is_active = true
+       ORDER BY p.email ASC, p.id ASC`
+    );
+    res.json({ doctors: result.rows });
   } catch (err) {
     console.error('[GeoAdmin] list doctors error', err);
     res.status(500).json({ error: 'Failed to list doctors' });
   }
 });
 
-/** PUT /api/geo-admin/doctors/:id — edit doctor provider details */
+/** PUT /api/geo-admin/doctors/:id — edit doctor provider details including email */
 router.put('/doctors/:id', async (req, res) => {
+  const { id } = req.params;
+  const {
+    name, email, phone, address, city, state,
+    specialization, bio, licenseNumber, consultationFee,
+    experienceYears, hospitalId, departmentId,
+  } = req.body;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Fetch current record
+    const cur = await client.query('SELECT * FROM providers WHERE id = $1 AND type = $2', [id, 'doctor']);
+    if (!cur.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Doctor not found' });
+    }
+    const current = cur.rows[0];
+
+    // Build SET clause dynamically — only update provided fields
+    const sets = [];
+    const vals = [];
+    let idx = 1;
+
+    const addField = (col, val) => { sets.push(`${col} = $${idx++}`); vals.push(val); };
+
+    if (name             !== undefined) addField('name',              name);
+    if (phone            !== undefined) addField('phone',             phone);
+    if (address          !== undefined) addField('address',           address);
+    if (city             !== undefined) addField('city',              city);
+    if (state            !== undefined) addField('state',             state);
+    if (specialization   !== undefined) addField('specialization',    specialization);
+    if (bio              !== undefined) addField('bio',               bio);
+    if (licenseNumber    !== undefined) addField('license_number',    licenseNumber);
+    if (consultationFee  !== undefined) addField('consultation_fee',  consultationFee);
+    if (experienceYears  !== undefined) addField('experience_years',  experienceYears);
+    if (hospitalId       !== undefined) addField('hospital_id',       hospitalId);
+    if (departmentId     !== undefined) addField('department_id',     departmentId);
+
+    // Handle email update — also sync users table
+    const newEmail = email !== undefined ? email.trim().toLowerCase() : null;
+    if (newEmail && newEmail !== current.email) {
+      // Ensure no other provider already uses this email
+      const conflict = await client.query(
+        'SELECT id FROM providers WHERE email = $1 AND id <> $2', [newEmail, id]
+      );
+      if (conflict.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Email already in use by another provider' });
+      }
+      addField('email', newEmail);
+
+      // Update users table if a matching user exists
+      if (current.email) {
+        await client.query(
+          'UPDATE users SET email = $1 WHERE email = $2',
+          [newEmail, current.email]
+        );
+      }
+    }
+
+    if (!sets.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'No fields provided to update' });
+    }
+    sets.push('updated_at = CURRENT_TIMESTAMP');
+    vals.push(id);
+
+    const updated = await client.query(
+      `UPDATE providers SET ${sets.join(', ')} WHERE id = $${idx} RETURNING *`,
+      vals
+    );
+    // Keep doctors table in sync
+    const docSets = [...sets.filter(s => !s.startsWith('updated_at'))];
+    // Build equivalent update for doctors table (same columns exist there)
+    const docVals = [...vals.slice(0, vals.length - 1)]; // strip the id param
+    const docExisting = await client.query(
+      'SELECT id FROM doctors WHERE email = $1 LIMIT 1',
+      [newEmail || current.email]
+    );
+    if (docExisting.rows.length > 0) {
+      docVals.push(docExisting.rows[0].id);
+      await client.query(
+        `UPDATE doctors SET ${docSets.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = $${docVals.length}`,
+        docVals
+      );
+    }
+
+    await client.query('COMMIT');
+    res.json({ provider: updated.rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[GeoAdmin] edit doctor error', err);
+    res.status(500).json({ error: 'Failed to update doctor' });
+  } finally {
+    client.release();
+  }
+});
+
+/** DELETE /api/geo-admin/doctors/:id — soft-delete (deactivate) a doctor */
+router.delete('/doctors/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    // Allowed editable fields for doctor
-    const { name, licenseNumber, consultationFee, address, city, state, phone, specialization, bio } = req.body;
-    const payload = {};
-    if (name !== undefined) payload.name = name;
-    if (licenseNumber !== undefined) payload.licenseNumber = licenseNumber;
-    if (consultationFee !== undefined) payload.consultationFee = consultationFee;
-    if (address !== undefined) payload.address = address;
-    if (city !== undefined) payload.city = city;
-    if (state !== undefined) payload.state = state;
-    if (phone !== undefined) payload.phone = phone;
-    if (specialization !== undefined) payload.specialization = specialization;
-    if (bio !== undefined) payload.bio = bio;
-
-    const data = await providerFetch('PUT', `/providers/${id}`, req.headers.authorization, payload);
-    res.json({ provider: data });
+    const result = await pool.query(
+      `UPDATE providers SET is_active = false, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND type = 'doctor' RETURNING id, name`,
+      [id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Doctor not found' });
+    res.json({ message: 'Doctor deactivated', doctor: result.rows[0] });
   } catch (err) {
-    console.error('[GeoAdmin] edit doctor error', err);
-    res.status(err.status || 500).json({ error: 'Failed to update doctor' });
+    console.error('[GeoAdmin] delete doctor error', err);
+    res.status(500).json({ error: 'Failed to deactivate doctor' });
   }
 });
 

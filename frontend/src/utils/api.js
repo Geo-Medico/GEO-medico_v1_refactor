@@ -20,20 +20,32 @@ api.interceptors.request.use((config) => {
 });
 
 // Handle errors
+let _sessionExpiredShown = false;
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      const msg = error.response?.data?.error || '';
-      // Only force-logout when the token itself is invalid/expired, not on
-      // permission errors (403 would be permission; some services return 401
-      // for missing role — guard against logging out on those too).
-      const isTokenError = /invalid|expired|authentication required/i.test(msg);
+      const msg = error.response?.data?.error || error.response?.data?.message || '';
+      const isTokenError = /invalid.*(token|jwt|credential|signature)|token.*invalid|(jwt|token).*expired|expired.*(token|jwt)/i.test(msg);
       const isAuthPath = error.config?.url?.includes('/auth/');
-      if (isTokenError || isAuthPath) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/login';
+      // Also auto-logout if we have a token but the server keeps rejecting it
+      // (covers expired tokens that return a generic 401 without a specific message)
+      const hasToken = !!localStorage.getItem('token');
+      const isGeneric401 = hasToken && !msg; // authenticated request rejected silently
+      if (isTokenError || isAuthPath || isGeneric401) {
+        if (!_sessionExpiredShown) {
+          _sessionExpiredShown = true;
+          // Show a brief notice before redirecting
+          const banner = document.createElement('div');
+          banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#d32f2f;color:#fff;text-align:center;padding:14px 16px;font-size:15px;font-family:sans-serif';
+          banner.textContent = 'Your session has expired. Signing you in again…';
+          document.body.appendChild(banner);
+          setTimeout(() => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = '/login';
+          }, 1800);
+        }
       }
     }
     return Promise.reject(error);

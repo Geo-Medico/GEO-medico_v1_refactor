@@ -73,6 +73,7 @@ const initDatabase = async () => {
       ALTER TABLE providers ADD COLUMN IF NOT EXISTS consultation_fee NUMERIC(10,2);
       ALTER TABLE providers ADD COLUMN IF NOT EXISTS subscription_tier VARCHAR(50);
       ALTER TABLE providers ADD COLUMN IF NOT EXISTS bio TEXT;
+      ALTER TABLE providers ADD COLUMN IF NOT EXISTS discount_percent NUMERIC(5,2) DEFAULT 0;
 
       CREATE TABLE IF NOT EXISTS department_users (
         id SERIAL PRIMARY KEY,

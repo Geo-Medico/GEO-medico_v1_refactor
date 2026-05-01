@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 
 const toHospitalSlug = (name) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -147,12 +148,12 @@ const SIDEBAR_W      = 230;
 
 // ── Sidebar navigation ────────────────────────────────────────────────────────
 const NAV = [
-  { id: 'overview',     label: 'Overview',               icon: <DashboardRoundedIcon />,    color: '#60A5FA' },
-  { id: 'appointments', label: 'Appointments',            icon: <EventRoundedIcon />,        color: '#FCA5A5' },
-  { id: 'beds',         label: 'Beds',                   icon: <BedRoundedIcon />,          color: '#93C5FD' },
-  { id: 'departments',  label: 'Departments',             icon: <MeetingRoomRoundedIcon />,  color: '#6EE7B7' },
-  { id: 'billing',      label: 'Billing & Subscriptions', icon: <CreditCardRoundedIcon />,   color: '#A78BFA' },
-  { id: 'manage',       label: 'Manage Hospital',         icon: <SettingsRoundedIcon />,     color: '#FDE68A' },
+  { id: 'overview',     label: 'hd.nav.overview',        icon: <DashboardRoundedIcon />,    color: '#60A5FA' },
+  { id: 'appointments', label: 'hd.nav.appointments',    icon: <EventRoundedIcon />,        color: '#FCA5A5' },
+  { id: 'beds',         label: 'hd.nav.beds',            icon: <BedRoundedIcon />,          color: '#93C5FD' },
+  { id: 'departments',  label: 'hd.nav.departments',     icon: <MeetingRoomRoundedIcon />,  color: '#6EE7B7' },
+  { id: 'billing',      label: 'hd.nav.billing',         icon: <CreditCardRoundedIcon />,   color: '#A78BFA' },
+  { id: 'manage',       label: 'hd.nav.manage',          icon: <SettingsRoundedIcon />,     color: '#FDE68A' },
 ];
 
 // ── Table cell styles ─────────────────────────────────────────────────────────
@@ -168,6 +169,7 @@ const TC = { fontSize: 12, py: 1, px: 1.5 };
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DonutChart = ({ slices, size = 170 }) => {
+  const { t } = useTranslation();
   const R     = size * 0.38;
   const CX    = size / 2;
   const CY    = size / 2;
@@ -198,7 +200,7 @@ const DonutChart = ({ slices, size = 170 }) => {
         <text x={CX} y={CY - 4} textAnchor="middle" fontSize={size * 0.13} fontWeight="800" fill="#1A2332">
           {slices.reduce((s, sl) => s + (sl.value || 0), 0)}
         </text>
-        <text x={CX} y={CY + size * 0.1} textAnchor="middle" fontSize={size * 0.07} fill="#9E9E9E">Total</text>
+        <text x={CX} y={CY + size * 0.1} textAnchor="middle" fontSize={size * 0.07} fill="#9E9E9E">{t('hd.donut.total')}</text>
       </svg>
       <Stack spacing={0.7}>
         {arcs.map((a, i) => (
@@ -229,18 +231,20 @@ const KpiCard = ({ label, value, icon, color, bg }) => (
 );
 
 const STATUS_MAP = {
-  completed: { label: 'Completed', color: C.green,  bg: '#E8F5E9', icon: <CheckCircleRoundedIcon sx={{ fontSize: 12 }} /> },
-  served:    { label: 'Served',    color: C.green,  bg: '#E8F5E9', icon: <CheckCircleRoundedIcon sx={{ fontSize: 12 }} /> },
-  pending:   { label: 'Pending',   color: C.orange, bg: '#FFF3E0', icon: <HourglassTopRoundedIcon sx={{ fontSize: 12 }} /> },
-  scheduled: { label: 'Scheduled', color: C.blue,   bg: '#E3F2FD', icon: <ScheduleRoundedIcon sx={{ fontSize: 12 }} /> },
-  cancelled: { label: 'Cancelled', color: C.red,    bg: '#FFEBEE', icon: <CancelRoundedIcon sx={{ fontSize: 12 }} /> },
+  completed: { label: 'hd.status.completed', color: C.green,  bg: '#E8F5E9', icon: <CheckCircleRoundedIcon sx={{ fontSize: 12 }} /> },
+  served:    { label: 'hd.status.served',    color: C.green,  bg: '#E8F5E9', icon: <CheckCircleRoundedIcon sx={{ fontSize: 12 }} /> },
+  pending:   { label: 'hd.status.pending',   color: C.orange, bg: '#FFF3E0', icon: <HourglassTopRoundedIcon sx={{ fontSize: 12 }} /> },
+  scheduled: { label: 'hd.status.scheduled', color: C.blue,   bg: '#E3F2FD', icon: <ScheduleRoundedIcon sx={{ fontSize: 12 }} /> },
+  cancelled: { label: 'hd.status.cancelled', color: C.red,    bg: '#FFEBEE', icon: <CancelRoundedIcon sx={{ fontSize: 12 }} /> },
 };
 const StatusChip = ({ status }) => {
+  const { t } = useTranslation();
   const k = (status || '').toLowerCase();
   const cfg = STATUS_MAP[k] || { label: status || '—', color: C.grey, bg: '#F5F5F5', icon: null };
+  const chipLabel = STATUS_MAP[k] ? t(cfg.label) : (status || '—');
   return (
     <Chip
-      label={cfg.label}
+      label={chipLabel}
       size="small"
       icon={cfg.icon ? React.cloneElement(cfg.icon, { style: { color: cfg.color } }) : undefined}
       sx={{ fontSize: 10, height: 20, bgcolor: cfg.bg, color: cfg.color, fontWeight: 600 }}
@@ -251,7 +255,8 @@ const StatusChip = ({ status }) => {
 // ═══════════════════════════════════════════════════════════════════════════════
 // DEPARTMENT SSO LOGIN DIALOG
 // ═══════════════════════════════════════════════════════════════════════════════
-const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
+const DeptLoginDialog = ({ dept, hospitalName, open, onClose, doctors = [], doctorsLoading = false }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const theme    = dept ? getDeptTheme(dept.name) : { grad: 'linear-gradient(135deg,#37474F,#546E7A)', color: '#37474F', icon: MeetingRoomRoundedIcon };
   const IconCmp  = theme.icon;
@@ -318,15 +323,15 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
             {hospitalName}
           </Typography>
         )}
-        <Chip label="Department Portal" size="small"
+        <Chip label={t('hd.deptLogin.chip')} size="small"
           sx={{ mt: 1, fontSize: 10, bgcolor: 'rgba(255,255,255,0.2)', color: '#fff', border: '1px solid rgba(255,255,255,0.35)' }} />
       </Box>
 
-      {/* Login form */}
-      <DialogContent sx={{ p: 3 }}>
-        <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mb: 0.4 }}>Sign in to Department</Typography>
+      {/* Login form — always visible immediately below header */}
+      <DialogContent sx={{ p: 3, pb: 1 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mb: 0.4 }}>{t('hd.deptLogin.title')}</Typography>
         <Typography sx={{ fontSize: 12, color: '#6B7280', mb: 2 }}>
-          Use your department credentials to access the portal.
+          {t('hd.deptLogin.sub')}
         </Typography>
 
         {error && <Alert severity="error" sx={{ mb: 2, fontSize: 12 }}>{error}</Alert>}
@@ -335,14 +340,14 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
           <Stack spacing={1.8}>
             <TextField
               id="hospital-login-email" name="email"
-              label="Email address" type="email" size="small" fullWidth required
+              label={t('hd.deptLogin.email')} type="email" size="small" fullWidth required
               value={email} onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
               sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
             />
             <TextField
               id="hospital-login-password" name="password"
-              label="Password" size="small" fullWidth required
+              label={t('hd.deptLogin.password')} size="small" fullWidth required
               type={showPw ? 'text' : 'password'}
               value={password} onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
@@ -360,18 +365,47 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
             <Button type="submit" variant="contained" fullWidth disabled={loading || !email || !password}
               sx={{ borderRadius: 2, py: 1, fontWeight: 700, background: theme.grad,
                 '&:hover': { background: theme.grad, filter: 'brightness(0.9)' } }}>
-              {loading ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Sign In'}
+              {loading ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : t('hd.deptLogin.btn')}
             </Button>
           </Stack>
         </Box>
 
-        <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid #F0F4F8', display: 'flex', justifyContent: 'center' }}>
+        <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid #F0F4F8', display: 'flex', justifyContent: 'center' }}>
           <Button size="small" sx={{ fontSize: 11, textTransform: 'none', color: '#6B7280' }}
             onClick={() => { onClose(); navigate('/department/access'); }}>
-            No account? Register for department access →
+            {t('hd.deptLogin.noAccount')}
           </Button>
         </Box>
       </DialogContent>
+
+      {/* Doctors in this department — below login form, scrollable */}
+      {(doctorsLoading || doctors.length > 0) && (
+        <Box sx={{ px: 3, pb: 2.5 }}>
+          <Divider sx={{ mb: 1.5 }} />
+          <Typography sx={{ fontWeight: 700, fontSize: 11, color: '#9CA3AF', mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            {t('hd.deptLogin.doctors')}
+          </Typography>
+          {doctorsLoading ? (
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              {[1,2,3].map((i) => (
+                <Box key={i} sx={{ width: 100, height: 24, bgcolor: '#F3F4F6', borderRadius: 1 }} />
+              ))}
+            </Box>
+          ) : (
+            <Box sx={{ maxHeight: 80, overflowY: 'auto', display: 'flex', gap: 0.8, flexWrap: 'wrap' }}>
+              {doctors.map((doc) => (
+                <Chip
+                  key={doc.id}
+                  avatar={<Avatar sx={{ bgcolor: `${theme.color}22`, color: theme.color, fontSize: 11, fontWeight: 700 }}>{doc.name?.charAt(0)?.toUpperCase() || 'D'}</Avatar>}
+                  label={doc.name + (doc.specialization ? ` · ${doc.specialization}` : '')}
+                  size="small"
+                  sx={{ fontSize: 11, bgcolor: `${theme.color}10`, color: '#1A2332', border: `1px solid ${theme.color}30`, maxWidth: 240 }}
+                />
+              ))}
+            </Box>
+          )}
+        </Box>
+      )}
     </Dialog>
   );
 };
@@ -380,6 +414,7 @@ const DeptLoginDialog = ({ dept, hospitalName, open, onClose }) => {
 // MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════════════════════
 const HospitalDashboard = () => {
+  const { t } = useTranslation();
   const { user }  = useAuth();
   const navigate       = useNavigate();
   const { hospitalSlug: urlSlug } = useParams();
@@ -714,7 +749,7 @@ const HospitalDashboard = () => {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, overflow: 'hidden' }}>
               <LocalHospitalRoundedIcon sx={{ color: '#67E8F9', fontSize: 20, flexShrink: 0 }} />
               <Typography sx={{ color: '#fff', fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {providerInfo?.name || 'Hospital'}
+                {providerInfo?.name || t('hd.sidebar.hospital')}
               </Typography>
             </Box>
           )}
@@ -728,7 +763,7 @@ const HospitalDashboard = () => {
           {NAV.map((item) => {
             const isActive = active === item.id && item.id !== 'manage';
             return (
-              <Tooltip key={item.id} title={collapsed ? item.label : ''} placement="right" arrow>
+              <Tooltip key={item.id} title={collapsed ? t(item.label) : ''} placement="right" arrow>
                 <Box
                   onClick={() => { if (item.id === 'manage') { setActive('manage'); return; } setActive(item.id); }}
                   sx={{
@@ -747,7 +782,7 @@ const HospitalDashboard = () => {
                   })}
                   {!collapsed && (
                     <Typography sx={{ fontSize: 13, fontWeight: isActive ? 700 : 400, whiteSpace: 'nowrap' }}>
-                      {item.label}
+                      {t(item.label)}
                     </Typography>
                   )}
                 </Box>
@@ -759,7 +794,7 @@ const HospitalDashboard = () => {
         {/* Sidebar footer */}
         {!collapsed && (
           <Box sx={{ px: 2, py: 1.5, borderTop: '1px solid #1F2937' }}>
-            <Typography sx={{ fontSize: 10, color: '#6B7280', fontWeight: 600 }}>HOSPITAL PORTAL</Typography>
+            <Typography sx={{ fontSize: 10, color: '#6B7280', fontWeight: 600 }}>{t('hd.sidebar.portal')}</Typography>
             <Typography sx={{ fontSize: 11, color: '#9CA3AF', mt: 0.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {user?.email}
             </Typography>
@@ -787,10 +822,10 @@ const HospitalDashboard = () => {
                       {providerInfo?.name || 'Hospital Dashboard'}
                     </Typography>
                     <Typography sx={{ fontSize: 13, color: '#6B7280', mt: 0.3 }}>
-                      Live overview of your facility
+                      {t('hd.overview.sub')}
                     </Typography>
                   </Box>
-                  <Tooltip title="Refresh all">
+                  <Tooltip title={t('hd.overview.refreshAll')}>
                     <IconButton onClick={loadAll} sx={{ bgcolor: '#fff', border: '1px solid #E8ECF0', borderRadius: 2 }}>
                       <RefreshRoundedIcon sx={{ fontSize: 18 }} />
                     </IconButton>
@@ -799,39 +834,39 @@ const HospitalDashboard = () => {
 
                 {/* KPI row */}
                 <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap' }}>
-                  <KpiCard label="Total Beds"     value={bedTotals.total}    icon={<BedRoundedIcon />}         color={C.blue}   bg="#E3F2FD" />
-                  <KpiCard label="Occupied Beds"  value={bedTotals.occupied} icon={<PeopleRoundedIcon />}       color={C.red}    bg="#FFEBEE" />
-                  <KpiCard label="Available Beds" value={bedTotals.available}icon={<BedRoundedIcon />}         color={C.green}  bg="#E8F5E9" />
-                  <KpiCard label="Departments"    value={departments.length} icon={<MeetingRoomRoundedIcon />} color={C.teal}   bg="#E0F2F1" />
-                  <KpiCard label="Appointments"   value={apptCounts.total}   icon={<EventRoundedIcon />}       color={C.orange} bg="#FFF3E0" />
+                  <KpiCard label={t('hd.kpi.totalBeds')}    value={bedTotals.total}    icon={<BedRoundedIcon />}         color={C.blue}   bg="#E3F2FD" />
+                  <KpiCard label={t('hd.kpi.occupiedBeds')} value={bedTotals.occupied} icon={<PeopleRoundedIcon />}       color={C.red}    bg="#FFEBEE" />
+                  <KpiCard label={t('hd.kpi.availBeds')}    value={bedTotals.available}icon={<BedRoundedIcon />}         color={C.green}  bg="#E8F5E9" />
+                  <KpiCard label={t('hd.kpi.departments')}  value={departments.length} icon={<MeetingRoomRoundedIcon />} color={C.teal}   bg="#E0F2F1" />
+                  <KpiCard label={t('hd.kpi.appointments')} value={apptCounts.total}   icon={<EventRoundedIcon />}       color={C.orange} bg="#FFF3E0" />
                 </Stack>
 
                 {/* Charts + department list row */}
                 <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} sx={{ mb: 2.5 }}>
                   {/* Bed occupancy donut */}
                   <Paper elevation={0} sx={{ flex: 1, borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mb: 2 }}>Bed Occupancy</Typography>
+                    <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mb: 2 }}>{t('hd.overview.bedOccupancy')}</Typography>
                     {bedTotals.total === 0 ? (
-                      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>No bed data configured yet.</Typography>
+                      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>{t('hd.overview.noBedData')}</Typography>
                     ) : (
                       <DonutChart slices={[
-                        { label: 'Occupied',  value: bedTotals.occupied,  color: C.red   },
-                        { label: 'Available', value: bedTotals.available, color: C.green },
+                        { label: t('hd.donut.occupied'),  value: bedTotals.occupied,  color: C.red   },
+                        { label: t('hd.donut.available'), value: bedTotals.available, color: C.green },
                       ]} />
                     )}
                   </Paper>
 
                   {/* Appointment breakdown donut */}
                   <Paper elevation={0} sx={{ flex: 1, borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mb: 2 }}>Appointment Breakdown</Typography>
+                    <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mb: 2 }}>{t('hd.overview.apptBreakdown')}</Typography>
                     {apptCounts.total === 0 ? (
-                      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>No appointments recorded yet.</Typography>
+                      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>{t('hd.overview.noAppts')}</Typography>
                     ) : (
                       <DonutChart slices={[
-                        { label: 'Completed', value: apptCounts.completed, color: C.green  },
-                        { label: 'Pending',   value: apptCounts.pending,   color: C.orange },
-                        { label: 'Scheduled', value: apptCounts.scheduled, color: C.blue   },
-                        { label: 'Cancelled', value: apptCounts.cancelled, color: C.red    },
+                        { label: t('hd.donut.completed'), value: apptCounts.completed, color: C.green  },
+                        { label: t('hd.donut.pending'),   value: apptCounts.pending,   color: C.orange },
+                        { label: t('hd.donut.scheduled'), value: apptCounts.scheduled, color: C.blue   },
+                        { label: t('hd.donut.cancelled'), value: apptCounts.cancelled, color: C.red    },
                       ].filter((s) => s.value > 0)} />
                     )}
                   </Paper>
@@ -839,11 +874,11 @@ const HospitalDashboard = () => {
                   {/* Department quick list */}
                   <Paper elevation={0} sx={{ flex: 1, borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Departments ({departments.length})</Typography>
-                      <Button size="small" sx={{ fontSize: 11, textTransform: 'none', color: C.blue }} onClick={() => setActive('departments')}>View All →</Button>
+                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('hd.kpi.departments')} ({departments.length})</Typography>
+                      <Button size="small" sx={{ fontSize: 11, textTransform: 'none', color: C.blue }} onClick={() => setActive('departments')}>{t('hd.overview.viewAll')}</Button>
                     </Box>
                     {departments.length === 0 ? (
-                      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>No departments configured.</Typography>
+                      <Typography sx={{ color: 'text.secondary', fontSize: 12 }}>{t('hd.overview.noDepts')}</Typography>
                     ) : (
                       <Stack spacing={0.6} sx={{ maxHeight: 200, overflowY: 'auto' }}>
                         {departments.map((d) => (
@@ -868,14 +903,14 @@ const HospitalDashboard = () => {
                 {appointments.length > 0 && (
                   <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
                     <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Recent Appointments</Typography>
-                      <Button size="small" sx={{ fontSize: 11, textTransform: 'none', color: C.blue }} onClick={() => setActive('appointments')}>View All →</Button>
+                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('hd.overview.recentAppts')}</Typography>
+                      <Button size="small" sx={{ fontSize: 11, textTransform: 'none', color: C.blue }} onClick={() => setActive('appointments')}>{t('hd.overview.viewAll')}</Button>
                     </Box>
                     <Box sx={{ overflowX: 'auto' }}>
                       <Table size="small" sx={{ minWidth: 540 }}>
                         <TableHead>
                           <TableRow>
-                            {['Patient', 'Doctor', 'Department', 'Date', 'Status'].map((h) => (
+                            {[t('hd.table.patient'), t('hd.table.doctor'), t('hd.table.department'), t('hd.table.date'), t('hd.table.status')].map((h) => (
                               <TableCell key={h} sx={TH}>{h}</TableCell>
                             ))}
                           </TableRow>
@@ -906,23 +941,23 @@ const HospitalDashboard = () => {
             {active === 'appointments' && (
               <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
                 <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Appointments ({appointments.length})</Typography>
+                  <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('hd.nav.appointments')} ({appointments.length})</Typography>
                   <Stack direction="row" spacing={1}>
                     {[
-                      { label: `${apptCounts.completed} Completed`, color: C.green,  bg: '#E8F5E9' },
-                      { label: `${apptCounts.pending} Pending`,     color: C.orange, bg: '#FFF3E0' },
-                      { label: `${apptCounts.scheduled} Scheduled`, color: C.blue,   bg: '#E3F2FD' },
+                      { label: `${apptCounts.completed} ${t('hd.status.completed')}`, color: C.green,  bg: '#E8F5E9' },
+                      { label: `${apptCounts.pending} ${t('hd.status.pending')}`,     color: C.orange, bg: '#FFF3E0' },
+                      { label: `${apptCounts.scheduled} ${t('hd.status.scheduled')}`, color: C.blue,   bg: '#E3F2FD' },
                     ].map((st) => (
                       <Chip key={st.label} label={st.label} size="small" sx={{ fontSize: 10, height: 20, bgcolor: st.bg, color: st.color, fontWeight: 600 }} />
                     ))}
-                    <Button size="small" variant="outlined" onClick={() => loadData(providerId)} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+                    <Button size="small" variant="outlined" onClick={() => loadData(providerId)} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>{t('hd.appts.refresh')}</Button>
                   </Stack>
                 </Box>
                 <Box sx={{ overflowX: 'auto' }}>
                   <Table size="small" sx={{ minWidth: 660 }}>
                     <TableHead>
                       <TableRow>
-                        {['Patient', 'Doctor', 'Department', 'Date', 'Type', 'Status'].map((h) => (
+                        {[t('hd.table.patient'), t('hd.table.doctor'), t('hd.table.department'), t('hd.table.date'), t('hd.table.type'), t('hd.table.status')].map((h) => (
                           <TableCell key={h} sx={TH}>{h}</TableCell>
                         ))}
                       </TableRow>
@@ -931,7 +966,7 @@ const HospitalDashboard = () => {
                       {appointments.length === 0 && (
                         <TableRow>
                           <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>
-                            No appointments found
+                            {t('hd.appts.noAppts')}
                           </TableCell>
                         </TableRow>
                       )}
@@ -961,19 +996,19 @@ const HospitalDashboard = () => {
                 {/* ── Header: Live Queue / Department View sub-tabs ──────────────── */}
                 <Box sx={{ mb: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                    <Typography sx={{ fontWeight: 800, fontSize: 18, color: '#1A2332' }}>Bed Management</Typography>
+                    <Typography sx={{ fontWeight: 800, fontSize: 18, color: '#1A2332' }}>{t('hd.beds.title')}</Typography>
                     {bedView === 'queue' && bedQueue && (
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#22C55E',
                           animation: 'bedPulse 2s infinite',
                           '@keyframes bedPulse': { '0%,100%': { opacity: 1 }, '50%': { opacity: 0.35 } } }} />
-                        <Typography sx={{ fontSize: 11, color: '#22C55E', fontWeight: 700 }}>LIVE</Typography>
+                        <Typography sx={{ fontSize: 11, color: '#22C55E', fontWeight: 700 }}>{t('hd.beds.live')}</Typography>
                       </Box>
                     )}
                   </Box>
                   <Stack direction="row" spacing={0.75} alignItems="center">
                     <Box sx={{ display: 'flex', borderRadius: 2, overflow: 'hidden', border: '1px solid #E8ECF0' }}>
-                      {[{ id: 'queue', label: 'Live Queue' }, { id: 'depts', label: 'Department View' }].map((v) => (
+                      {[{ id: 'queue', label: t('hd.beds.tabQueue') }, { id: 'depts', label: t('hd.beds.tabDepts') }].map((v) => (
                         <Button key={v.id} size="small" onClick={() => setBedView(v.id)}
                           sx={{ fontSize: 11, textTransform: 'none', borderRadius: 0, px: 1.5, minWidth: 100,
                             bgcolor: bedView === v.id ? C.blue : 'transparent',
@@ -1008,13 +1043,13 @@ const HospitalDashboard = () => {
                           label={`${level.charAt(0) + level.slice(1).toLowerCase()}: ${bedQueue?.summary?.[level] || 0}`}
                           size="small" sx={{ fontSize: 11, fontWeight: 700, height: 24, bgcolor: bg, color }} />
                       ))}
-                      <Chip label={`${bedQueue?.totalAdmitted || 0} Total Admitted`} size="small"
+                      <Chip label={`${bedQueue?.totalAdmitted || 0} ${t('hd.beds.totalAdmitted')}`} size="small"
                         sx={{ fontSize: 11, height: 24, bgcolor: '#F1F5F9', color: '#374151', fontWeight: 600 }} />
                       <Box sx={{ flex: 1 }} />
                       {bedQueue?.fetchedAt && (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           <Typography sx={{ fontSize: 10, color: '#9CA3AF' }}>
-                            Updated {format(new Date(bedQueue.fetchedAt), 'HH:mm:ss')}
+                            {t('hd.beds.updated')} {format(new Date(bedQueue.fetchedAt), 'HH:mm:ss')}
                           </Typography>
                           {queueLoading && <CircularProgress size={10} />}
                         </Box>
@@ -1024,13 +1059,13 @@ const HospitalDashboard = () => {
                     {queueLoading && !bedQueue ? (
                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 8 }}>
                         <CircularProgress size={28} />
-                        <Typography sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>Loading live queue…</Typography>
+                        <Typography sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>{t('hd.beds.loadingQueue')}</Typography>
                       </Box>
                     ) : !bedQueue || bedQueue.totalAdmitted === 0 ? (
                       <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 5, textAlign: 'center' }}>
                         <BedRoundedIcon sx={{ fontSize: 40, color: '#CBD5E1', mb: 1 }} />
-                        <Typography sx={{ color: 'text.secondary', fontSize: 13, fontWeight: 600 }}>No patients currently admitted</Typography>
-                        <Typography sx={{ color: 'text.secondary', fontSize: 12, mt: 0.5 }}>All beds are available across all departments</Typography>
+                        <Typography sx={{ color: 'text.secondary', fontSize: 13, fontWeight: 600 }}>{t('hd.beds.noPatients')}</Typography>
+                        <Typography sx={{ color: 'text.secondary', fontSize: 12, mt: 0.5 }}>{t('hd.beds.allAvail')}</Typography>
                       </Paper>
                     ) : (
                       <Stack spacing={2}>
@@ -1058,10 +1093,10 @@ const HospitalDashboard = () => {
                                 <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', flex: 1 }}>
                                   {dept.department_name}
                                 </Typography>
-                                <Chip label={`${dept.admitted.length} admitted`} size="small"
+                                <Chip label={`${dept.admitted.length} ${t('hd.beds.admitted')}`} size="small"
                                   sx={{ fontSize: 10, height: 20, bgcolor: '#E3F2FD', color: C.blue, fontWeight: 600 }} />
                                 {hasCritical && (
-                                  <Chip label="⚠ CRITICAL" size="small"
+                                  <Chip label={t('hd.beds.criticalChip')} size="small"
                                     sx={{ fontSize: 10, height: 20, bgcolor: '#FFEBEE', color: '#C62828', fontWeight: 700 }} />
                                 )}
                               </Box>
@@ -1070,7 +1105,7 @@ const HospitalDashboard = () => {
                                 <Table size="small" sx={{ minWidth: 640 }}>
                                   <TableHead>
                                     <TableRow>
-                                      {['Bed / Type', 'Patient', 'Criticality', 'Admitted', 'Duration', 'Doctor', 'Appt Status', 'Action'].map((h) => (
+                                      {[t('hd.beds.colBedType'), t('hd.table.patient'), t('hd.beds.colCriticality'), t('hd.beds.colAdmitted'), t('hd.beds.colDuration'), t('hd.table.doctor'), t('hd.beds.colApptStatus'), t('hd.beds.colAction')].map((h) => (
                                         <TableCell key={h} sx={TH}>{h}</TableCell>
                                       ))}
                                     </TableRow>
@@ -1131,7 +1166,7 @@ const HospitalDashboard = () => {
                                                 saving: false, error: '',
                                               })}
                                               sx={{ fontSize: 10, textTransform: 'none', borderRadius: 1.5, py: 0.3, px: 1, whiteSpace: 'nowrap' }}>
-                                              Discharge
+                                              {t('hd.beds.discharge')}
                                             </Button>
                                           </TableCell>
                                         </TableRow>
@@ -1150,7 +1185,7 @@ const HospitalDashboard = () => {
                             <Box sx={{ px: 2, py: 1.25, bgcolor: '#F0FFF4', borderBottom: '1px solid #D1FAE5',
                               display: 'flex', alignItems: 'center', gap: 1 }}>
                               <CheckCircleRoundedIcon sx={{ fontSize: 16, color: C.green }} />
-                              <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>Recently Discharged (Last 24h)</Typography>
+                              <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>{t('hd.beds.recentDischarged')}</Typography>
                               <Chip label={bedQueue.recentDischarges.length} size="small"
                                 sx={{ fontSize: 10, height: 18, bgcolor: '#BBF7D0', color: '#166534' }} />
                             </Box>
@@ -1158,7 +1193,7 @@ const HospitalDashboard = () => {
                               <Table size="small" sx={{ minWidth: 580 }}>
                                 <TableHead>
                                   <TableRow>
-                                    {['Bed', 'Patient', 'Department', 'Admitted', 'Discharged', 'LOS', 'Diagnosis', 'Discharged By'].map((h) => (
+                                    {[t('hd.beds.colBed'), t('hd.table.patient'), t('hd.table.department'), t('hd.beds.colAdmitted'), t('hd.beds.colDischarged'), t('hd.beds.colLOS'), t('hd.beds.colDiagnosis'), t('hd.beds.colDischargedBy')].map((h) => (
                                       <TableCell key={h} sx={TH}>{h}</TableCell>
                                     ))}
                                   </TableRow>
@@ -1212,7 +1247,7 @@ const HospitalDashboard = () => {
                 <Paper elevation={0} sx={{ mb: 2.5, px: 2.5, py: 2, borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#F8FAFC' }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                     <CalendarTodayRoundedIcon sx={{ fontSize: 16, color: C.blue }} />
-                    <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#1A2332' }}>Filter by Date Range</Typography>
+                    <Typography sx={{ fontSize: 13, fontWeight: 700, color: '#1A2332' }}>{t('hd.beds.filterTitle')}</Typography>
                     {(bedFromDate || bedToDate) && (
                       <Chip
                         label="Clear"
@@ -1224,26 +1259,26 @@ const HospitalDashboard = () => {
                   </Box>
                   <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Typography sx={{ fontSize: 12, color: '#6B7280', fontWeight: 600, minWidth: 30 }}>From</Typography>
+                      <Typography sx={{ fontSize: 12, color: '#6B7280', fontWeight: 600, minWidth: 30 }}>{t('hd.beds.filterFrom')}</Typography>
                       <TextField
                         type="date"
                         id="bed-from-date" name="bed-from-date"
                         size="small"
                         value={bedFromDate}
                         onChange={(e) => setBedFromDate(e.target.value)}
-                        inputProps={{ id: 'bed-from-date', max: bedToDate || undefined }}
+                        inputProps={{ max: bedToDate || undefined }}
                         sx={{ '& .MuiInputBase-input': { fontSize: 13, py: 0.8 }, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
                       />
                     </Box>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Typography sx={{ fontSize: 12, color: '#6B7280', fontWeight: 600, minWidth: 12 }}>To</Typography>
+                      <Typography sx={{ fontSize: 12, color: '#6B7280', fontWeight: 600, minWidth: 12 }}>{t('hd.beds.filterTo')}</Typography>
                       <TextField
                         type="date"
                         id="bed-to-date" name="bed-to-date"
                         size="small"
                         value={bedToDate}
                         onChange={(e) => setBedToDate(e.target.value)}
-                        inputProps={{ id: 'bed-to-date', min: bedFromDate || undefined }}
+                        inputProps={{ min: bedFromDate || undefined }}
                         sx={{ '& .MuiInputBase-input': { fontSize: 13, py: 0.8 }, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
                       />
                     </Box>
@@ -1254,7 +1289,7 @@ const HospitalDashboard = () => {
                       onClick={() => { loadBeds(providerId, bedFromDate, bedToDate); loadSnapshots(providerId, bedFromDate, bedToDate); }}
                       sx={{ fontSize: 12, textTransform: 'none', borderRadius: 2, px: 2 }}
                     >
-                      Apply
+                      {t('hd.beds.filterApply')}
                     </Button>
                     {(bedFromDate || bedToDate) && (
                       <Typography sx={{ fontSize: 11, color: '#6B7280', fontStyle: 'italic' }}>
@@ -1266,9 +1301,9 @@ const HospitalDashboard = () => {
 
                 {/* Totals row */}
                 <Stack direction="row" spacing={1.5} sx={{ mb: 2.5, flexWrap: 'wrap' }}>
-                  <KpiCard label="Total Beds"     value={bedTotals.total}    icon={<BedRoundedIcon />}       color={C.blue}  bg="#E3F2FD" />
-                  <KpiCard label="Occupied Beds"  value={bedTotals.occupied} icon={<PeopleRoundedIcon />}    color={C.red}   bg="#FFEBEE" />
-                  <KpiCard label="Available Beds" value={bedTotals.available}icon={<BedRoundedIcon />}       color={C.green} bg="#E8F5E9" />
+                  <KpiCard label={t('hd.kpi.totalBeds')}    value={bedTotals.total}    icon={<BedRoundedIcon />}       color={C.blue}  bg="#E3F2FD" />
+                  <KpiCard label={t('hd.kpi.occupiedBeds')} value={bedTotals.occupied} icon={<PeopleRoundedIcon />}    color={C.red}   bg="#FFEBEE" />
+                  <KpiCard label={t('hd.kpi.availBeds')}    value={bedTotals.available}icon={<BedRoundedIcon />}       color={C.green} bg="#E8F5E9" />
                 </Stack>
 
                 {/* ── Daily Snapshot History (MongoDB) ─────────────────────── */}
@@ -1277,7 +1312,7 @@ const HospitalDashboard = () => {
                     {/* Header */}
                     <Box sx={{ px: 2.5, py: 1.5, bgcolor: '#F0F7FF', borderBottom: '1px solid #E8ECF0', display: 'flex', alignItems: 'center', gap: 1 }}>
                       <HistoryRoundedIcon sx={{ fontSize: 17, color: C.blue }} />
-                      <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>Daily Snapshot History</Typography>
+                      <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>{t('hd.beds.snapshotTitle')}</Typography>
                       {snapshotLoading && <CircularProgress size={14} sx={{ ml: 1 }} />}
                       {!snapshotLoading && bedSnapshots.length > 0 && (
                         <Chip label={`${bedSnapshots.length} day${bedSnapshots.length !== 1 ? 's' : ''}`} size="small"
@@ -1285,7 +1320,7 @@ const HospitalDashboard = () => {
                       )}
                       {!snapshotLoading && bedSnapshots.length === 0 && (
                         <Typography sx={{ fontSize: 11, color: '#9CA3AF', fontStyle: 'italic', ml: 0.5 }}>
-                          No history yet — snapshots are captured daily
+                          {t('hd.beds.snapshotNone')}
                         </Typography>
                       )}
                     </Box>
@@ -1384,12 +1419,12 @@ const HospitalDashboard = () => {
                 {bedLoading ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 8 }}>
                     <CircularProgress size={32} />
-                    <Typography sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>Loading bed data…</Typography>
+                    <Typography sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>{t('hd.beds.loadingBeds')}</Typography>
                   </Box>
                 ) : departments.length === 0 ? (
                   <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 5, textAlign: 'center' }}>
-                    <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>No departments configured yet. Add departments first.</Typography>
-                    <Button sx={{ mt: 2 }} variant="outlined" size="small" onClick={() => setActive('manage')}>Configure Departments →</Button>
+                    <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>{t('hd.beds.noDepts')}</Typography>
+                    <Button sx={{ mt: 2 }} variant="outlined" size="small" onClick={() => setActive('manage')}>{t('hd.beds.configureDepts')}</Button>
                   </Paper>
                 ) : (
                   <>
@@ -1467,27 +1502,27 @@ const HospitalDashboard = () => {
                                         <Typography sx={{ fontSize: 10, fontWeight: 700, color: typeColor, textTransform: 'uppercase', letterSpacing: 0.5 }}>{bedType}</Typography>
                                         <Typography sx={{ fontSize: 10, color: '#CBD5E1' }}>·</Typography>
                                         <Typography sx={{ fontSize: 11, fontWeight: 800, color: C.blue }}>{stats.total}</Typography>
-                                        <Typography sx={{ fontSize: 10, color: '#CBD5E1', mx: 0.25 }}>total</Typography>
+                                        <Typography sx={{ fontSize: 10, color: '#CBD5E1', mx: 0.25 }}>{t('hd.beds.bedTotal')}</Typography>
                                         <Typography sx={{ fontSize: 10, color: '#CBD5E1' }}>·</Typography>
                                         <Typography sx={{ fontSize: 11, fontWeight: 700, color: C.red }}>{stats.occupied}</Typography>
-                                        <Typography sx={{ fontSize: 10, color: '#CBD5E1', mx: 0.25 }}>occ</Typography>
+                                        <Typography sx={{ fontSize: 10, color: '#CBD5E1', mx: 0.25 }}>{t('hd.beds.bedOcc')}</Typography>
                                         <Typography sx={{ fontSize: 10, color: '#CBD5E1' }}>·</Typography>
                                         <Typography sx={{ fontSize: 11, fontWeight: 700, color: C.green }}>{stats.available}</Typography>
-                                        <Typography sx={{ fontSize: 10, color: '#CBD5E1', ml: 0.25 }}>avail</Typography>
+                                        <Typography sx={{ fontSize: 10, color: '#CBD5E1', ml: 0.25 }}>{t('hd.beds.bedAvail')}</Typography>
                                       </Box>
                                     );
                                   })}
                                 </Stack>
                               ) : (
-                                <Typography sx={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic', mb: 0.75 }}>No beds configured</Typography>
+                                <Typography sx={{ fontSize: 12, color: '#9CA3AF', fontStyle: 'italic', mb: 0.75 }}>{t('hd.beds.noBeds')}</Typography>
                               )}
 
                               {/* Summary stats + occupancy bar */}
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                                 <Stack direction="row" divider={<Typography sx={{ color: '#CBD5E1', fontSize: 10 }}>·</Typography>} spacing={1}>
-                                  <Typography sx={{ fontSize: 11, color: C.blue,  fontWeight: 700 }}>{dept.total_beds} total</Typography>
-                                  <Typography sx={{ fontSize: 11, color: C.red,   fontWeight: 700 }}>{dept.occupied_beds} occupied</Typography>
-                                  <Typography sx={{ fontSize: 11, color: C.green, fontWeight: 700 }}>{dept.available_beds} available</Typography>
+                                  <Typography sx={{ fontSize: 11, color: C.blue,  fontWeight: 700 }}>{dept.total_beds} {t('hd.beds.bedTotal')}</Typography>
+                                  <Typography sx={{ fontSize: 11, color: C.red,   fontWeight: 700 }}>{dept.occupied_beds} {t('hd.beds.bedOcc')}</Typography>
+                                  <Typography sx={{ fontSize: 11, color: C.green, fontWeight: 700 }}>{dept.available_beds} {t('hd.beds.bedAvail')}</Typography>
                                 </Stack>
                                 <LinearProgress variant="determinate" value={occ}
                                   sx={{ flex: 1, height: 5, borderRadius: 3, bgcolor: '#F0F4F8',
@@ -1509,7 +1544,7 @@ const HospitalDashboard = () => {
                   onClose={() => !dischargeQueueDialog.saving && setDischargeQueueDialog((d) => ({ ...d, open: false }))}
                   maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
                   <DialogTitle sx={{ pb: 0.5 }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: 16 }}>Discharge Patient</Typography>
+                    <Typography sx={{ fontWeight: 700, fontSize: 16 }}>{t('hd.discharge.title')}</Typography>
                     <Typography sx={{ fontSize: 12, color: '#6B7280', mt: 0.25 }}>
                       {dischargeQueueDialog.patientName} · {dischargeQueueDialog.bedNumber} · {dischargeQueueDialog.departmentName}
                     </Typography>
@@ -1520,22 +1555,21 @@ const HospitalDashboard = () => {
                     )}
                     <Stack spacing={2} sx={{ mt: 0.5 }}>
                       <TextField
-                        select label="Discharging Doctor *" id="discharge-doctor-select"
+                        select label={t('hd.discharge.doctor')} id="discharge-doctor-select"
                         value={dischargeQueueDialog.doctorId}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, doctorId: e.target.value, error: '' }))}
                         size="small" fullWidth SelectProps={{ native: true }}
-                        InputLabelProps={{ shrink: true, htmlFor: 'discharge-doctor-select' }}
-                        inputProps={{ id: 'discharge-doctor-select' }}>
-                        <option value="">— Select doctor —</option>
+                        InputLabelProps={{ shrink: true }}>
+                        <option value="">{t('hd.discharge.selectDoctor')}</option>
                         {hospitalDoctors.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}
                       </TextField>
-                      <TextField id="discharge-diagnosis" name="discharge-diagnosis" label="Discharge Diagnosis" value={dischargeQueueDialog.diagnosis}
+                      <TextField id="discharge-diagnosis" name="discharge-diagnosis" label={t('hd.discharge.diagnosis')} value={dischargeQueueDialog.diagnosis}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, diagnosis: e.target.value }))}
                         size="small" fullWidth multiline rows={2} />
-                      <TextField id="discharge-notes" name="discharge-notes" label="Clinical Notes" value={dischargeQueueDialog.notes}
+                      <TextField id="discharge-notes" name="discharge-notes" label={t('hd.discharge.notes')} value={dischargeQueueDialog.notes}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, notes: e.target.value }))}
                         size="small" fullWidth multiline rows={2} />
-                      <TextField id="discharge-followup" name="discharge-followup" type="date" label="Follow-up Date" value={dischargeQueueDialog.followUpDate}
+                      <TextField id="discharge-followup" name="discharge-followup" type="date" label={t('hd.discharge.followUp')} value={dischargeQueueDialog.followUpDate}
                         onChange={(e) => setDischargeQueueDialog((d) => ({ ...d, followUpDate: e.target.value }))}
                         size="small" fullWidth InputLabelProps={{ shrink: true }} />
                     </Stack>
@@ -1545,12 +1579,12 @@ const HospitalDashboard = () => {
                       onClick={() => setDischargeQueueDialog((d) => ({ ...d, open: false }))}
                       disabled={dischargeQueueDialog.saving}
                       sx={{ textTransform: 'none', color: '#6B7280' }}>
-                      Cancel
+                      {t('hd.discharge.cancel')}
                     </Button>
                     <Button onClick={handleQueueDischarge} variant="contained" color="error"
                       disabled={dischargeQueueDialog.saving}
                       sx={{ textTransform: 'none', borderRadius: 2, px: 3 }}>
-                      {dischargeQueueDialog.saving ? 'Discharging…' : 'Confirm Discharge'}
+                      {dischargeQueueDialog.saving ? t('hd.discharge.discharging') : t('hd.discharge.confirm')}
                     </Button>
                   </DialogActions>
                 </Dialog>
@@ -1563,14 +1597,14 @@ const HospitalDashboard = () => {
             {active === 'departments' && (
               <Box>
                 <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Typography sx={{ fontWeight: 800, fontSize: 18, color: '#1A2332' }}>Departments ({departments.length})</Typography>
-                  <Button size="small" variant="outlined" onClick={() => loadData(providerId)} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+                  <Typography sx={{ fontWeight: 800, fontSize: 18, color: '#1A2332' }}>{t('hd.nav.departments')} ({departments.length})</Typography>
+                  <Button size="small" variant="outlined" onClick={() => loadData(providerId)} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>{t('hd.depts.refresh')}</Button>
                 </Box>
 
                 {departments.length === 0 ? (
                   <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 5, textAlign: 'center' }}>
-                    <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>No departments configured yet.</Typography>
-                    <Button sx={{ mt: 2 }} variant="outlined" size="small" onClick={() => navigate('/hospital/admin')}>Add Departments in Admin →</Button>
+                    <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>{t('hd.depts.noDepts')}</Typography>
+                    <Button sx={{ mt: 2 }} variant="outlined" size="small" onClick={() => navigate('/hospital/admin')}>{t('hd.depts.addInAdmin')}</Button>
                   </Paper>
                 ) : (
                   <>
@@ -1640,7 +1674,7 @@ const HospitalDashboard = () => {
                               {/* Horizontal doctor/staff avatars */}
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'nowrap', overflow: 'hidden' }}>
                                 {docs.length === 0 ? (
-                                  <Typography sx={{ fontSize: 11, color: '#9CA3AF' }}>No staff assigned</Typography>
+                                  <Typography sx={{ fontSize: 11, color: '#9CA3AF' }}>{t('hd.depts.noStaff')}</Typography>
                                 ) : (
                                   <>
                                     {docs.slice(0, 7).map((doc) => (
@@ -1686,11 +1720,11 @@ const HospitalDashboard = () => {
                 {/* Header */}
                 <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
                   <CreditCardRoundedIcon sx={{ color: '#A78BFA', fontSize: 28 }} />
-                  <Typography variant="h5" fontWeight={700}>Billing &amp; Subscriptions</Typography>
+                  <Typography variant="h5" fontWeight={700}>{t('hd.billing.title')}</Typography>
                   <Box sx={{ flex: 1 }} />
                   <Button size="small" variant="outlined" startIcon={<RefreshRoundedIcon />}
                     onClick={() => loadBilling(providerId)} disabled={billingLoading}>
-                    Refresh
+                    {t('hd.billing.refresh')}
                   </Button>
                 </Stack>
 
@@ -1700,11 +1734,11 @@ const HospitalDashboard = () => {
                 {billingReport && (
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 2, mb: 3 }}>
                     {[
-                      { label: 'Total Revenue',      value: billingReport.total_revenue,      color: '#22C55E' },
-                      { label: 'Collected',          value: billingReport.collected_revenue,   color: '#60A5FA' },
-                      { label: 'Pending',            value: billingReport.pending_revenue,     color: '#F59E0B' },
-                      { label: 'Net Profit',         value: billingReport.net_profit,          color: billingReport.net_profit >= 0 ? '#22C55E' : '#EF4444' },
-                      { label: 'Active Depts',       value: billingReport.active_departments,  color: '#A78BFA', isCnt: true },
+                      { label: t('hd.billing.revenue'),      value: billingReport.total_revenue,      color: '#22C55E' },
+                      { label: t('hd.billing.collected'),    value: billingReport.collected_revenue,   color: '#60A5FA' },
+                      { label: t('hd.billing.pending'),      value: billingReport.pending_revenue,     color: '#F59E0B' },
+                      { label: t('hd.billing.netProfit'),    value: billingReport.net_profit,          color: billingReport.net_profit >= 0 ? '#22C55E' : '#EF4444' },
+                      { label: t('hd.billing.activeDepts'),  value: billingReport.active_departments,  color: '#A78BFA', isCnt: true },
                     ].map((card) => (
                       <Paper key={card.label} sx={{ p: 2, borderRadius: 2, bgcolor: '#1F2937', border: '1px solid #374151' }}>
                         <Typography variant="caption" sx={{ color: '#9CA3AF' }}>{card.label}</Typography>
@@ -1717,7 +1751,7 @@ const HospitalDashboard = () => {
                 )}
 
                 {/* Expiry alerts */}
-                {billingData.filter((d) => d.subscription_expiry && new Date(d.subscription_expiry) <= new Date(Date.now() + 30 * 86400000)).map((d) => (
+                {billingData.filter((d) => d.subscription_expiry && new Date(d.subscription_expiry) <= new Date(Date.now() + 7 * 86400000)).map((d) => (
                   <Alert key={d.department_id} severity="warning" sx={{ mb: 1 }}>
                     ⚠ <strong>{d.department_name}</strong> — {d.plan_name || d.plan_tier || 'Subscription'} expires on{' '}
                     {new Date(d.subscription_expiry).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -1727,14 +1761,14 @@ const HospitalDashboard = () => {
                 {/* Department billing table */}
                 {billingData.length === 0 && !billingLoading ? (
                   <Paper sx={{ p: 4, textAlign: 'center', bgcolor: '#1F2937', borderRadius: 2, border: '1px solid #374151' }}>
-                    <Typography color="#9CA3AF">No departments linked yet. Link departments in Manage Hospital first.</Typography>
+                    <Typography color="#9CA3AF">{t('hd.billing.noDepts')}</Typography>
                   </Paper>
                 ) : (
                   <Paper sx={{ bgcolor: '#1F2937', borderRadius: 2, border: '1px solid #374151', overflow: 'hidden' }}>
                     <Table size="small">
                       <TableHead>
                         <TableRow sx={{ bgcolor: '#111827' }}>
-                          {['Department','Revenue (MTD)','Collected','Pending','Plan','Status','Action'].map((h) => (
+                          {[t('hd.table.department'), t('hd.billing.colRevenueMTD'), t('hd.billing.collected'), t('hd.billing.pending'), t('hd.billing.colPlan'), t('hd.table.status'), t('hd.billing.colAction')].map((h) => (
                             <TableCell key={h} sx={{ color: '#9CA3AF', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, py: 1.5 }}>{h}</TableCell>
                           ))}
                         </TableRow>
@@ -1761,7 +1795,7 @@ const HospitalDashboard = () => {
                                 color={d.subscription_status === 'ACTIVE' ? 'primary' : 'success'}
                                 onClick={() => openSubscribeDialog({ id: d.department_id, name: d.department_name })}
                                 sx={{ fontSize: 11, py: 0.3 }}>
-                                {d.subscription_status === 'ACTIVE' ? 'Change Plan' : 'Subscribe'}
+                                {d.subscription_status === 'ACTIVE' ? t('hd.billing.changePlan') : t('hd.billing.subscribe')}
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -1774,7 +1808,7 @@ const HospitalDashboard = () => {
                 {/* Subscribe dialog */}
                 <Dialog open={subscribeDialog.open} onClose={() => setSubscribeDialog((p) => ({ ...p, open: false }))} maxWidth="sm" fullWidth
                   PaperProps={{ sx: { bgcolor: '#1F2937', color: '#F9FAFB' } }}>
-                  <DialogTitle sx={{ color: '#F9FAFB' }}>Subscribe — {subscribeDialog.departmentName}</DialogTitle>
+                  <DialogTitle sx={{ color: '#F9FAFB' }}>{t('hd.billing.subscribeTitle')} — {subscribeDialog.departmentName}</DialogTitle>
                   <DialogContent>
                     <Stack spacing={2.5} sx={{ mt: 1 }}>
                       {subscribeDialog.status.message && (
@@ -1784,29 +1818,31 @@ const HospitalDashboard = () => {
                         <Typography sx={{ color: '#9CA3AF' }}>Loading plans…</Typography>
                       ) : (
                         <>
-                          <TextField select label="Plan Tier" size="small" fullWidth
+                          <TextField select label={t('hd.billing.planTier')} size="small" fullWidth
                             id="subscribe-plan-tier"
+                            SelectProps={{ native: true }}
                             value={subscribeDialog.selectedTier}
                             onChange={(e) => setSubscribeDialog((p) => ({ ...p, selectedTier: e.target.value }))}
                             InputLabelProps={{ style: { color: '#9CA3AF' } }}
-                            inputProps={{ id: 'subscribe-plan-tier', name: 'plan-tier', style: { color: '#F9FAFB' } }}
+                            inputProps={{ name: 'plan-tier', style: { color: '#F9FAFB' } }}
                             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
                             {subscribeDialog.plans.map((p) => (
-                              <MenuItem key={p.plan_tier} value={p.plan_tier}>
+                              <option key={p.plan_tier} value={p.plan_tier}>
                                 {p.plan_name} — ₹{Number(p.monthly_fee).toLocaleString('en-IN')}/mo
-                              </MenuItem>
+                              </option>
                             ))}
                           </TextField>
-                          <TextField select label="Billing Cycle" size="small" fullWidth
+                          <TextField select label={t('hd.billing.billingCycle')} size="small" fullWidth
                             id="subscribe-billing-cycle"
+                            SelectProps={{ native: true }}
                             value={subscribeDialog.billingCycle}
                             onChange={(e) => setSubscribeDialog((p) => ({ ...p, billingCycle: e.target.value }))}
                             InputLabelProps={{ style: { color: '#9CA3AF' } }}
-                            inputProps={{ id: 'subscribe-billing-cycle', name: 'billing-cycle', style: { color: '#F9FAFB' } }}
+                            inputProps={{ name: 'billing-cycle', style: { color: '#F9FAFB' } }}
                             sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#111827' } }}>
-                            <MenuItem value="MONTHLY">Monthly</MenuItem>
-                            <MenuItem value="QUARTERLY">Quarterly (3 months)</MenuItem>
-                            <MenuItem value="YEARLY">Yearly (save ~17%)</MenuItem>
+                            <option value="MONTHLY">{t('hd.billing.monthly')}</option>
+                            <option value="QUARTERLY">{t('hd.billing.quarterly')}</option>
+                            <option value="YEARLY">{t('hd.billing.yearly')}</option>
                           </TextField>
                           {subscribeDialog.plans.length > 0 && (() => {
                             const sel = subscribeDialog.plans.find((p) => p.plan_tier === subscribeDialog.selectedTier);
@@ -1817,20 +1853,20 @@ const HospitalDashboard = () => {
                             return (
                               <Box sx={{ bgcolor: '#111827', p: 1.5, borderRadius: 1 }}>
                                 <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#9CA3AF' }}>Base fee:</Typography>
+                                  <Typography variant="body2" sx={{ color: '#9CA3AF' }}>{t('hd.billing.baseFee')}</Typography>
                                   <Typography variant="body2" sx={{ color: '#F9FAFB', fontWeight: 600 }}>₹{Number(amt).toLocaleString('en-IN')}</Typography>
                                 </Stack>
                                 <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#9CA3AF' }}>GST (18%):</Typography>
+                                  <Typography variant="body2" sx={{ color: '#9CA3AF' }}>{t('hd.billing.gst')}</Typography>
                                   <Typography variant="body2" sx={{ color: '#F9FAFB' }}>₹{Number(gst).toLocaleString('en-IN')}</Typography>
                                 </Stack>
                                 <Divider sx={{ my: 0.5, borderColor: '#374151' }} />
                                 <Stack direction="row" justifyContent="space-between">
-                                  <Typography variant="body2" sx={{ color: '#F9FAFB', fontWeight: 700 }}>Total:</Typography>
+                                  <Typography variant="body2" sx={{ color: '#F9FAFB', fontWeight: 700 }}>{t('hd.billing.total')}</Typography>
                                   <Typography variant="body2" sx={{ color: '#A78BFA', fontWeight: 700 }}>₹{Number(amt + gst).toLocaleString('en-IN')}</Typography>
                                 </Stack>
                                 <Typography variant="caption" sx={{ color: '#6B7280', mt: 0.5, display: 'block' }}>
-                                  Modules: {(sel.modules_included || []).join(', ')}
+                                  {t('hd.billing.modules')} {(sel.modules_included || []).join(', ')}
                                 </Typography>
                               </Box>
                             );
@@ -1840,11 +1876,11 @@ const HospitalDashboard = () => {
                     </Stack>
                   </DialogContent>
                   <DialogActions>
-                    <Button sx={{ color: '#9CA3AF' }} onClick={() => setSubscribeDialog((p) => ({ ...p, open: false }))}>Cancel</Button>
+                    <Button sx={{ color: '#9CA3AF' }} onClick={() => setSubscribeDialog((p) => ({ ...p, open: false }))}>{t('hd.billing.cancel')}</Button>
                     <Button variant="contained" color="primary"
                       onClick={handleSubscribe}
                       disabled={subscribeDialog.loading || subscribeDialog.plans.length === 0}>
-                      {subscribeDialog.loading ? 'Processing…' : 'Confirm Subscription'}
+                      {subscribeDialog.loading ? t('hd.billing.processing') : t('hd.billing.confirm')}
                     </Button>
                   </DialogActions>
                 </Dialog>
@@ -1865,6 +1901,8 @@ const HospitalDashboard = () => {
           hospitalName={providerInfo?.name}
           open={Boolean(loginDept)}
           onClose={() => setLoginDept(null)}
+          doctors={deptDoctors}
+          doctorsLoading={deptDoctorsLoading}
         />
       </Box>
     </Box>

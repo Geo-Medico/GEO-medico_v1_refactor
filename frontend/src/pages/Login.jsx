@@ -23,6 +23,7 @@ import {
   VideoCall as VideoCallIcon,
   Visibility,
   VisibilityOff,
+  AirportShuttle as AirportShuttleIcon,
 } from '@mui/icons-material';
 import { TextField as MuiTextField } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
@@ -31,6 +32,7 @@ import { useTranslation } from 'react-i18next';
 import DoctorPartner from './DoctorPartner';
 import PatientPartner from './PatientPartner';
 import LabPartner from './LabPartner';
+import TransportationPartner from './TransportationPartner';
 
 // ── colour palette ───────────────────────────────────────────────────────
 const TEAL       = '#0D6E7A';
@@ -45,106 +47,6 @@ const PURPLE     = '#1E7A4A';
 const AMBER      = '#5C5EA6';
 const GREEN      = '#3B6EA5';
 
-// ── static data ──────────────────────────────────────────────────────────
-const PERSONAS = [
-  {
-    label: 'Patients & Families',
-    icon: <PersonIcon sx={{ fontSize: 32 }} />,
-    color: GREEN,
-    desc: 'Book appointments, get digital prescriptions, view lab results',
-    href: '/login?persona=patient',
-    cta: 'Patient Portal →',
-  },
-  {
-    label: 'Doctors & Practitioners',
-    icon: <MedicalServicesIcon sx={{ fontSize: 32 }} />,
-    color: BLUE,
-    desc: 'Manage your queue, write prescriptions, order labs, video consult',
-    href: '/login?persona=doctor',
-    cta: 'Doctor Portal →',
-  },
-  {
-    label: 'Hospitals & Clinics',
-    icon: <LocalHospitalIcon sx={{ fontSize: 32 }} />,
-    color: TEAL,
-    desc: 'Onboard your hospital, manage departments and provider networks',
-    href: '/hospital-partner',
-    cta: 'Hospital Portal →',
-  },
-  {
-    label: 'Diagnostic Labs',
-    icon: <BiotechIcon sx={{ fontSize: 32 }} />,
-    color: PURPLE, // #1E7A4A — forest green (lab)
-    desc: 'Receive test orders, upload results, connect with doctors',
-    href: '/lab-partner',
-    cta: 'Lab Portal →',
-  },
-  {
-    label: 'Department Staff',
-    icon: <GroupsIcon sx={{ fontSize: 32 }} />,
-    color: AMBER,  // #5C5EA6 — muted indigo (dept)
-    desc: 'Manage ward queues, bed assignments and shift handovers',
-    href: '/department/access',
-    cta: 'Department Portal →',
-  },
-];
-
-const WORKFLOW_STEPS = [
-  {
-    label: 'Choose Your Role',
-    icon: <PersonIcon sx={{ color: TEAL }} />,
-    description: 'GEO serves patients, doctors, hospitals, diagnostic labs, and department staff — each with a tailored interface built for their specific workflow.',
-  },
-  {
-    label: 'Connect to the Network',
-    icon: <LocalHospitalIcon sx={{ color: TEAL }} />,
-    description: 'Hospitals onboard departments and doctors. Labs connect to receive orders. Patients find and book any provider in the GEO network instantly.',
-  },
-  {
-    label: 'Everything Flows Automatically',
-    icon: <ArrowForwardIcon sx={{ color: BLUE }} />,
-    description: 'Prescriptions reach patients digitally. Lab orders route to partner labs. Results return to the doctor and patient simultaneously — no calls, no paper.',
-  },
-  {
-    label: 'Track, Improve & Scale',
-    icon: <DashboardIcon sx={{ color: TEAL }} />,
-    description: 'All stakeholders get analytics dashboards. Doctors see outcomes. Hospitals track throughput. Labs monitor turnaround. Patients own their full health timeline.',
-  },
-];
-
-const FEATURES = [
-  { icon: <CalendarIcon sx={{ fontSize: 36, color: TEAL }} />,       title: 'Appointment Management',   desc: 'Online booking, walk-in queue management, and real-time slot availability across every connected provider.' },
-  { icon: <MedicalServicesIcon sx={{ fontSize: 36, color: BLUE }} />, title: 'Digital Prescriptions',    desc: 'Doctors issue, patients receive, pharmacies dispense — all digitally. No paper, no loss, zero friction.' },
-  { icon: <BiotechIcon sx={{ fontSize: 36, color: PURPLE }} />,       title: 'Lab Order & Result System',desc: 'End-to-end lab workflow: order creation, status tracking, result upload, and instant patient notification.' },
-  { icon: <VideoCallIcon sx={{ fontSize: 36, color: CORAL }} />,      title: 'Telemedicine Built-In',    desc: 'HIPAA-compliant video consultations accessible from any appointment — no third-party app required.' },
-  { icon: <TranslateIcon sx={{ fontSize: 36, color: AMBER }} />,      title: '12 Indian Languages',      desc: 'GEO speaks Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Odia, Gujarati, Punjabi, Marathi, Urdu and English.' },
-  { icon: <SecurityIcon sx={{ fontSize: 36, color: GREEN }} />,       title: 'FHIR R4 & ABDM Ready',     desc: 'Interoperable health records. Structured clinical data. Compliance-first architecture built for Indian healthcare regulations.' },
-];
-
-const TESTIMONIALS = [
-  {
-    name: 'Dr. Priya Sharma',
-    role: 'Cardiologist, Apollo Hospital Delhi',
-    avatar: 'PS',
-    color: BLUE,
-    quote: 'GEO replaced my paper prescription pad overnight. My patients get digital records instantly and lab results arrive right on my dashboard.',
-  },
-  {
-    name: 'Ritu Mehta',
-    role: 'Patient, Bangalore',
-    avatar: 'RM',
-    color: GREEN,
-    quote: 'I used to lose my paper prescriptions constantly. Now everything is in the app — consultations, reports, follow-up reminders. Life-changing.',
-  },
-  {
-    name: 'Sr. Meena Pillai',
-    role: 'Head Nurse, Cardiology — Amrita Hospital Kochi',
-    avatar: 'MP',
-    color: TEAL,
-    quote: 'Shift handovers used to take 20 minutes of paper registers. Now I brief the new shift in 3 minutes from the department portal.',
-  },
-];
-
 const Login = () => {
   const [botOpen, setBotOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -152,7 +54,7 @@ const Login = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [mfaState, setMfaState] = useState({ open: false, mfaToken: '', error: '', loading: false });
+  const [mfaState, setMfaState] = useState({ open: false, mfaToken: '', maskedPhone: null, error: '', loading: false });
   const [otpValue, setOtpValue] = useState('');
   const { login, verifyOtp, googleLogin } = useAuth();
   const navigate = useNavigate();
@@ -160,10 +62,119 @@ const Login = () => {
   const persona = useMemo(() => searchParams.get('persona') || '', [searchParams]);
   const { t } = useTranslation();
 
+  // ── translated static data ──────────────────────────────────────────────────
+  const PERSONAS = [
+    {
+      label: t('login.persona.patient.label'),
+      icon: <PersonIcon sx={{ fontSize: 32 }} />,
+      color: GREEN,
+      desc: t('login.persona.patient.desc'),
+      href: '/login?persona=patient',
+      cta: t('login.persona.patient.cta'),
+    },
+    {
+      label: t('login.persona.doctor.label'),
+      icon: <MedicalServicesIcon sx={{ fontSize: 32 }} />,
+      color: BLUE,
+      desc: t('login.persona.doctor.desc'),
+      href: '/login?persona=doctor',
+      cta: t('login.persona.doctor.cta'),
+    },
+    {
+      label: t('login.persona.hospital.label'),
+      icon: <LocalHospitalIcon sx={{ fontSize: 32 }} />,
+      color: TEAL,
+      desc: t('login.persona.hospital.desc'),
+      href: '/hospital-partner',
+      cta: t('login.persona.hospital.cta'),
+    },
+    {
+      label: t('login.persona.lab.label'),
+      icon: <BiotechIcon sx={{ fontSize: 32 }} />,
+      color: PURPLE,
+      desc: t('login.persona.lab.desc'),
+      href: '/lab-partner',
+      cta: t('login.persona.lab.cta'),
+    },
+    {
+      label: t('login.persona.dept.label'),
+      icon: <GroupsIcon sx={{ fontSize: 32 }} />,
+      color: AMBER,
+      desc: t('login.persona.dept.desc'),
+      href: '/department/access',
+      cta: t('login.persona.dept.cta'),
+    },
+    {
+      label: 'Transportation',
+      icon: <AirportShuttleIcon sx={{ fontSize: 32 }} />,
+      color: '#C62828',
+      desc: 'Ambulance dispatch, live fleet tracking, and driver management for medical transport teams.',
+      href: '/transportation-partner',
+      cta: 'Access Transport Portal →',
+    },
+  ];
+
+  const WORKFLOW_STEPS = [
+    {
+      label: t('login.step.role.label'),
+      icon: <PersonIcon sx={{ color: TEAL }} />,
+      description: t('login.step.role.desc'),
+    },
+    {
+      label: t('login.step.connect.label'),
+      icon: <LocalHospitalIcon sx={{ color: TEAL }} />,
+      description: t('login.step.connect.desc'),
+    },
+    {
+      label: t('login.step.flow.label'),
+      icon: <ArrowForwardIcon sx={{ color: BLUE }} />,
+      description: t('login.step.flow.desc'),
+    },
+    {
+      label: t('login.step.track.label'),
+      icon: <DashboardIcon sx={{ color: TEAL }} />,
+      description: t('login.step.track.desc'),
+    },
+  ];
+
+  const FEATURES = [
+    { icon: <CalendarIcon sx={{ fontSize: 36, color: TEAL }} />,       title: t('login.feature.0.title'), desc: t('login.feature.0.desc') },
+    { icon: <MedicalServicesIcon sx={{ fontSize: 36, color: BLUE }} />, title: t('login.feature.1.title'), desc: t('login.feature.1.desc') },
+    { icon: <BiotechIcon sx={{ fontSize: 36, color: PURPLE }} />,       title: t('login.feature.2.title'), desc: t('login.feature.2.desc') },
+    { icon: <VideoCallIcon sx={{ fontSize: 36, color: CORAL }} />,      title: t('login.feature.3.title'), desc: t('login.feature.3.desc') },
+    { icon: <TranslateIcon sx={{ fontSize: 36, color: AMBER }} />,      title: t('login.feature.4.title'), desc: t('login.feature.4.desc') },
+    { icon: <SecurityIcon sx={{ fontSize: 36, color: GREEN }} />,       title: t('login.feature.5.title'), desc: t('login.feature.5.desc') },
+  ];
+
+  const TESTIMONIALS = [
+    {
+      name: t('login.testimonial.0.name'),
+      role: t('login.testimonial.0.role'),
+      avatar: 'PS',
+      color: BLUE,
+      quote: t('login.testimonial.0.quote'),
+    },
+    {
+      name: t('login.testimonial.1.name'),
+      role: t('login.testimonial.1.role'),
+      avatar: 'RM',
+      color: GREEN,
+      quote: t('login.testimonial.1.quote'),
+    },
+    {
+      name: t('login.testimonial.2.name'),
+      role: t('login.testimonial.2.role'),
+      avatar: 'MP',
+      color: TEAL,
+      quote: t('login.testimonial.2.quote'),
+    },
+  ];
+
   // persona-specific pages
   if (persona === 'doctor') return <DoctorPartner />;
   if (persona === 'patient') return <PatientPartner />;
   if (persona === 'lab') return <LabPartner />;
+  if (persona === 'transport') return <TransportationPartner />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -174,7 +185,7 @@ const Login = () => {
     if (result.success) {
       navigate('/dashboard');
     } else if (result.mfaRequired) {
-      setMfaState({ open: true, mfaToken: result.mfaToken, error: '', loading: false });
+      setMfaState({ open: true, mfaToken: result.mfaToken, maskedPhone: result.maskedPhone || null, error: '', loading: false });
     } else {
       setError(result.error || 'Login failed');
     }
@@ -196,7 +207,11 @@ const Login = () => {
     const result = await googleLogin(credentialResponse.credential);
     setLoading(false);
     if (result.success) {
-      navigate('/dashboard');
+      if (result.user?.role === 'patient') {
+        navigate(`/patient/${result.user.id}/dashboard`);
+      } else {
+        navigate('/dashboard');
+      }
     } else {
       setError(result.error || 'Google sign-in failed.');
     }
@@ -221,20 +236,20 @@ const Login = () => {
           <Grid container spacing={6} alignItems="center">
             <Grid item xs={12} md={7}>
               <Chip
-                label="India's Connected Healthcare Platform"
+                label={t('login.hero.badge')}
                 sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, mb: 2 }}
               />
               <Typography
                 variant="h2"
                 sx={{ fontWeight: 800, mb: 2, fontSize: { xs: '2rem', md: '3rem' }, lineHeight: 1.2 }}
               >
-                One Platform. Every Healthcare Stakeholder.
+                {t('login.hero.title')}
               </Typography>
               <Typography
                 variant="h6"
                 sx={{ color: 'rgba(255,255,255,0.85)', mb: 4, fontWeight: 400, lineHeight: 1.7, maxWidth: 560 }}
               >
-                GEO connects patients, doctors, hospitals, diagnostic labs, and department staff into a single intelligent healthcare network — built for India, available in 12 languages.
+                {t('login.hero.subtitle')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
                 <Button
@@ -242,14 +257,14 @@ const Login = () => {
                   onClick={scrollToForm}
                   sx={{ bgcolor: '#fff', color: TEAL_DARK, fontWeight: 700, borderRadius: 2, px: 4, '&:hover': { bgcolor: TEAL_LIGHT } }}
                 >
-                  Sign In to GEO
+                  {t('login.hero.signIn')}
                 </Button>
                 <Button
                   variant="outlined" size="large"
                   component={Link} to="/register"
                   sx={{ borderColor: 'rgba(255,255,255,0.6)', color: '#fff', fontWeight: 600, borderRadius: 2, px: 4, '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.1)' } }}
                 >
-                  Create Account
+                  {t('login.hero.createAccount')}
                 </Button>
               </Box>
             </Grid>
@@ -258,10 +273,10 @@ const Login = () => {
             <Grid item xs={12} md={5}>
               <Grid container spacing={2}>
                 {[
-                  { value: '12',     label: 'Indian languages supported' },
-                  { value: 'FHIR',   label: 'R4 interoperable records' },
-                  { value: '5',      label: 'Stakeholder types on one platform' },
-                  { value: '24/7',   label: 'Telemedicine & portal access' },
+                  { value: '12',     label: t('login.stats.languages') },
+                  { value: 'FHIR',   label: t('login.stats.fhir') },
+                  { value: '5',      label: t('login.stats.stakeholders') },
+                  { value: '24/7',   label: t('login.stats.telemedicine') },
                 ].map((s) => (
                   <Grid item xs={6} key={s.label}>
                     <Paper
@@ -282,10 +297,10 @@ const Login = () => {
       {/* ── WHO IS GEO FOR ───────────────────────────────────────────────── */}
       <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-          Choose Your Portal
+          {t('login.portal.title')}
         </Typography>
         <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-          Each role has its own purpose-built experience. Click to go directly to your portal.
+          {t('login.portal.subtitle')}
         </Typography>
         <Grid container spacing={3} justifyContent="center">
           {PERSONAS.map((p) => (
@@ -322,10 +337,10 @@ const Login = () => {
       <Box sx={{ bgcolor: '#fff', py: { xs: 6, md: 10 } }}>
         <Container maxWidth="md">
           <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-            How GEO Works
+            {t('login.howItWorks.title')}
           </Typography>
           <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-            From registration to care — every stakeholder connected, every workflow automated.
+            {t('login.howItWorks.subtitle')}
           </Typography>
           <Grid container spacing={4} alignItems="flex-start">
             <Grid item xs={12} md={6}>
@@ -359,14 +374,14 @@ const Login = () => {
             <Grid item xs={12} md={6}>
               <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: `1.5px solid ${TEAL_LIGHT}`, bgcolor: '#fff' }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700, color: NAVY, mb: 2 }}>
-                  The GEO Network at a Glance
+                  {t('login.network.title')}
                 </Typography>
                 {[
-                  { label: 'Patient books appointment', detail: 'Slot confirmed, doctor notified', color: GREEN },
-                  { label: 'Doctor issues prescription', detail: 'Patient receives digitally — instantly', color: BLUE },
-                  { label: 'Lab order placed in-consult', detail: 'Lab queue updated in real-time', color: PURPLE },
-                  { label: 'Lab uploads results', detail: 'Doctor + patient notified simultaneously', color: TEAL },
-                  { label: 'Department updates bed status', detail: 'Nurse staff alerted, admin dashboard updated', color: AMBER },
+                  { label: t('login.network.0.label'), detail: t('login.network.0.detail'), color: GREEN },
+                  { label: t('login.network.1.label'), detail: t('login.network.1.detail'), color: BLUE },
+                  { label: t('login.network.2.label'), detail: t('login.network.2.detail'), color: PURPLE },
+                  { label: t('login.network.3.label'), detail: t('login.network.3.detail'), color: TEAL },
+                  { label: t('login.network.4.label'), detail: t('login.network.4.detail'), color: AMBER },
                 ].map((item) => (
                   <Box key={item.label} sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'flex-start' }}>
                     <Box
@@ -392,10 +407,10 @@ const Login = () => {
       {/* ── FEATURES ─────────────────────────────────────────────────────── */}
       <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-          Everything Healthcare Needs
+          {t('login.features.title')}
         </Typography>
         <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-          A single platform replacing dozens of disconnected tools.
+          {t('login.features.subtitle')}
         </Typography>
         <Grid container spacing={3}>
           {FEATURES.map((f) => (
@@ -423,7 +438,7 @@ const Login = () => {
       <Box sx={{ bgcolor: '#fff', py: { xs: 6, md: 8 } }}>
         <Container maxWidth="lg">
           <Typography variant="h5" sx={{ fontWeight: 700, color: NAVY, mb: 5, textAlign: 'center' }}>
-            Trusted Across the Care Continuum
+            {t('login.testimonials.title')}
           </Typography>
           <Grid container spacing={3}>
             {TESTIMONIALS.map((tm) => (
@@ -456,10 +471,10 @@ const Login = () => {
           <Box sx={{ textAlign: 'center', mb: 4 }}>
             <MedicalServicesIcon sx={{ fontSize: 48, color: TEAL, mb: 1 }} />
             <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1 }}>
-              Sign In to GEO
+              {t('login.form.title')}
             </Typography>
             <Typography variant="body1" sx={{ color: GRAY }}>
-              Access your dashboard — patient, doctor, hospital, lab, or admin.
+              {t('login.form.subtitle')}
             </Typography>
           </Box>
 
@@ -470,15 +485,20 @@ const Login = () => {
               {mfaState.open ? (
                 <Box sx={{ py: 1 }}>
                   <Box sx={{ textAlign: 'center', mb: 3 }}>
-                    <Typography variant="h6" fontWeight={700} color={TEAL}>Check your email</Typography>
+                    <Typography variant="h6" fontWeight={700} color={TEAL}>{t('login.form.mfa.title')}</Typography>
                     <Typography variant="body2" color="text.secondary" mt={0.5}>
-                      A 6-digit code was sent to <strong>{email}</strong>. Enter it below.
+                      {t('login.form.mfa.sent', { email })}
                     </Typography>
+                    {mfaState.maskedPhone && (
+                      <Typography variant="body2" color="text.secondary" mt={0.3}>
+                        Also sent to mobile: {mfaState.maskedPhone}
+                      </Typography>
+                    )}
                   </Box>
                   {mfaState.error && <Alert severity="error" sx={{ mb: 2 }}>{mfaState.error}</Alert>}
                   <MuiTextField
                     fullWidth autoFocus
-                    label="6-digit verification code"
+                    label={t('login.form.mfa.code')}
                     value={otpValue}
                     onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     inputProps={{ maxLength: 6, inputMode: 'numeric', style: { fontSize: 32, letterSpacing: 12, textAlign: 'center' } }}
@@ -490,28 +510,28 @@ const Login = () => {
                     onClick={handleOtpSubmit}
                     sx={{ mb: 1.5, bgcolor: TEAL, fontWeight: 700, borderRadius: 2, py: 1.5, '&:hover': { bgcolor: TEAL_DARK } }}
                   >
-                    {mfaState.loading ? <CircularProgress size={22} color="inherit" /> : 'Verify & Sign In'}
+                    {mfaState.loading ? <CircularProgress size={22} color="inherit" /> : t('login.form.mfa.verify')}
                   </Button>
                   <Button
                     fullWidth variant="text" size="small"
                     onClick={() => { setMfaState({ open: false, mfaToken: '', error: '', loading: false }); setOtpValue(''); }}
                     sx={{ color: GRAY }}
                   >
-                    ← Back to login
+                    {t('login.form.mfa.back')}
                   </Button>
                 </Box>
               ) : (
               <Box component="form" onSubmit={handleSubmit}>
                   <MuiTextField
                     fullWidth margin="normal" required
-                    label="Email Address" type="email"
+                    label={t('login.form.email')} type="email"
                     autoComplete="email" autoFocus
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
                   <MuiTextField
                     fullWidth margin="normal" required
-                    label="Password"
+                    label={t('login.form.password')}
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={password}
@@ -531,7 +551,7 @@ const Login = () => {
                     disabled={loading}
                     sx={{ mt: 3, mb: 2, bgcolor: TEAL, fontWeight: 700, borderRadius: 2, py: 1.5, '&:hover': { bgcolor: TEAL_DARK } }}
                   >
-                    {loading ? <CircularProgress size={22} color="inherit" /> : 'Sign In'}
+                    {loading ? <CircularProgress size={22} color="inherit" /> : t('login.form.submit')}
                   </Button>
 
                   {/* Google SSO */}
@@ -555,9 +575,9 @@ const Login = () => {
                   )}
 
                   <Typography variant="body2" sx={{ textAlign: 'center', color: GRAY }}>
-                    Don't have an account?{' '}
+                    {t('login.form.noAccount')}{' '}
                     <Box component={Link} to="/register" sx={{ color: TEAL, fontWeight: 600, textDecoration: 'none' }}>
-                      Create one free
+                      {t('login.form.createFree')}
                     </Box>
                   </Typography>
                 </Box>
@@ -567,7 +587,7 @@ const Login = () => {
             {/* quick-access persona links */}
             <Box sx={{ px: 4, pb: 3, borderTop: '1px solid #E8EDF2', pt: 2.5 }}>
               <Typography variant="caption" sx={{ color: GRAY, display: 'block', textAlign: 'center', mb: 1.5 }}>
-                Or go directly to your portal:
+                {t('login.form.orPortal')}
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center' }}>
                 {PERSONAS.map((p) => (

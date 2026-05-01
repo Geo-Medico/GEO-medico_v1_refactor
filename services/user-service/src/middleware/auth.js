@@ -22,6 +22,8 @@ const authMiddleware = (req, res, next) => {
 
 const roleMiddleware = (...allowedRoles) => {
   return (req, res, next) => {
+    // superadmin bypasses all role restrictions
+    if (req.user?.role === 'superadmin') return next();
     if (!req.user || !allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Access denied' });
     }

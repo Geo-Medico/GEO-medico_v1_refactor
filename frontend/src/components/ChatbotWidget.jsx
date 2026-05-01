@@ -24,9 +24,9 @@ function hasOnlineIntent(text) {
 }
 
 function hasAppointmentIntent(text) {
+  // Only trigger for explicit "show me my appointments" queries.
+  // Booking requests like "book an appointment" must NOT match here — they go to the LLM.
   const lower = text.toLowerCase();
-  if (/appo[a-z]*t/.test(lower)) return true;
-  if (lower.includes('schedul') || lower.includes('shedul')) return true;
   return APPT_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
@@ -605,6 +605,26 @@ export default function ChatbotWidget({ user }) {
   const [loading,  setLoading]  = useState(false);
   const endRef = useRef(null);
   const rescheduleRef = useRef(null);
+  // Cached doctor list — fetched once on mount for patients, reused on every LLM call
+  const doctorContextRef = useRef('');
+  useEffect(() => {
+    if (isDoctor) return;
+    fetch('/api/providers/public-doctors')
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (!data) return;
+        const docs = Array.isArray(data) ? data : (data.providers || []);
+        if (!docs.length) return;
+        const list = docs.slice(0, 40).map((d) => {
+          const name = d.name || `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+          const spec = d.specialization ? ` — ${d.specialization}` : '';
+          return `• ${name}${spec}`;
+        }).join('\n');
+        doctorContextRef.current = `AVAILABLE DOCTORS ON GEOMEDICO (only suggest from this list — never invent doctor names):\n${list}`;
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDoctor]);
 
   // Reset greeting if the role changes (e.g. after login)
   const prevRoleRef = useRef(isDoctor);
@@ -625,16 +645,20 @@ export default function ChatbotWidget({ user }) {
       ? { role: 'system', content: DOCTOR_SYSTEM_PROMPT }
       : null;
 
+    // Use cached doctor list (fetched once on mount) — no per-message network call
+    const patientContext = !isDoctor ? doctorContextRef.current : '';
+
+    // Limit history to last 6 turns to prevent old appointment data bleeding into LLM context
     const apiHistory = [
       ...(systemMsg ? [systemMsg] : []),
-      ...history.map((m) => ({ role: m.role, content: m.text })),
+      ...history.slice(-6).map((m) => ({ role: m.role, content: m.text })),
       { role: 'user', content: userMsg.text },
     ];
 
     const res = await fetch('/api/llm/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ messages: apiHistory }),
+      body: JSON.stringify({ messages: apiHistory, ...(patientContext ? { context: patientContext } : {}) }),
     });
     if (!res.ok) throw new Error(`Server error ${res.status}`);
     const data = await res.json();

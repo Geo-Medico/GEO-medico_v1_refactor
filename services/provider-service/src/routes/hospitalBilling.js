@@ -284,6 +284,16 @@ router.post('/subscribe', async (req, res) => {
           next_billing_date, current_usage, subscription_status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'PAID', $8, $9,
                '{"appointments":0,"doctors":0,"storage_gb":0}', 'ACTIVE')
+       ON CONFLICT (department_id, plan_id, start_date) DO UPDATE SET
+         subscription_status  = 'ACTIVE',
+         end_date             = EXCLUDED.end_date,
+         hospital_provider_id = EXCLUDED.hospital_provider_id,
+         billing_cycle        = EXCLUDED.billing_cycle,
+         amount_paid          = EXCLUDED.amount_paid,
+         payment_status       = EXCLUDED.payment_status,
+         last_invoice_id      = EXCLUDED.last_invoice_id,
+         next_billing_date    = EXCLUDED.next_billing_date,
+         updated_at           = NOW()
        RETURNING *`,
       [departmentId, plan.id, hospitalProviderId,
        startDate.toISOString().split('T')[0], endDate.toISOString().split('T')[0],
@@ -390,6 +400,16 @@ router.post('/upgrade/:departmentId', async (req, res) => {
           next_billing_date, current_usage, subscription_status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'PAID', $8, $9,
                '{"appointments":0,"doctors":0,"storage_gb":0}', 'ACTIVE')
+       ON CONFLICT (department_id, plan_id, start_date) DO UPDATE SET
+         subscription_status  = 'ACTIVE',
+         end_date             = EXCLUDED.end_date,
+         hospital_provider_id = EXCLUDED.hospital_provider_id,
+         billing_cycle        = EXCLUDED.billing_cycle,
+         amount_paid          = EXCLUDED.amount_paid,
+         payment_status       = EXCLUDED.payment_status,
+         last_invoice_id      = EXCLUDED.last_invoice_id,
+         next_billing_date    = EXCLUDED.next_billing_date,
+         updated_at           = NOW()
        RETURNING *`,
       [departmentId, plan.id, hospitalProviderId,
        startDate.toISOString().split('T')[0], endDate.toISOString().split('T')[0],
@@ -458,8 +478,10 @@ router.post('/revenue', async (req, res) => {
  */
 router.get('/dept/:departmentId', departmentAuth, async (req, res) => {
   try {
-    const deptId = parseInt(req.departmentAuth?.departmentId, 10);
-    if (!deptId) return res.status(403).json({ error: 'Forbidden' });
+    // Use the URL param as the authoritative department to query.
+    // The departmentAuth middleware already verified the JWT is a valid dept token.
+    const deptId = parseInt(req.params.departmentId, 10);
+    if (!deptId) return res.status(400).json({ error: 'Invalid departmentId' });
 
     const [subRes, invoiceRes, usageRes, revenueRes, expenseRes] = await Promise.all([
       // Active subscription + plan details

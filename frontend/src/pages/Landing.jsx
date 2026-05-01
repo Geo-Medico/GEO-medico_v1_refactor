@@ -12,6 +12,7 @@ import SecurityIcon from '@mui/icons-material/Security';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import HomeIcon from '@mui/icons-material/Home';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
+import AirportShuttleIcon from '@mui/icons-material/AirportShuttle';
 import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
@@ -198,6 +199,17 @@ const Landing = () => {
       bg: '#fff', accent: '#4A4FA8',
       cta: t('landing.audience.virtualcare.cta'),
     },
+    {
+      id: 'medtransport',
+      title: 'Medical Transportation',
+      desc: 'Real-time ambulance dispatch, live driver tracking, fleet management and emergency coordination — all in one platform.',
+      icon: <AirportShuttleIcon sx={{ fontSize: 32, color: '#C62828' }} />,
+      chips: ['Dispatch', 'Live Tracking', 'Emergency', 'Fleet'],
+      loginPath: null,
+      href: '/ambulance/login',
+      bg: '#FFF8F8', accent: '#C62828',
+      cta: 'Access Transport Portal',
+    },
   ];
 
   const featureRows = [
@@ -242,6 +254,7 @@ const Landing = () => {
     { key: 'ambulance',   title: t('landing.sections.ambulance.title'),   icon: <LocalShippingIcon />,    chips: t('landing.sections.ambulance.chips',   { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=600&q=80' },
     { key: 'urgentCare',  title: t('landing.sections.urgentCare.title'),  icon: <LocalHospitalIcon />,    chips: t('landing.sections.urgentCare.chips',  { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=600&q=80' },
     { key: 'rehab',       title: t('landing.sections.rehab.title'),       icon: <AccessibilityNewIcon />, chips: t('landing.sections.rehab.chips',       { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1549570652-97324981a6fd?auto=format&fit=crop&w=600&q=80' },
+    { key: 'medTransport', title: 'Medical Transportation', icon: <AirportShuttleIcon />, chips: ['Dispatch', 'Live Tracking', 'Emergency', 'Fleet'], image: 'https://images.unsplash.com/photo-1587745416684-47953f16f02f?auto=format&fit=crop&w=600&q=80', link: '/ambulance/login' },
   ];
 
   const quickStart = () => navigate(user ? '/dashboard' : '/login');
@@ -341,7 +354,7 @@ const Landing = () => {
                 sx={{
                   display: 'flex',
                   gap: 4,
-                  animation: 'marqueeScroll 30s linear infinite',
+                  animation: `marqueeScroll ${Math.max(120, doctors.length * 1.5)}s linear infinite`,
                   '&:hover': { animationPlayState: 'paused' },
                   '@keyframes marqueeScroll': {
                     '0%': { transform: 'translateX(0%)' },
@@ -354,7 +367,7 @@ const Landing = () => {
                   <Stack key={i} direction="row" alignItems="center" spacing={0.75} sx={{ flexShrink: 0 }}>
                     <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#3B6EA5' }} />
                     <Typography variant="caption" sx={{ color: NAVY, fontWeight: 600, fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
-                      Dr. {doc.name}
+                      {doc.type === 'doctor' ? `Dr. ${doc.name}` : doc.name}
                     </Typography>
                     {doc.specialization && (
                       <Typography variant="caption" sx={{ color: GRAY, fontSize: '0.72rem', whiteSpace: 'nowrap' }}>
@@ -421,7 +434,8 @@ const Landing = () => {
                       sx={{ bgcolor: `${card.accent}18`, color: card.accent, fontWeight: 600, fontSize: '0.68rem' }} />
                   ))}
                 </Stack>
-                <Button variant="contained" size="small" onClick={() => navigate(card.loginPath)}
+                <Button variant="contained" size="small"
+                  onClick={() => card.href ? window.open(card.href, '_self') : navigate(card.loginPath)}
                   sx={{ mt: 'auto', bgcolor: card.accent, color: '#fff', borderRadius: 2, fontWeight: 600,
                     '&:hover': { bgcolor: card.accent, filter: 'brightness(0.9)' } }}>
                   {card.cta}
@@ -489,11 +503,17 @@ const Landing = () => {
             <Grid item xs={12} sm={6} md={3} key={sec.key}>
               <Paper
                 elevation={0}
-                onClick={sec.key === 'lab' ? () => navigate('/lab-partner') : undefined}
+                onClick={
+                  sec.key === 'lab' ? () => navigate('/lab-partner')
+                  : sec.key === 'medTransport' ? undefined
+                  : sec.link ? () => { window.location.href = sec.link; }
+                  : undefined
+                }
                 sx={{
-                  borderRadius: 3, overflow: 'hidden', border: '1px solid #E8ECF0',
+                  borderRadius: 3, overflow: 'hidden', border: sec.key === 'medTransport' ? '2px solid #E53935' : '1px solid #E8ECF0',
                   transition: 'transform 0.2s, box-shadow 0.2s',
-                  cursor: sec.key === 'lab' ? 'pointer' : 'default',
+                  cursor: sec.key === 'lab' || (sec.link && sec.key !== 'medTransport') ? 'pointer' : 'default',
+                  display: 'flex', flexDirection: 'column',
                   '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 8px 28px rgba(0,0,0,0.10)' },
                 }}>
                 <Box sx={{ height: { xs: 160, sm: 120 },
@@ -502,13 +522,26 @@ const Landing = () => {
                   display: 'flex', alignItems: 'flex-end', px: 2, pb: 1.5 }}>
                   <Typography variant="subtitle1" fontWeight={700} sx={{ color: '#fff' }}>{sec.title}</Typography>
                 </Box>
-                <Box sx={{ p: 2 }}>
+                <Box sx={{ p: 2, flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
                   <Stack direction="row" spacing={0.5} flexWrap="wrap" gap={0.5}>
                     {(Array.isArray(sec.chips) ? sec.chips : []).map((ch) => (
                       <Chip key={ch} label={ch} size="small" variant="outlined"
-                        sx={{ fontSize: '0.65rem', color: TEAL, borderColor: `${TEAL}50` }} />
+                        sx={{ fontSize: '0.65rem', color: sec.key === 'medTransport' ? '#E53935' : TEAL, borderColor: sec.key === 'medTransport' ? '#E5393550' : `${TEAL}50` }} />
                     ))}
                   </Stack>
+                  {sec.key === 'medTransport' && (
+                    <Button
+                      variant="contained"
+                      size="small"
+                      startIcon={<AirportShuttleIcon sx={{ fontSize: 16 }} />}
+                      onClick={() => { window.location.href = '/ambulance/login'; }}
+                      sx={{ mt: 'auto', bgcolor: '#E53935', color: '#fff', borderRadius: 1.5, fontWeight: 700,
+                        fontSize: '0.72rem', textTransform: 'none',
+                        '&:hover': { bgcolor: '#C62828' } }}
+                    >
+                      Ambulance Login
+                    </Button>
+                  )}
                 </Box>
               </Paper>
             </Grid>

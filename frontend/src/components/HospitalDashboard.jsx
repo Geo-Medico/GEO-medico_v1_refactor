@@ -501,22 +501,7 @@ const HospitalDashboard = ({ user }) => {
       >
         {/* Logo */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0.5, mb: 2.5 }}>
-          <Box
-            sx={{
-              bgcolor: TEAL,
-              borderRadius: '10px',
-              width: 32,
-              height: 32,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <LocalHospitalRoundedIcon sx={{ color: '#fff', fontSize: 18 }} />
-          </Box>
-          <Typography sx={{ fontWeight: 800, fontSize: 15, color: '#1A2332', letterSpacing: -0.3 }}>
-            GeoMedico
-          </Typography>
+          <img src="/logo.png" alt="GeoMedico" style={{ height: 44, width: 'auto', display: 'block' }} />
         </Box>
 
         {/* Nav items */}

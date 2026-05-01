@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Alert,
@@ -96,6 +96,7 @@ const DepartmentAppointments = () => {
   const [visitTemplate, setVisitTemplate] = useState('');
   const [visitRecord, setVisitRecord] = useState(null);
   const [visitSaveStatus, setVisitSaveStatus] = useState({ type: '', message: '' });
+  const activeVisitIdRef = useRef(null);
   const [savingVisit, setSavingVisit] = useState(false);
 
   // Patient Panel (right-side drawer, click patient name)
@@ -238,7 +239,8 @@ const DepartmentAppointments = () => {
       await deptApi.put(`/appointments/${apptId}`, { status: newStatus }, { headers: authHeaders });
       setAppointments((prev) => prev.map((a) => (a.id === apptId ? { ...a, status: newStatus } : a)));
     } catch (err) {
-      setStatus({ type: 'error', message: `Failed to update appointment ${apptId}` });
+      const msg = err?.response?.data?.error || `Failed to update appointment ${apptId}`;
+      setStatus({ type: 'error', message: msg });
     }
   };
 
@@ -491,6 +493,7 @@ const DepartmentAppointments = () => {
   };
 
   const openVisit = async (appt) => {
+    activeVisitIdRef.current = appt.id;
     setVisitAppt(appt);
     setVisitVitals({ bp: '', hr: '', spo2: '', temp: '', weight: '', height: '' });
     setVisitNotes('');
@@ -500,6 +503,7 @@ const DepartmentAppointments = () => {
     setVisitTemplate('');
     setVisitRecord(null);
     setVisitSaveStatus({ type: '', message: '' });
+    setDrOmSuggestion('');
     try {
       const r = await deptApi.get('/medical-records', {
         params: {
@@ -511,12 +515,18 @@ const DepartmentAppointments = () => {
         headers: authHeaders,
       });
       const rec = (r.data?.records || [])[0] || null;
+      // Guard: discard if user switched to a different appointment while loading
+      if (activeVisitIdRef.current !== appt.id) return;
       setVisitRecord(rec);
       if (rec) {
         setVisitNotes(rec.description || '');
+        setVisitRx(rec.prescription_text || '');
         if (rec.lab_results) {
           try { setVisitLabs(JSON.parse(rec.lab_results)); } catch (_) {}
         }
+      } else {
+        setVisitNotes('');
+        setVisitRx('');
       }
     } catch (_) {}
   };

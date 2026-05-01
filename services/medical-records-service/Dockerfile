@@ -1,4 +1,6 @@
 FROM node:22-alpine
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng python3 py3-pip \
+ && pip3 install --no-cache-dir --break-system-packages pydicom pillow
 WORKDIR /app
 COPY --chown=node:node medical-records-service/package*.json ./
 RUN npm install --omit=dev

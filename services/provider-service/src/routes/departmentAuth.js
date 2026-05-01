@@ -36,9 +36,13 @@ router.post('/login', async (req, res) => {
     // 1. Try exact department_id match first (DepartmentAccess.jsx dropdown flow)
     let user = departmentId ? await DepartmentUserModel.findByEmailAndDept(email, departmentId) : null;
 
-    // 2. Fallback: if slug provided (DepartmentLogin.jsx URL flow), search across all
-    //    of this email's department accounts and pick the one whose dept name slug matches.
-    if (!user && departmentSlug) {
+    // 2. Fallback: if slug provided (DepartmentLogin.jsx URL flow) AND no explicit departmentId
+    //    was given, search across all of this email's department accounts and pick the one
+    //    whose dept name slug matches.
+    //    IMPORTANT: do NOT fallback when departmentId was explicitly provided — a slug-matched
+    //    dept may be a completely different department (stale duplicate slug) and would issue
+    //    a JWT with the wrong departmentId silently.
+    if (!user && departmentSlug && !departmentId) {
       const allForEmail = await DepartmentUserModel.findAllByEmail(email);
       user = allForEmail.find((u) => toSlug(u.dept_name) === departmentSlug) || null;
     }

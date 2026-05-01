@@ -22,6 +22,8 @@ import { format } from 'date-fns';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
+import UploadDocDialog from '../components/UploadDocDialog';
 
 const MedicalRecords = () => {
   const { t } = useTranslation();
@@ -42,6 +44,7 @@ const MedicalRecords = () => {
   const [serviceLineFilter, setServiceLineFilter] = useState('');
   const [backfilling, setBackfilling] = useState(false);
   const [backfillResult, setBackfillResult] = useState('');
+  const [uploadDocOpen, setUploadDocOpen] = useState(false);
 
   // Extract voice note from legacy description field (pre-dedicated-column records)
   const extractVoiceFromDesc = (description) => {
@@ -243,17 +246,8 @@ const MedicalRecords = () => {
   };
 
   const fetchPatientsLookup = async () => {
-    try {
-      const res = await api.get('/users', { params: { role: 'patient' } });
-      const map = (res.data?.users || []).reduce((acc, p) => {
-        const name = `${p.first_name || p.firstName || ''} ${p.last_name || p.lastName || ''}`.trim();
-        acc[p.id] = name || p.email || `Patient ${p.id}`;
-        return acc;
-      }, {});
-      setPatientsLookup(map);
-    } catch (err) {
-      console.warn('Could not load patient lookup', err?.response?.status);
-    }
+    // Patient lookup is now built from doctor's appointments in fetchDoctorProvider
+    // This no-op stub exists to avoid breaking any lingering call sites
   };
 
   const fetchProvidersLookup = async () => {
@@ -311,6 +305,30 @@ const MedicalRecords = () => {
       } else if (match?.specialization) {
         setDoctorServices([match.specialization]);
       }
+
+      // Build patient lookup from this doctor's actual served/scheduled patients only
+      if (match?.id) {
+        try {
+          const now = new Date();
+          const apptRes = await api.get('/appointments', { params: { providerId: match.id } });
+          const appts = apptRes.data?.appointments || [];
+          const activeStatuses = new Set(['served', 'completed', 'scheduled', 'pending', 'proposed']);
+          const map = {};
+          appts.forEach((a) => {
+            if (!a.patient_id) return;
+            if (!activeStatuses.has(a.status)) return;
+            if (['pending', 'scheduled', 'proposed'].includes(a.status) &&
+                (!a.appointment_date || new Date(a.appointment_date) < now)) return;
+            const name = a.patient_display_name ||
+              [a.patient_first_name, a.patient_last_name].filter(Boolean).join(' ') ||
+              a.patient_name || a.patient_email || `Patient ${a.patient_id}`;
+            map[a.patient_id] = name;
+          });
+          setPatientsLookup(map);
+        } catch {
+          // fallback: leave patientsLookup empty
+        }
+      }
     } catch (err) {
       console.warn('Could not load provider for doctor', err?.response?.status);
       setDoctorProviderId(0);
@@ -346,13 +364,7 @@ const MedicalRecords = () => {
       if (isDoctor) {
         loadPatientsForRecords(all);
       }
-      const filtered = !isDoctor || !patientNameFilter.trim()
-        ? all
-        : all.filter((r) => {
-            const name = patientsLookup[r.patient_id] || '';
-            return name.toLowerCase().includes(patientNameFilter.trim().toLowerCase());
-          });
-      setRecords(filtered);
+      setRecords(all);
     } catch (error) {
       console.error('Error fetching records:', error);
     }
@@ -468,9 +480,23 @@ const MedicalRecords = () => {
       (catStem.startsWith(svcStem) || svcStem.startsWith(catStem));
   };
 
-  const displayedRecords = serviceLineFilter
-    ? records.filter((r) => matchesServiceLine(r.symptom_category, serviceLineFilter))
-    : records;
+  const displayedRecords = records.filter((r) => {
+    if (serviceLineFilter && !matchesServiceLine(r.symptom_category, serviceLineFilter)) return false;
+    if (isDoctor) {
+      const nameQ = patientNameFilter.trim().toLowerCase();
+      const idQ = patientFilter.trim().toLowerCase();
+      if (nameQ) {
+        const name = (patientsLookup[r.patient_id || r.patientId] || '').toLowerCase();
+        const inlineN = (r.patient_display_name || r.patient_name || r.patientName || '').toLowerCase();
+        if (!name.includes(nameQ) && !inlineN.includes(nameQ)) return false;
+      }
+      if (idQ) {
+        const pid = String(r.patient_id || r.patientId || '');
+        if (!pid.includes(idQ)) return false;
+      }
+    }
+    return true;
+  });
 
   const handlePrint = (record) => {
     const meds = parseField(record.medications).join(', ') || record.prescription_text || '';
@@ -503,11 +529,11 @@ ${header}\n` +
 
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
-    printWindow.document.write(`<pre>${content}</pre>`);
+    printWindow.document.write(`<pre style="font-family:Arial,sans-serif;font-size:13px;white-space:pre-wrap;padding:16px">${content}</pre>`);
     printWindow.document.close();
     printWindow.focus();
+    printWindow.onafterprint = () => printWindow.close();
     printWindow.print();
-    printWindow.close();
   };
 
   const exportCsv = () => {
@@ -610,12 +636,20 @@ ${header}\n` +
     w.document.write(html);
     w.document.close();
     w.focus();
+    w.onafterprint = () => w.close();
     w.print();
-    w.close();
   };
 
   return (
     <Container maxWidth="lg">
+      {!isDoctor && (
+        <UploadDocDialog
+          open={uploadDocOpen}
+          patientId={user?.id}
+          onClose={() => setUploadDocOpen(false)}
+          onSuccess={() => { setUploadDocOpen(false); fetchRecords(); }}
+        />
+      )}
       <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         <Box>
           <Typography variant="h4" gutterBottom>
@@ -647,6 +681,17 @@ ${header}\n` +
           <Button variant="contained" size="small" onClick={fetchRecords}>
             {t('records.loadBtn')}
           </Button>
+          {!isDoctor && (
+            <Button
+              variant="outlined"
+              size="small"
+              color="primary"
+              startIcon={<CloudUploadIcon />}
+              onClick={() => setUploadDocOpen(true)}
+            >
+              Upload Document
+            </Button>
+          )}
           <Button variant="outlined" size="small" onClick={exportCsv} disabled={!records.length}>
             {t('records.csv')}
           </Button>

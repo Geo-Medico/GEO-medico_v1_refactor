@@ -92,6 +92,15 @@ router.get('/hospital/:hospitalId', authMiddleware, requireRole('admin', 'hospit
     }
     const { fromDate, toDate } = req.query;
 
+    // Validate date format — must be YYYY-MM-DD to prevent SQL injection
+    const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    if (fromDate && !DATE_RE.test(fromDate)) {
+      return res.status(400).json({ error: 'Invalid fromDate: must be YYYY-MM-DD' });
+    }
+    if (toDate && !DATE_RE.test(toDate)) {
+      return res.status(400).json({ error: 'Invalid toDate: must be YYYY-MM-DD' });
+    }
+
     // Build admission filter clause for date range:
     // A bed is "occupied in range" if: admitted_at <= rangeEnd AND (discharged_at IS NULL OR discharged_at >= rangeStart)
     const admissionFilter = (alias = 'a') => {
@@ -295,12 +304,16 @@ router.get('/admissions', authMiddleware, async (req, res, next) => {
               b.bed_number,  b.bed_type,
               u.first_name   AS patient_first,  u.last_name AS patient_last,  u.email AS patient_email,
               p.name         AS admitting_doctor_name,
-              dp.name        AS discharging_doctor_name
+              dp.name        AS discharging_doctor_name,
+              hp.name        AS hospital_name,
+              d.name         AS department_name
        FROM   patient_admissions a
        JOIN   department_beds b  ON a.bed_id = b.id
        LEFT JOIN users u         ON u.user_id = a.patient_id
        LEFT JOIN providers p     ON p.id = a.admitting_provider_id
        LEFT JOIN providers dp    ON dp.id = a.discharged_by_provider_id
+       LEFT JOIN providers hp    ON hp.id = a.hospital_provider_id
+       LEFT JOIN departments d   ON d.id = a.department_id
        ${where}
        ORDER BY a.admitted_at DESC`,
       params

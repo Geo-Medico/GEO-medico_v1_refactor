@@ -52,7 +52,8 @@ const DepartmentDashboard = () => {
     const storedName = localStorage.getItem('deptDepartmentName');
     const storedSlug = localStorage.getItem('deptDepartmentSlug') || toSlug(storedName);
     if (!token || storedSlug !== departmentSlug) {
-      const isHospitalCtx = window.location.pathname.startsWith('/hospital/dashboard/');
+      const p = window.location.pathname;
+      const isHospitalCtx = p.startsWith('/hospital/dashboard/') || (p.includes('/hospital/') && p.includes('/dashboard/'));
       navigate(isHospitalCtx ? '/hospital/dashboard' : `/department/${departmentSlug}/login`);
       return;
     }
@@ -217,7 +218,7 @@ const DepartmentDashboard = () => {
           {billingLoading && <Typography variant="body2" color="text.secondary">Loading billing data…</Typography>}
 
           {!billingLoading && !billing && (
-            <Alert severity="info">No subscription data available. Contact your hospital admin to subscribe this department.</Alert>
+            <Alert severity="info" sx={{ borderRadius: 2 }}>No subscription data available. Contact your hospital admin to subscribe this department.</Alert>
           )}
 
           {billing && (
@@ -264,7 +265,9 @@ const DepartmentDashboard = () => {
                     </Stack>
                   </Paper>
                 ) : (
-                  <Alert severity="warning">No active subscription. Contact hospital admin.</Alert>
+                  <Alert severity="info" sx={{ borderRadius: 2 }}>
+                    No active subscription for this department. Please contact your hospital admin to subscribe.
+                  </Alert>
                 )}
               </Box>
 

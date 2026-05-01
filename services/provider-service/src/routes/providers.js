@@ -155,6 +155,33 @@ router.get('/', authMiddleware, async (req, res, next) => {
   }
 });
 
+// Public doctor list for Abhi chatbot context — no auth required
+router.get('/public-doctors', async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, specialization, city, consultation_fee
+       FROM providers
+       WHERE type = 'doctor' AND is_active = true
+       ORDER BY name ASC
+       LIMIT 60`
+    );
+    res.json({ providers: result.rows, count: result.rows.length });
+  } catch (err) { next(err); }
+});
+
+// Public stats — hospital/doctor counts for Abhi chatbot context (no auth)
+router.get('/public-stats', async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+        COUNT(*) FILTER (WHERE type='hospital')::int AS hospitals,
+        COUNT(*) FILTER (WHERE type='doctor')::int   AS doctors
+       FROM providers WHERE is_active = true`
+    );
+    res.json(result.rows[0]);
+  } catch (err) { next(err); }
+});
+
 // Public directory — all active onboarded providers (used by landing page marquee)
 router.get('/directory', async (req, res, next) => {
   try {

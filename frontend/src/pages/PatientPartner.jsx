@@ -143,7 +143,7 @@ export default function PatientPartner() {
   const handleGoogleSuccess = async (credentialResponse) => {
     const result = await googleLogin(credentialResponse.credential, 'patient');
     if (result.success) {
-      navigate('/dashboard');
+      navigate(`/patient/${result.user.id}/dashboard`);
     } else {
       setLoginError(result.error || 'Google login failed.');
     }

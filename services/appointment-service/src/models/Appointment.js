@@ -15,6 +15,9 @@ class AppointmentModel {
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS appointment_id VARCHAR(24);
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS patient_name TEXT;
       ALTER TABLE appointments ADD COLUMN IF NOT EXISTS doctor_name TEXT;
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS care_plan_id INTEGER;
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS care_plan_lab_id INTEGER;
+      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS appointment_source VARCHAR(50) DEFAULT 'direct';
       CREATE UNIQUE INDEX IF NOT EXISTS idx_appointments_appointment_id ON appointments(appointment_id) WHERE appointment_id IS NOT NULL;
     `);
     AppointmentModel.schemaReady = true;
@@ -23,7 +26,7 @@ class AppointmentModel {
   static async create(appointmentData) {
     await AppointmentModel.ensureSchema();
 
-    const { patientId, doctorId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource, status: passedStatus, patientName: passedPatientName, doctorName: passedDoctorName } = appointmentData;
+    const { patientId, doctorId, providerId, appointmentDate, durationMinutes, type, reason, notes, departmentId, hospitalId, appointmentSource, status: passedStatus, patientName: passedPatientName, doctorName: passedDoctorName, carePlanId, carePlanLabId } = appointmentData;
     // Backward compat: old clients sent providerId for the doctor; new clients send doctorId
     const actualDoctorId = doctorId || providerId;
     const actualProviderId = doctorId ? (providerId || null) : null;
@@ -64,9 +67,9 @@ class AppointmentModel {
       const appointmentPublicId = AppointmentModel.generateAppointmentId();
       try {
         const result = await pool.query(
-          `INSERT INTO appointments (patient_id, doctor_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id, patient_name, doctor_name, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
-          [patientId, actualDoctorId, actualProviderId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId, resolvedPatientName, resolvedDoctorName, passedStatus || 'pending']
+          `INSERT INTO appointments (patient_id, doctor_id, provider_id, appointment_date, duration_minutes, type, reason, notes, department_id, hospital_id, appointment_source, appointment_id, patient_name, doctor_name, status, care_plan_id, care_plan_lab_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
+          [patientId, actualDoctorId, actualProviderId, appointmentDate, durationMinutes || 30, type, reason, notes, departmentId || null, hospitalId || null, appointmentSource || 'direct', appointmentPublicId, resolvedPatientName, resolvedDoctorName, passedStatus || 'pending', carePlanId || null, carePlanLabId || null]
         );
         return result.rows[0];
       } catch (error) {
@@ -102,13 +105,14 @@ class AppointmentModel {
         a.doctor_name
       ) AS doctor_name,
       d.name AS department_name,
-      hp.name AS hospital_name
+      hp.name AS hospital_name,
+      cp.name AS care_plan_name
     FROM appointments a
     LEFT JOIN users       u  ON a.patient_id    = u.id
     LEFT JOIN providers   p  ON a.doctor_id     = p.id
     LEFT JOIN departments d  ON a.department_id = d.id
-    LEFT JOIN hospital_departments hd ON hd.department_id = a.department_id
-    LEFT JOIN providers   hp ON hp.id = COALESCE(a.hospital_id, hd.hospital_provider_id)
+    LEFT JOIN providers   hp ON hp.id = a.hospital_id
+    LEFT JOIN care_plans  cp ON cp.id = a.care_plan_id
     WHERE 1=1`;
     const values = [];
     let paramIndex = 1;
@@ -126,7 +130,29 @@ class AppointmentModel {
     }
 
     if (filters.departmentId) {
-      query += ` AND a.department_id = $${paramIndex}`;
+      // Include appointments explicitly for this dept, OR appointments whose
+      // department stamp is missing or stale (different dept ID) but whose
+      // doctor belongs to this department (covers patient-direct bookings and
+      // appointments originally created with an old/legacy department ID).
+      query += ` AND (
+        a.department_id = $${paramIndex}
+        OR (
+          a.department_id IS DISTINCT FROM $${paramIndex}
+          AND EXISTS (
+            SELECT 1 FROM providers pr
+            WHERE pr.id = a.doctor_id
+              AND (
+                pr.department_id = $${paramIndex}
+                OR EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(
+                    COALESCE(pr.work_schedule->'deptAssignments', '[]'::jsonb)
+                  ) AS da
+                  WHERE (da->>'deptId')::int = $${paramIndex}
+                )
+              )
+          )
+        )
+      )`;
       values.push(filters.departmentId);
       paramIndex++;
     }

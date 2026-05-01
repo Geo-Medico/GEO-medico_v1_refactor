@@ -44,11 +44,11 @@ export const AuthProvider = ({ children }) => {
     try {
       const authBase = import.meta.env.VITE_AUTH_API_URL || import.meta.env.VITE_USER_API_URL || '/api';
       const response = await api.post('/auth/login', { email, password, ...(expectedRole && { expectedRole }) }, { baseURL: authBase });
-      const { mfaRequired, mfaToken, message } = response.data;
+      const { mfaRequired, mfaToken, message, maskedPhone } = response.data;
 
-      // MFA step — credentials OK, OTP sent to email
+      // MFA step — credentials OK, OTP sent to email (and SMS if phone registered)
       if (mfaRequired) {
-        return { success: false, mfaRequired: true, mfaToken, message };
+        return { success: false, mfaRequired: true, mfaToken, message, maskedPhone: maskedPhone || null };
       }
 
       // Direct login (e.g. legacy path — shouldn't happen now but kept for safety)

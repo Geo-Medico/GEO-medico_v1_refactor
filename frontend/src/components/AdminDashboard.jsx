@@ -1,4 +1,4 @@
-https://geomedico.com/dashboard/**
+/*
  * AdminDashboard.jsx — GeoMedico Super Admin Dashboard
  *
  * Layout: persistent dark sidebar (220 px) + scrollable main content panel.
@@ -51,6 +51,9 @@ import SaveIcon                      from '@mui/icons-material/Save';
 import CloseIcon                     from '@mui/icons-material/Close';
 import MenuIcon                      from '@mui/icons-material/Menu';
 import ChevronLeftIcon               from '@mui/icons-material/ChevronLeft';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import FolderSharedRoundedIcon from '@mui/icons-material/FolderSharedRounded';
 import api from '../utils/api';
 import { format, subDays, subMonths } from 'date-fns';
 
@@ -74,7 +77,9 @@ const NAV = [
   { id: 'appointments',  label: 'Appointments',    icon: <EventRoundedIcon />,              color: '#FCA5A5' },
   { id: 'beds',          label: 'Beds',            icon: <BedRoundedIcon />,                color: '#93C5FD' },
   { id: 'lab-requests',  label: 'Lab Requests',    icon: <BiotechRoundedIcon />,            color: '#C4B5FD' },
+  { id: 'labs',          label: 'Labs',             icon: <ScienceRoundedIcon />,             color: '#E879F9' },
   { id: 'demo-requests', label: 'Demo Requests',   icon: <ContactMailRoundedIcon />,        color: '#FDE68A' },
+  { id: 'care-plans',    label: 'Care Plans',      icon: <FolderSharedRoundedIcon />,          color: '#86EFAC', href: '/care-plans/admin' },
 ];
 
 // ── Role display config ───────────────────────────────────────────────────────
@@ -136,12 +141,13 @@ const KpiCard = ({ label, value, icon, grad, sparkline }) => (
 );
 
 const AreaChart = ({ data, color = '#E91E8C', fill = 'rgba(233,30,140,0.10)' }) => {
+  const { t } = useTranslation();
   const W = 560; const H = 150;
   const PAD = { t: 16, r: 16, b: 32, l: 36 };
   const pts = data || [];
   if (pts.length < 2) {
     return <Box sx={{ height: H, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>No data for this period</Typography>
+      <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('adminDash.chart.noData')}</Typography>
     </Box>;
   }
   const vals  = pts.map((p) => p.v);
@@ -178,6 +184,7 @@ const AreaChart = ({ data, color = '#E91E8C', fill = 'rgba(233,30,140,0.10)' }) 
 };
 
 const DonutChart = ({ slices }) => {
+  const { t } = useTranslation();
   const R = 65; const CX = 85; const CY = 85; const thick = 22;
   const total = slices.reduce((s, sl) => s + sl.value, 0) || 1;
   let cursor = -Math.PI / 2;
@@ -199,7 +206,7 @@ const DonutChart = ({ slices }) => {
           <path key={i} d={a.d} fill="none" stroke={a.color} strokeWidth={thick} strokeLinecap="butt" />
         ))}
         <text x={CX} y={CY - 5} textAnchor="middle" fontSize="20" fontWeight="800" fill="#1A2332">{total}</text>
-        <text x={CX} y={CY + 11} textAnchor="middle" fontSize="9" fill="#9E9E9E">Total Users</text>
+        <text x={CX} y={CY + 11} textAnchor="middle" fontSize="9" fill="#9E9E9E">{t('adminDash.chart.totalUsers')}</text>
       </svg>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.8 }}>
         {arcs.filter((a) => a.value > 0).map((a, i) => (
@@ -215,8 +222,9 @@ const DonutChart = ({ slices }) => {
 };
 
 const OccupancyBars = ({ trend, totalBeds }) => {
+  const { t } = useTranslation();
   const maxCount = Math.max(...trend.map((r) => r.admitted_count), 1);
-  if (!trend.length) return <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: 2 }}>No admission data</Typography>;
+  if (!trend.length) return <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'center', py: 2 }}>{t('adminDash.beds.noData')}</Typography>;
   return (
     <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: 90, overflowX: 'auto', pb: 0.5 }}>
       {trend.map((r, i) => {
@@ -239,13 +247,19 @@ const OccupancyBars = ({ trend, totalBeds }) => {
 };
 
 const ApprovalChip = ({ status }) => {
-  const map = { approved: { label: 'Approved', bg: '#E8F5E9', color: C.green }, pending: { label: 'Pending', bg: '#FFF3E0', color: C.orange }, rejected: { label: 'Rejected', bg: '#FFEBEE', color: C.red } };
+  const { t } = useTranslation();
+  const map = {
+    approved: { label: t('adminDash.status.approved'), bg: '#E8F5E9', color: C.green },
+    pending:  { label: t('adminDash.status.pending'),  bg: '#FFF3E0', color: C.orange },
+    rejected: { label: t('adminDash.status.rejected'), bg: '#FFEBEE', color: C.red },
+  };
   const s = map[(status || '').toLowerCase()] || { label: status || '—', bg: '#F5F5F5', color: C.grey };
   return <Box sx={{ display: 'inline-block', bgcolor: s.bg, color: s.color, borderRadius: '8px', px: 1.2, py: 0.3, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>{s.label}</Box>;
 };
 
 // ── Edit dialog (used in Hospitals + Doctors) ─────────────────────────────────
 function EditDialog({ open, onClose, title, fields, initialValues, onSave, saving }) {
+  const { t } = useTranslation();
   const [vals, setVals] = useState(initialValues || {});
   useEffect(() => { setVals(initialValues || {}); }, [initialValues, open]);
   return (
@@ -265,9 +279,9 @@ function EditDialog({ open, onClose, title, fields, initialValues, onSave, savin
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
         <Button variant="contained" startIcon={saving ? <CircularProgress size={14} /> : <SaveIcon />}
-          disabled={saving} onClick={() => onSave(vals)}>Save</Button>
+          disabled={saving} onClick={() => onSave(vals)}>{t('common.save')}</Button>
       </DialogActions>
     </Dialog>
   );
@@ -275,32 +289,33 @@ function EditDialog({ open, onClose, title, fields, initialValues, onSave, savin
 
 // ── Reset password dialog ─────────────────────────────────────────────────────
 function ResetPwDialog({ open, onClose, target, onDone }) {
+  const { t } = useTranslation();
   const [pw, setPw] = useState('');
   const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const handle = async () => {
-    if (pw.length < 8) { setError('Minimum 8 characters'); return; }
+    if (pw.length < 8) { setError(t('adminDash.resetPw.minChars')); return; }
     setSaving(true); setError('');
     try {
       await api.post(`/geo-admin/hospitals/${target?.userId}/reset-password`, { newPassword: pw });
       setPw(''); onDone(); onClose();
-    } catch (e) { setError(e.response?.data?.error || 'Failed'); }
+    } catch (e) { setError(e.response?.data?.error || t('common.error')); }
     finally { setSaving(false); }
   };
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle sx={{ pb: 1 }}>Reset Password — {target?.name}</DialogTitle>
+      <DialogTitle sx={{ pb: 1 }}>{t('adminDash.resetPw.title', { name: target?.name })}</DialogTitle>
       <DialogContent dividers>
         {error && <Typography color="error" sx={{ fontSize: 12, mb: 1 }}>{error}</Typography>}
-        <TextField label="New Password" fullWidth size="small" type={show ? 'text' : 'password'}
+        <TextField label={t('adminDash.resetPw.label')} fullWidth size="small" type={show ? 'text' : 'password'}
           value={pw} onChange={(e) => setPw(e.target.value)}
           InputProps={{ endAdornment: <InputAdornment position="end"><IconButton size="small" onClick={() => setShow((s) => !s)}>{show ? <VisibilityOffIcon /> : <VisibilityIcon />}</IconButton></InputAdornment> }} />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
         <Button variant="contained" color="warning" disabled={saving || pw.length < 8} onClick={handle}
-          startIcon={saving ? <CircularProgress size={14} /> : <LockResetIcon />}>Reset</Button>
+          startIcon={saving ? <CircularProgress size={14} /> : <LockResetIcon />}>{t('common.reset')}</Button>
       </DialogActions>
     </Dialog>
   );
@@ -310,6 +325,10 @@ function ResetPwDialog({ open, onClose, target, onDone }) {
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════════════════════
 const AdminDashboard = ({ user }) => {
+  const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
+  const langLocale = { en: 'en-GB', hi: 'hi-IN', or: 'or-IN', ml: 'ml-IN', mr: 'mr-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN', bn: 'bn-IN' };
+  const locale = langLocale[i18n.language] || 'en-GB';
   const [active, setActive]     = useState('overview');
   const [collapsed, setCollapsed] = useState(false);   // sidebar collapsed state
   const [loading, setLoading]   = useState(true);
@@ -329,6 +348,10 @@ const AdminDashboard = ({ user }) => {
   const [bedsTrend, setBedsTrend]             = useState([]);
   const [trendPeriod, setTrendPeriod]         = useState('daily');
   const [labStats, setLabStats]               = useState(null);
+  const [labProviders, setLabProviders]       = useState([]);
+  const [labSearch, setLabSearch]             = useState('');
+  const [labCityFilter, setLabCityFilter]     = useState('all');
+  const [labTypeFilter, setLabTypeFilter]     = useState('all');
 
   // ── chart state ──────────────────────────────────────────────────────────
   const [chartPeriod, setChartPeriod] = useState('weekly');
@@ -338,6 +361,7 @@ const AdminDashboard = ({ user }) => {
   // ── section-specific UI state ─────────────────────────────────────────────
   const [actionLoading, setActionLoading] = useState(null);
   const [userSearch, setUserSearch]       = useState('');
+  const [roleFilter, setRoleFilter]       = useState('all');
   const [editHospital, setEditHospital]   = useState(null);
   const [editDoctor, setEditDoctor]       = useState(null);
   const [resetTarget, setResetTarget]     = useState(null);
@@ -379,7 +403,7 @@ const AdminDashboard = ({ user }) => {
     setLoading(true);
     try {
       const [usersR, pendingR, statsR, pendProvR, bedsR, labsR, apptR,
-             hospitalsR, doctorsR, demosR] = await Promise.allSettled([
+             hospitalsR, doctorsR, demosR, labProvsR] = await Promise.allSettled([
         api.get('/users'),
         api.get('/users/pending'),
         api.get('/geo-admin/stats'),
@@ -390,6 +414,7 @@ const AdminDashboard = ({ user }) => {
         api.get('/geo-admin/hospitals'),
         api.get('/geo-admin/doctors'),
         api.get('/demo-requests'),
+        api.get('/providers', { params: { type: 'lab', showAll: 'true' } }),
       ]);
 
       const rawUsers = usersR.status === 'fulfilled' ? (usersR.value.data?.users || []) : [];
@@ -399,6 +424,9 @@ const AdminDashboard = ({ user }) => {
         const r = (u.role || 'other').toLowerCase(); rMap[r] = (rMap[r] || 0) + 1;
         const s = (u.approval_status || 'approved').toLowerCase(); if (aMap[s] !== undefined) aMap[s]++;
       });
+      // Use provider count for labs (imported labs live in providers table, not users)
+      const labProvsList = labProvsR.status === 'fulfilled' ? (labProvsR.value.data?.providers || []) : [];
+      rMap['lab'] = labProvsList.length;
       setRoleCounts(rMap); setApprovalCounts(aMap);
       setPendingUsers(pendingR.status === 'fulfilled' ? (pendingR.value.data?.users || []) : []);
       setPendingProviders(pendProvR.status === 'fulfilled' ? (pendProvR.value.data?.providers || []) : []);
@@ -417,6 +445,7 @@ const AdminDashboard = ({ user }) => {
       setHospitals(hospitalsR.status === 'fulfilled' ? (hospitalsR.value.data?.hospitals || []) : []);
       setDoctors(doctorsR.status === 'fulfilled' ? (doctorsR.value.data?.doctors || []) : []);
       setDemoRequests(demosR.status === 'fulfilled' ? (demosR.value.data?.requests || []) : []);
+      setLabProviders(labProvsList);
     } catch (e) { console.error('[AdminDashboard] loadAll', e); }
     finally { setLoading(false); }
   }, [buildChart, chartPeriod]);
@@ -482,11 +511,15 @@ const AdminDashboard = ({ user }) => {
   const occPct          = bedTotals.total_beds > 0 ? Math.round((bedTotals.occupied_beds / bedTotals.total_beds) * 100) : 0;
   const kpiVals         = { totalAppointments: platformStats.totalAppointments, appointmentsServed: platformStats.appointmentsServed, demoRequests: platformStats.demoRequestsCount, pendingApprovals: totalPending };
   const sparkline       = chartData.map((d) => d.v);
-  const donutSlices     = ROLES.map((rc) => ({ label: rc.label, value: roleCounts[rc.role] || 0, color: rc.color }));
-  const filteredUsers   = allUsers.filter((u) => !userSearch || [u.first_name, u.last_name, u.email, u.role].filter(Boolean).join(' ').toLowerCase().includes(userSearch.toLowerCase()));
+  const donutSlices     = ROLES.map((rc) => ({ label: t('adminDash.roles.' + rc.role), value: roleCounts[rc.role] || 0, color: rc.color }));
+  const filteredUsers   = allUsers.filter((u) => {
+    if (roleFilter !== 'all' && u.role !== roleFilter) return false;
+    if (!userSearch) return true;
+    return [u.first_name, u.last_name, u.email, u.role].filter(Boolean).join(' ').toLowerCase().includes(userSearch.toLowerCase());
+  });
   const recentActivity  = [
-    ...pendingUsers.slice(0, 3).map((u) => ({ id: 'u' + u.id, title: `New ${u.role || 'user'} registration`, name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email, time: u.created_at, color: C.blue, bg: '#E3F2FD', icon: <PersonAddRoundedIcon /> })),
-    ...pendingProviders.slice(0, 3).map((p) => ({ id: 'p' + p.id, title: `Provider request (${p.type || 'unknown'})`, name: p.name || p.email || '—', time: p.created_at, color: C.green, bg: '#E8F5E9', icon: <AssignmentRoundedIcon /> })),
+    ...pendingUsers.slice(0, 3).map((u) => ({ id: 'u' + u.id, title: t('adminDash.activity.newRegistration', { role: t('adminDash.roles.' + (u.role || 'user')) }), name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email, time: u.created_at, color: C.blue, bg: '#E3F2FD', icon: <PersonAddRoundedIcon /> })),
+    ...pendingProviders.slice(0, 3).map((p) => ({ id: 'p' + p.id, title: t('adminDash.activity.providerRequest', { type: t('adminDash.roles.' + (p.type || 'user')) }), name: p.name || p.email || '—', time: p.created_at, color: C.green, bg: '#E8F5E9', icon: <AssignmentRoundedIcon /> })),
   ].sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0)).slice(0, 6);
 
   // ── loading spinner ───────────────────────────────────────────────────────
@@ -532,9 +565,8 @@ const AdminDashboard = ({ user }) => {
         {/* Brand + collapse toggle */}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', px: collapsed ? 0 : 2, py: 2, borderBottom: '1px solid rgba(255,255,255,0.07)', minHeight: 56 }}>
           {!collapsed && (
-            <Box>
-              <Typography sx={{ fontWeight: 900, fontSize: 14, color: '#fff', letterSpacing: 0.5 }}>GEOMEDICO</Typography>
-              <Typography sx={{ fontSize: 9, color: 'rgba(255,255,255,0.4)', letterSpacing: 1, textTransform: 'uppercase' }}>Admin Panel</Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+              <Typography sx={{ fontSize: 9, color: 'rgba(255,255,255,0.4)', letterSpacing: 1, textTransform: 'uppercase', marginTop: 4 }}>{t('adminDash.sidebar.adminPanel')}</Typography>
             </Box>
           )}
           <IconButton size="small" onClick={() => setCollapsed((c) => !c)} sx={{ color: 'rgba(255,255,255,0.5)', '&:hover': { color: '#fff', bgcolor: SIDEBAR_HOVER } }}>
@@ -547,9 +579,10 @@ const AdminDashboard = ({ user }) => {
           {NAV.map((item) => {
             const isActive = active === item.id;
             return (
-              <Tooltip key={item.id} title={collapsed ? item.label : ''} placement="right" arrow>
+              <React.Fragment key={item.id}>
+              <Tooltip title={collapsed ? t('adminDash.nav.' + item.id) : ''} placement="right" arrow>
                 <Box
-                  onClick={() => { setActive(item.id); setSelectedHospital(null); setHospitalDetail(null); }}
+                  onClick={() => { if (item.href) { navigate(item.href); } else { setActive(item.id); setSelectedHospital(null); setHospitalDetail(null); if (item.id !== 'users') setRoleFilter('all'); } }}
                   sx={{
                     display: 'flex', alignItems: 'center', gap: 1.5,
                     px: collapsed ? 1.5 : 2, py: 1.2,
@@ -565,7 +598,7 @@ const AdminDashboard = ({ user }) => {
                   </Box>
                   {!collapsed && (
                     <Typography sx={{ fontSize: 13, fontWeight: isActive ? 700 : 500, color: isActive ? '#fff' : 'rgba(255,255,255,0.7)', whiteSpace: 'nowrap' }}>
-                      {item.label}
+                      {t('adminDash.nav.' + item.id)}
                     </Typography>
                   )}
                   {/* Badge for pending count on Overview */}
@@ -576,6 +609,38 @@ const AdminDashboard = ({ user }) => {
                   )}
                 </Box>
               </Tooltip>
+              {/* Sub-filters under Users when sidebar expanded */}
+              {!collapsed && item.id === 'users' && active === 'users' && (
+                <Box sx={{ ml: 3, mb: 0.5 }}>
+                  {[
+                    { role: 'all',      label: t('adminDash.userSub.all'),       count: allUsers.length },
+                    { role: 'hospital', label: t('adminDash.userSub.hospitals'), count: roleCounts['hospital'] ?? 0 },
+                    { role: 'doctor',   label: t('adminDash.userSub.doctors'),   count: roleCounts['doctor'] ?? 0 },
+                    { role: 'patient',  label: t('adminDash.userSub.patients'),  count: roleCounts['patient'] ?? 0 },
+                    { role: 'lab',      label: t('adminDash.userSub.labs'),      count: roleCounts['lab'] ?? 0 },
+                  ].map(({ role, label, count }) => {
+                    const isSub = roleFilter === role;
+                    return (
+                      <Box key={role} onClick={() => setRoleFilter(role)}
+                        sx={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          px: 1.5, py: 0.6, borderRadius: 1.5, mb: 0.2, cursor: 'pointer',
+                          bgcolor: isSub ? 'rgba(96,165,250,0.18)' : 'transparent',
+                          '&:hover': { bgcolor: 'rgba(255,255,255,0.07)' },
+                        }}
+                      >
+                        <Typography sx={{ fontSize: 11.5, color: isSub ? '#93C5FD' : 'rgba(255,255,255,0.55)', fontWeight: isSub ? 700 : 400 }}>
+                          {label}
+                        </Typography>
+                        <Box sx={{ bgcolor: 'rgba(255,255,255,0.1)', borderRadius: 1, px: 0.7, py: 0.1 }}>
+                          <Typography sx={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', fontWeight: 600 }}>{count}</Typography>
+                        </Box>
+                      </Box>
+                    );
+                  })}
+                </Box>
+              )}
+              </React.Fragment>
             );
           })}
         </Box>
@@ -590,7 +655,7 @@ const AdminDashboard = ({ user }) => {
               <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {user?.firstName || user?.email?.split('@')[0] || 'Admin'}
               </Typography>
-              <Typography sx={{ fontSize: 9, color: 'rgba(255,255,255,0.4)' }}>Super Admin</Typography>
+              <Typography sx={{ fontSize: 9, color: 'rgba(255,255,255,0.4)' }}>{t('adminDash.sidebar.superAdmin')}</Typography>
             </Box>
           </Box>
         )}
@@ -605,13 +670,13 @@ const AdminDashboard = ({ user }) => {
         <Box sx={{ bgcolor: '#fff', borderBottom: '1px solid #E8ECF0', px: 3, py: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <Box>
             <Typography sx={{ fontSize: 15, fontWeight: 800, color: '#1A2332' }}>
-              {NAV.find((n) => n.id === active)?.label || 'Dashboard'}
+              {t('adminDash.nav.' + active)}
             </Typography>
             <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
-              {format(new Date(), 'EEEE, dd MMMM yyyy')}
+              {new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             </Typography>
           </Box>
-          <Tooltip title="Refresh all data">
+          <Tooltip title={t('adminDash.refreshAll')}>
             <IconButton onClick={loadAll} sx={{ bgcolor: '#F0F4F8', borderRadius: 2 }}>
               <RefreshRoundedIcon sx={{ fontSize: 18, color: '#6B7280' }} />
             </IconButton>
@@ -635,8 +700,8 @@ const AdminDashboard = ({ user }) => {
             <Box>
               {/* 6 role cards */}
               <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 2.5 }}>
-                {ROLES.map(({ role, label, icon, color, bg }) => (
-                  <RoleCard key={role} icon={icon} label={label} value={roleCounts[role] ?? 0} color={color} bg={bg} />
+                {ROLES.map(({ role, icon, color, bg }) => (
+                  <RoleCard key={role} icon={icon} label={t('adminDash.roles.' + role)} value={roleCounts[role] ?? 0} color={color} bg={bg} />
                 ))}
               </Box>
 
@@ -645,15 +710,15 @@ const AdminDashboard = ({ user }) => {
                 <Paper elevation={0} sx={{ flex: '1 1 56%', minWidth: 260, borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
                   <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
                     <Box>
-                      <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#1A2332' }}>Appointment Trend</Typography>
+                      <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#1A2332' }}>{t('adminDash.overview.apptTrend')}</Typography>
                       <Box sx={{ display: 'flex', gap: 2, mt: 0.5 }}>
-                        <Box><Typography sx={{ fontSize: 22, fontWeight: 900, color: C.pink, lineHeight: 1 }}>{platformStats.totalAppointments}</Typography><Typography sx={{ fontSize: 9, color: 'text.secondary', fontWeight: 600 }}>Total All-Time</Typography></Box>
-                        <Box><Typography sx={{ fontSize: 22, fontWeight: 900, color: C.green, lineHeight: 1 }}>{platformStats.appointmentsServed}</Typography><Typography sx={{ fontSize: 9, color: 'text.secondary', fontWeight: 600 }}>Served</Typography></Box>
+                        <Box><Typography sx={{ fontSize: 22, fontWeight: 900, color: C.pink, lineHeight: 1 }}>{platformStats.totalAppointments}</Typography><Typography sx={{ fontSize: 9, color: 'text.secondary', fontWeight: 600 }}>{t('adminDash.overview.totalAllTime')}</Typography></Box>
+                        <Box><Typography sx={{ fontSize: 22, fontWeight: 900, color: C.green, lineHeight: 1 }}>{platformStats.appointmentsServed}</Typography><Typography sx={{ fontSize: 9, color: 'text.secondary', fontWeight: 600 }}>{t('adminDash.overview.served')}</Typography></Box>
                       </Box>
                     </Box>
                     <ToggleButtonGroup value={chartPeriod} exclusive onChange={handleChartPeriod} size="small"
                       sx={{ '& .MuiToggleButton-root': { fontSize: 10, py: 0.4, px: 1.2, textTransform: 'none', fontWeight: 600 }, '& .Mui-selected': { bgcolor: `${C.pink} !important`, color: '#fff !important' } }}>
-                      {['daily', 'weekly', 'monthly'].map((p) => <ToggleButton key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</ToggleButton>)}
+                      {['daily', 'weekly', 'monthly'].map((p) => <ToggleButton key={p} value={p}>{t('adminDash.chart.' + p)}</ToggleButton>)}
                     </ToggleButtonGroup>
                   </Box>
                   {chartLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={22} sx={{ color: C.pink }} /></Box> : <AreaChart data={chartData} color={C.pink} />}
@@ -661,12 +726,12 @@ const AdminDashboard = ({ user }) => {
 
                 <Paper elevation={0} sx={{ flex: '1 1 36%', minWidth: 230, borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                    <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#1A2332' }}>User Distribution</Typography>
-                    <Chip label={`${totalUsers} total`} size="small" sx={{ fontSize: 10, height: 20, bgcolor: '#E3F2FD', color: C.blue, fontWeight: 700 }} />
+                    <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#1A2332' }}>{t('adminDash.overview.userDist')}</Typography>
+                    <Chip label={`${totalUsers} ${t('adminDash.overview.totalLabel')}`} size="small" sx={{ fontSize: 10, height: 20, bgcolor: '#E3F2FD', color: C.blue, fontWeight: 700 }} />
                   </Box>
                   <DonutChart slices={donutSlices} />
                   <Box sx={{ display: 'flex', gap: 1, mt: 1.5, pt: 1.5, borderTop: '1px solid #F0F4F8' }}>
-                    {[{ label: 'Approved', value: approvalCounts.approved, color: C.green, bg: '#E8F5E9' }, { label: 'Pending', value: approvalCounts.pending, color: C.orange, bg: '#FFF3E0' }, { label: 'Rejected', value: approvalCounts.rejected, color: C.red, bg: '#FFEBEE' }].map((s) => (
+                    {[{ label: t('adminDash.status.approved'), value: approvalCounts.approved, color: C.green, bg: '#E8F5E9' }, { label: t('adminDash.status.pending'), value: approvalCounts.pending, color: C.orange, bg: '#FFF3E0' }, { label: t('adminDash.status.rejected'), value: approvalCounts.rejected, color: C.red, bg: '#FFEBEE' }].map((s) => (
                       <Box key={s.label} sx={{ flex: 1, textAlign: 'center', bgcolor: s.bg, borderRadius: 2, py: 0.8 }}>
                         <Typography sx={{ fontSize: 16, fontWeight: 800, color: s.color }}>{s.value}</Typography>
                         <Typography sx={{ fontSize: 9, color: s.color, fontWeight: 700 }}>{s.label}</Typography>
@@ -678,8 +743,8 @@ const AdminDashboard = ({ user }) => {
 
               {/* 4 KPI banners */}
               <Box sx={{ display: 'flex', gap: 2, mb: 2.5, flexWrap: 'wrap' }}>
-                {KPI_CONFIG.map(({ key, label, icon, grad }) => (
-                  <KpiCard key={key} label={label} value={kpiVals[key]} icon={icon} grad={grad}
+                {KPI_CONFIG.map(({ key, icon, grad }) => (
+                  <KpiCard key={key} label={t('adminDash.kpi.' + key)} value={kpiVals[key]} icon={icon} grad={grad}
                     sparkline={key === 'totalAppointments' || key === 'appointmentsServed' ? sparkline : undefined} />
                 ))}
               </Box>
@@ -688,11 +753,11 @@ const AdminDashboard = ({ user }) => {
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
                 <Paper elevation={0} sx={{ flex: '1 1 33%', minWidth: 230, borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
                   <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>Recent Activities</Typography>
-                    <Chip label="Live" size="small" sx={{ fontSize: 10, height: 18, bgcolor: '#E8F5E9', color: C.green, fontWeight: 700 }} />
+                    <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>{t('adminDash.overview.recentActivities')}</Typography>
+                    <Chip label={t('adminDash.overview.live')} size="small" sx={{ fontSize: 10, height: 18, bgcolor: '#E8F5E9', color: C.green, fontWeight: 700 }} />
                   </Box>
                   {recentActivity.length === 0
-                    ? <Box sx={{ p: 3, textAlign: 'center' }}><CheckCircleRoundedIcon sx={{ fontSize: 28, color: C.green, mb: 0.5 }} /><Typography sx={{ fontSize: 12, color: 'text.secondary' }}>No pending activity</Typography></Box>
+                    ? <Box sx={{ p: 3, textAlign: 'center' }}><CheckCircleRoundedIcon sx={{ fontSize: 28, color: C.green, mb: 0.5 }} /><Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('adminDash.overview.noPendingActivity')}</Typography></Box>
                     : recentActivity.map((act) => (
                       <Box key={act.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, px: 2, py: 1.2, borderBottom: '1px solid #F9FAFB', '&:last-child': { borderBottom: 0 } }}>
                         <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: act.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: act.color, flexShrink: 0 }}>
@@ -701,7 +766,7 @@ const AdminDashboard = ({ user }) => {
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1A2332', lineHeight: 1.3 }}>{act.title}</Typography>
                           <Typography sx={{ fontSize: 10, color: '#6B7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{act.name}</Typography>
-                          {act.time && <Typography sx={{ fontSize: 9, color: '#9CA3AF' }}>{format(new Date(act.time), 'dd MMM yyyy, HH:mm')}</Typography>}
+                          {act.time && <Typography sx={{ fontSize: 9, color: '#9CA3AF' }}>{new Date(act.time).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</Typography>}
                         </Box>
                       </Box>
                     ))
@@ -711,25 +776,25 @@ const AdminDashboard = ({ user }) => {
                 <Paper elevation={0} sx={{ flex: '1 1 55%', minWidth: 260, borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
                   <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>Pending Approvals</Typography>
+                      <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>{t('adminDash.overview.pendingApprovals')}</Typography>
                       {totalPending > 0 && <Box sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: C.orange, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography sx={{ fontSize: 9, fontWeight: 800, color: '#fff' }}>{totalPending}</Typography></Box>}
                     </Box>
-                    <Button size="small" onClick={() => setActive('users')} sx={{ fontSize: 10, textTransform: 'none', color: C.blue }}>See All Users →</Button>
+                    <Button size="small" onClick={() => setActive('users')} sx={{ fontSize: 10, textTransform: 'none', color: C.blue }}>{t('adminDash.overview.seeAllUsers')}</Button>
                   </Box>
                   {totalPending === 0
-                    ? <Box sx={{ p: 3, textAlign: 'center' }}><CheckCircleRoundedIcon sx={{ fontSize: 28, color: C.green, mb: 0.5 }} /><Typography sx={{ fontSize: 12, color: 'text.secondary' }}>All up to date</Typography></Box>
+                    ? <Box sx={{ p: 3, textAlign: 'center' }}><CheckCircleRoundedIcon sx={{ fontSize: 28, color: C.green, mb: 0.5 }} /><Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('adminDash.overview.allUpToDate')}</Typography></Box>
                     : <Box sx={{ overflowX: 'auto' }}>
                         <Table size="small" sx={{ minWidth: 480 }}>
                           <TableHead><TableRow>
-                            {['Name / Entity', 'Role', 'Type', 'Date', 'Status', 'Actions'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}
+                            {[t('adminDash.col.nameEntity'), t('adminDash.col.role'), t('adminDash.col.type'), t('adminDash.col.date'), t('adminDash.col.status'), t('adminDash.col.actions')].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}
                           </TableRow></TableHead>
                           <TableBody>
                             {pendingUsers.slice(0, 5).map((u) => (
                               <TableRow key={`u-${u.id}`} hover sx={{ '&:last-child td': { border: 0 } }}>
                                 <TableCell sx={TC}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Avatar sx={{ width: 24, height: 24, bgcolor: '#E3F2FD', color: C.blue, fontSize: 10 }}>{((u.first_name || u.email || '?')[0]).toUpperCase()}</Avatar><Typography sx={{ fontSize: 12, fontWeight: 600 }}>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email}</Typography></Box></TableCell>
                                 <TableCell sx={TC}><Box sx={{ display: 'inline-block', bgcolor: '#F0F4F8', color: '#374151', borderRadius: 1, px: 1, py: 0.2, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' }}>{u.role}</Box></TableCell>
-                                <TableCell sx={{ ...TC, color: '#6B7280' }}>User</TableCell>
-                                <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{u.created_at ? format(new Date(u.created_at), 'dd MMM yy') : '—'}</TableCell>
+                                <TableCell sx={{ ...TC, color: '#6B7280' }}>{t('adminDash.approval.user')}</TableCell>
+                                <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{u.created_at ? new Date(u.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: '2-digit' }) : '—'}</TableCell>
                                 <TableCell sx={TC}><ApprovalChip status="pending" /></TableCell>
                                 <TableCell sx={TC}><Stack direction="row" spacing={0.5}>
                                   <IconButton size="small" disabled={actionLoading === u.id + 'approve'} onClick={() => handleUserAction(u.id, 'approve')} sx={{ color: C.green, p: 0.5 }}>{actionLoading === u.id + 'approve' ? <CircularProgress size={12} /> : <CheckCircleRoundedIcon sx={{ fontSize: 16 }} />}</IconButton>
@@ -741,8 +806,8 @@ const AdminDashboard = ({ user }) => {
                               <TableRow key={`p-${p.id}`} hover sx={{ '&:last-child td': { border: 0 } }}>
                                 <TableCell sx={TC}><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Avatar sx={{ width: 24, height: 24, bgcolor: '#E8F5E9', color: C.green, fontSize: 10 }}>{((p.name || p.email || '?')[0]).toUpperCase()}</Avatar><Typography sx={{ fontSize: 12, fontWeight: 600 }}>{p.name || p.email || '—'}</Typography></Box></TableCell>
                                 <TableCell sx={TC}><Box sx={{ display: 'inline-block', bgcolor: '#F0F4F8', color: '#374151', borderRadius: 1, px: 1, py: 0.2, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' }}>{p.type || '—'}</Box></TableCell>
-                                <TableCell sx={{ ...TC, color: '#6B7280' }}>Provider</TableCell>
-                                <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{p.created_at ? format(new Date(p.created_at), 'dd MMM yy') : '—'}</TableCell>
+                                <TableCell sx={{ ...TC, color: '#6B7280' }}>{t('adminDash.approval.provider')}</TableCell>
+                                <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{p.created_at ? new Date(p.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: '2-digit' }) : '—'}</TableCell>
                                 <TableCell sx={TC}><ApprovalChip status="pending" /></TableCell>
                                 <TableCell sx={TC}><Stack direction="row" spacing={0.5}>
                                   <IconButton size="small" disabled={actionLoading === 'prov' + p.id + 'approve'} onClick={() => handleProviderAction(p.id, 'approve')} sx={{ color: C.green, p: 0.5 }}>{actionLoading === 'prov' + p.id + 'approve' ? <CircularProgress size={12} /> : <CheckCircleRoundedIcon sx={{ fontSize: 16 }} />}</IconButton>
@@ -765,22 +830,31 @@ const AdminDashboard = ({ user }) => {
           {active === 'users' && (
             <Box>
               <Box sx={{ display: 'flex', gap: 2, mb: 2.5, flexWrap: 'wrap' }}>
-                {ROLES.map(({ role, label, icon, color, bg }) => <RoleCard key={role} icon={icon} label={label} value={roleCounts[role] ?? 0} color={color} bg={bg} />)}
+                {ROLES.map(({ role, icon, color, bg }) => (
+                  <Box key={role} onClick={() => { setRoleFilter(r => r === role ? 'all' : role); }} sx={{ cursor: 'pointer', outline: roleFilter === role ? `2px solid ${color}` : 'none', borderRadius: 2 }}>
+                    <RoleCard icon={icon} label={t('adminDash.roles.' + role)} value={roleCounts[role] ?? 0} color={color} bg={bg} />
+                  </Box>
+                ))}
               </Box>
               <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
                 <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332', mr: 'auto' }}>All Users ({filteredUsers.length})</Typography>
-                  <TextField size="small" placeholder="Search name / email / role…" value={userSearch} onChange={(e) => setUserSearch(e.target.value)}
+                  <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('adminDash.users.title', { count: filteredUsers.length })}</Typography>
+                  {roleFilter !== 'all' && (
+                    <Chip label={roleFilter.charAt(0).toUpperCase() + roleFilter.slice(1)} size="small" onDelete={() => setRoleFilter('all')}
+                      sx={{ fontSize: 11, height: 22, bgcolor: '#E3F2FD', color: C.blue, fontWeight: 600 }} />
+                  )}
+                  <Box sx={{ mr: 'auto' }} />
+                  <TextField size="small" placeholder={t('adminDash.users.searchPlaceholder')} value={userSearch} onChange={(e) => setUserSearch(e.target.value)}
                     InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 16, color: '#9CA3AF' }} /></InputAdornment> }}
                     sx={{ width: 240, '& .MuiOutlinedInput-root': { borderRadius: 2, fontSize: 12 } }} />
                 </Box>
                 <Box sx={{ overflowX: 'auto' }}>
                   <Table size="small" sx={{ minWidth: 640 }}>
                     <TableHead><TableRow>
-                      {['Name', 'Email', 'Role', 'Status', 'Joined', 'Actions'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}
+                      {[t('adminDash.col.name'), t('adminDash.col.email'), t('adminDash.col.role'), t('adminDash.col.status'), t('adminDash.col.joined'), t('adminDash.col.actions')].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}
                     </TableRow></TableHead>
                     <TableBody>
-                      {filteredUsers.length === 0 && <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>No users found</TableCell></TableRow>}
+                      {filteredUsers.length === 0 && <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>{t('adminDash.users.noData')}</TableCell></TableRow>}
                       {filteredUsers.map((u) => {
                         const isPending = (u.approval_status || '').toLowerCase() === 'pending';
                         return (
@@ -792,7 +866,7 @@ const AdminDashboard = ({ user }) => {
                             <TableCell sx={{ ...TC, color: '#6B7280', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.email}</TableCell>
                             <TableCell sx={TC}><Box sx={{ display: 'inline-block', bgcolor: '#F0F4F8', color: '#374151', borderRadius: 1, px: 1, py: 0.2, fontSize: 10, fontWeight: 600, textTransform: 'capitalize' }}>{u.role}</Box></TableCell>
                             <TableCell sx={TC}><ApprovalChip status={u.approval_status || 'approved'} /></TableCell>
-                            <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{u.created_at ? format(new Date(u.created_at), 'dd MMM yy') : '—'}</TableCell>
+                            <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{u.created_at ? new Date(u.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: '2-digit' }) : '—'}</TableCell>
                             <TableCell sx={TC}>
                               {isPending && <Stack direction="row" spacing={0.5}>
                                 <Tooltip title="Approve"><IconButton size="small" disabled={actionLoading === u.id + 'approve'} onClick={() => handleUserAction(u.id, 'approve')} sx={{ color: C.green, p: 0.5 }}>{actionLoading === u.id + 'approve' ? <CircularProgress size={12} /> : <CheckCircleRoundedIcon sx={{ fontSize: 16 }} />}</IconButton></Tooltip>
@@ -815,14 +889,14 @@ const AdminDashboard = ({ user }) => {
           {active === 'hospitals' && !selectedHospital && (
             <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
               <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Hospitals ({hospitals.length})</Typography>
-                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('adminDash.hospitals.title', { count: hospitals.length })}</Typography>
+                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>{t('adminDash.btn.refresh')}</Button>
               </Box>
               <Box sx={{ overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 760 }}>
-                  <TableHead><TableRow>{['Name', 'Email', 'Phone', 'Address', 'License', 'Status', 'Actions'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
+                  <TableHead><TableRow>{[t('adminDash.col.name'), t('adminDash.col.email'), t('adminDash.col.phone'), t('adminDash.col.address'), t('adminDash.col.license'), t('adminDash.col.status'), t('adminDash.col.actions')].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
                   <TableBody>
-                    {hospitals.length === 0 && <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>No hospitals found</TableCell></TableRow>}
+                    {hospitals.length === 0 && <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>{t('adminDash.hospitals.noData')}</TableCell></TableRow>}
                     {hospitals.map((h) => (
                       <TableRow key={h.id} hover sx={{ cursor: 'pointer', '&:last-child td': { border: 0 }, '&:hover': { bgcolor: '#F0F7FF' } }}
                         onClick={() => loadHospitalDetail(h)}>
@@ -831,7 +905,7 @@ const AdminDashboard = ({ user }) => {
                         <TableCell sx={{ ...TC, color: '#6B7280', whiteSpace: 'nowrap' }}>{h.phone || '—'}</TableCell>
                         <TableCell sx={{ ...TC, color: '#6B7280', maxWidth: 200 }}>{[h.address, h.city, h.state].filter(Boolean).join(', ') || '—'}</TableCell>
                         <TableCell sx={{ ...TC, color: '#6B7280' }}>{h.license_number || '—'}</TableCell>
-                        <TableCell sx={TC}><Chip label={h.is_active ? 'Active' : 'Inactive'} size="small" sx={{ fontSize: 10, height: 20, bgcolor: h.is_active ? '#E8F5E9' : '#F5F5F5', color: h.is_active ? C.green : '#666' }} /></TableCell>
+                        <TableCell sx={TC}><Chip label={h.is_active ? t('adminDash.status.active') : t('adminDash.status.inactive')} size="small" sx={{ fontSize: 10, height: 20, bgcolor: h.is_active ? '#E8F5E9' : '#F5F5F5', color: h.is_active ? C.green : '#666' }} /></TableCell>
                         <TableCell sx={TC} onClick={(e) => e.stopPropagation()}><Stack direction="row" spacing={0.5}>
                           <Tooltip title="View Detail"><IconButton size="small" sx={{ p: 0.5, color: C.blue }} onClick={(e) => { e.stopPropagation(); loadHospitalDetail(h); }}><VisibilityIcon sx={{ fontSize: 16 }} /></IconButton></Tooltip>
                           <Tooltip title="Edit"><IconButton size="small" onClick={(e) => { e.stopPropagation(); setEditHospital(h); }} sx={{ p: 0.5 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton></Tooltip>
@@ -853,23 +927,23 @@ const AdminDashboard = ({ user }) => {
                 <Button size="small" variant="outlined" startIcon={<ChevronLeftIcon />}
                   onClick={() => { setSelectedHospital(null); setHospitalDetail(null); }}
                   sx={{ fontSize: 12, textTransform: 'none', borderRadius: 2 }}>
-                  Back to Hospitals
+                  {t('adminDash.hospitals.backBtn')}
                 </Button>
                 <Typography sx={{ fontWeight: 800, fontSize: 18, color: '#1A2332' }}>{selectedHospital.name}</Typography>
-                <Chip label={selectedHospital.is_active ? 'Active' : 'Inactive'} size="small"
+                <Chip label={selectedHospital.is_active ? t('adminDash.status.active') : t('adminDash.status.inactive')} size="small"
                   sx={{ fontSize: 11, bgcolor: selectedHospital.is_active ? '#E8F5E9' : '#F5F5F5', color: selectedHospital.is_active ? C.green : '#666' }} />
               </Box>
 
               {detailLoading && (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 8 }}>
                   <CircularProgress size={36} />
-                  <Typography sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>Loading department data…</Typography>
+                  <Typography sx={{ ml: 2, color: 'text.secondary', fontSize: 13 }}>{t('adminDash.hospitals.loadingDept')}</Typography>
                 </Box>
               )}
 
               {!detailLoading && hospitalDetail && hospitalDetail.departments?.length === 0 && (
                 <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 5, textAlign: 'center' }}>
-                  <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>No department data available for this hospital.</Typography>
+                  <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>{t('adminDash.hospitals.noDetail')}</Typography>
                 </Paper>
               )}
 
@@ -896,42 +970,42 @@ const AdminDashboard = ({ user }) => {
                           </Box>
                           <Box sx={{ p: 2 }}>
                             {/* Beds donut */}
-                            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: 0.4, mb: 0.5 }}>Beds</Typography>
+                            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: 0.4, mb: 0.5 }}>{t('adminDash.dept.beds')}</Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                               <DonutChart slices={bedSlices.every((s) => s.value === 0) ? [{ label: 'No data', value: 1, color: '#E0E0E0' }] : bedSlices} />
                             </Box>
                             <Stack direction="row" spacing={1.5} sx={{ mb: 2 }}>
                               <Box sx={{ flex: 1, textAlign: 'center', p: 0.8, borderRadius: 2, bgcolor: '#FFF3F3' }}>
                                 <Typography sx={{ fontSize: 18, fontWeight: 800, color: C.red }}>{dept.occupied_beds ?? 0}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>Occupied</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{t('adminDash.dept.occupied')}</Typography>
                               </Box>
                               <Box sx={{ flex: 1, textAlign: 'center', p: 0.8, borderRadius: 2, bgcolor: '#F0FFF4' }}>
                                 <Typography sx={{ fontSize: 18, fontWeight: 800, color: C.green }}>{dept.available_beds ?? 0}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>Available</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{t('adminDash.dept.available')}</Typography>
                               </Box>
                               <Box sx={{ flex: 1, textAlign: 'center', p: 0.8, borderRadius: 2, bgcolor: '#F0F7FF' }}>
                                 <Typography sx={{ fontSize: 18, fontWeight: 800, color: C.blue }}>{dept.total_beds ?? 0}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>Total</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{t('adminDash.dept.total')}</Typography>
                               </Box>
                             </Stack>
 
                             {/* Appointments donut */}
-                            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: 0.4, mb: 0.5 }}>Appointments</Typography>
+                            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: 0.4, mb: 0.5 }}>{t('adminDash.dept.appts')}</Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                               <DonutChart slices={apptSlices.length ? apptSlices : [{ label: 'No data', value: 1, color: '#E0E0E0' }]} />
                             </Box>
                             <Stack direction="row" spacing={1.5}>
                               <Box sx={{ flex: 1, textAlign: 'center', p: 0.8, borderRadius: 2, bgcolor: '#F0FFF4' }}>
                                 <Typography sx={{ fontSize: 18, fontWeight: 800, color: C.green }}>{dept.completed_appointments ?? 0}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>Completed</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{t('adminDash.dept.completed')}</Typography>
                               </Box>
                               <Box sx={{ flex: 1, textAlign: 'center', p: 0.8, borderRadius: 2, bgcolor: '#FFF8E1' }}>
                                 <Typography sx={{ fontSize: 18, fontWeight: 800, color: C.orange }}>{dept.pending_appointments ?? 0}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>Pending</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{t('adminDash.dept.pending')}</Typography>
                               </Box>
                               <Box sx={{ flex: 1, textAlign: 'center', p: 0.8, borderRadius: 2, bgcolor: '#F0F7FF' }}>
                                 <Typography sx={{ fontSize: 18, fontWeight: 800, color: C.blue }}>{dept.total_appointments ?? 0}</Typography>
-                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>Total</Typography>
+                                <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{t('adminDash.dept.total')}</Typography>
                               </Box>
                             </Stack>
                           </Box>
@@ -943,13 +1017,13 @@ const AdminDashboard = ({ user }) => {
                   {/* Summary Table */}
                   <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
                     <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8' }}>
-                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Department Summary</Typography>
+                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('adminDash.hospitals.deptSummary')}</Typography>
                     </Box>
                     <Box sx={{ overflowX: 'auto' }}>
                       <Table size="small" sx={{ minWidth: 680 }}>
                         <TableHead>
                           <TableRow>
-                            {['Department', 'Total Beds', 'Occupied', 'Available', 'Occupancy %', 'Total Appts', 'Completed', 'Pending'].map((h) =>
+                            {[t('adminDash.col.dept'), t('adminDash.col.totalBeds'), t('adminDash.col.occupied'), t('adminDash.col.available'), t('adminDash.col.occupancyPct'), t('adminDash.col.totalAppts'), t('adminDash.col.completed'), t('adminDash.col.pending')].map((h) =>
                               <TableCell key={h} sx={TH}>{h}</TableCell>)}
                           </TableRow>
                         </TableHead>
@@ -991,14 +1065,14 @@ const AdminDashboard = ({ user }) => {
           {active === 'doctors' && (
             <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
               <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Doctors ({doctors.length})</Typography>
-                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('adminDash.doctors.title', { count: doctors.length })}</Typography>
+                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>{t('adminDash.btn.refresh')}</Button>
               </Box>
               <Box sx={{ overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 760 }}>
-                  <TableHead><TableRow>{['Name', 'Email', 'Specialization', 'License', 'Fee', 'Address', 'Status', 'Actions'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
+                  <TableHead><TableRow>{[t('adminDash.col.name'), t('adminDash.col.email'), t('adminDash.col.specialization'), t('adminDash.col.license'), t('adminDash.col.fee'), t('adminDash.col.address'), t('adminDash.col.status'), t('adminDash.col.actions')].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
                   <TableBody>
-                    {doctors.length === 0 && <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>No doctors found</TableCell></TableRow>}
+                    {doctors.length === 0 && <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>{t('adminDash.doctors.noData')}</TableCell></TableRow>}
                     {doctors.map((d) => (
                       <TableRow key={d.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                         <TableCell sx={{ ...TC, fontWeight: 700 }}>{d.name}</TableCell>
@@ -1007,7 +1081,7 @@ const AdminDashboard = ({ user }) => {
                         <TableCell sx={{ ...TC, color: '#6B7280' }}>{d.license_number || '—'}</TableCell>
                         <TableCell sx={{ ...TC, color: '#6B7280', whiteSpace: 'nowrap' }}>{d.consultation_fee ? `₹${d.consultation_fee}` : '—'}</TableCell>
                         <TableCell sx={{ ...TC, color: '#6B7280', maxWidth: 160 }}>{[d.address, d.city, d.state].filter(Boolean).join(', ') || '—'}</TableCell>
-                        <TableCell sx={TC}><Chip label={d.is_active ? 'Active' : 'Inactive'} size="small" sx={{ fontSize: 10, height: 20, bgcolor: d.is_active ? '#E8F5E9' : '#F5F5F5', color: d.is_active ? C.green : '#666' }} /></TableCell>
+                        <TableCell sx={TC}><Chip label={d.is_active ? t('adminDash.status.active') : t('adminDash.status.inactive')} size="small" sx={{ fontSize: 10, height: 20, bgcolor: d.is_active ? '#E8F5E9' : '#F5F5F5', color: d.is_active ? C.green : '#666' }} /></TableCell>
                         <TableCell sx={TC}><Tooltip title="Edit"><IconButton size="small" onClick={() => setEditDoctor(d)} sx={{ p: 0.5 }}><EditIcon sx={{ fontSize: 16 }} /></IconButton></Tooltip></TableCell>
                       </TableRow>
                     ))}
@@ -1023,7 +1097,7 @@ const AdminDashboard = ({ user }) => {
           {active === 'appointments' && (
             <Box>
               <Box sx={{ display: 'flex', gap: 2, mb: 2.5, flexWrap: 'wrap' }}>
-                {[{ label: 'Total All-Time', value: platformStats.totalAppointments, color: C.pink, bg: '#FCE4EC' }, { label: 'Served / Completed', value: platformStats.appointmentsServed, color: C.green, bg: '#E8F5E9' }, { label: 'In Dataset', value: allAppointments.length, color: C.blue, bg: '#E3F2FD' }].map((s) => (
+                {[{ label: t('adminDash.appt.totalAllTime'), value: platformStats.totalAppointments, color: C.pink, bg: '#FCE4EC' }, { label: t('adminDash.appt.servedCompleted'), value: platformStats.appointmentsServed, color: C.green, bg: '#E8F5E9' }, { label: t('adminDash.appt.inDataset'), value: allAppointments.length, color: C.blue, bg: '#E3F2FD' }].map((s) => (
                   <Box key={s.label} sx={{ flex: 1, minWidth: 140, bgcolor: s.bg, borderRadius: 3, p: 2 }}>
                     <Typography sx={{ fontSize: 10, color: s.color, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, mb: 0.3 }}>{s.label}</Typography>
                     <Typography sx={{ fontSize: 28, fontWeight: 900, color: '#1A2332', lineHeight: 1 }}>{s.value}</Typography>
@@ -1032,10 +1106,10 @@ const AdminDashboard = ({ user }) => {
               </Box>
               <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
-                  <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#1A2332' }}>Appointment Trend</Typography>
+                  <Typography sx={{ fontSize: 14, fontWeight: 800, color: '#1A2332' }}>{t('adminDash.appt.trend')}</Typography>
                   <ToggleButtonGroup value={chartPeriod} exclusive onChange={handleChartPeriod} size="small"
                     sx={{ '& .MuiToggleButton-root': { fontSize: 10, py: 0.4, px: 1.2, textTransform: 'none', fontWeight: 600 }, '& .Mui-selected': { bgcolor: `${C.pink} !important`, color: '#fff !important' } }}>
-                    {['daily', 'weekly', 'monthly'].map((p) => <ToggleButton key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</ToggleButton>)}
+                    {['daily', 'weekly', 'monthly'].map((p) => <ToggleButton key={p} value={p}>{t('adminDash.chart.' + p)}</ToggleButton>)}
                   </ToggleButtonGroup>
                 </Box>
                 {chartLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}><CircularProgress size={24} sx={{ color: C.pink }} /></Box> : <AreaChart data={chartData} color={C.pink} />}
@@ -1051,10 +1125,10 @@ const AdminDashboard = ({ user }) => {
               {/* Totals */}
               <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 2.5 }}>
                 {[
-                  { icon: <MeetingRoomRoundedIcon />, label: 'Departments', value: bedTotals.department_count, color: C.cyan,  bg: '#E0F7FA' },
-                  { icon: <BedRoundedIcon />,          label: 'Total Beds',   value: bedTotals.total_beds,       color: C.grey,  bg: '#ECEFF1' },
-                  { icon: <LocalHospitalRoundedIcon />, label: 'Occupied',    value: bedTotals.occupied_beds,    color: C.red,   bg: '#FFEBEE' },
-                  { icon: <CheckCircleRoundedIcon />,   label: 'Available',   value: bedTotals.available_beds,   color: C.green, bg: '#E8F5E9' },
+                  { icon: <MeetingRoomRoundedIcon />, label: t('adminDash.beds.departments'), value: bedTotals.department_count, color: C.cyan,  bg: '#E0F7FA' },
+                  { icon: <BedRoundedIcon />,          label: t('adminDash.beds.totalBeds'),   value: bedTotals.total_beds,       color: C.grey,  bg: '#ECEFF1' },
+                  { icon: <LocalHospitalRoundedIcon />, label: t('adminDash.beds.occupied'),    value: bedTotals.occupied_beds,    color: C.red,   bg: '#FFEBEE' },
+                  { icon: <CheckCircleRoundedIcon />,   label: t('adminDash.beds.available'),   value: bedTotals.available_beds,   color: C.green, bg: '#E8F5E9' },
                 ].map(({ icon, label, value, color, bg }) => (
                   <Box key={label} sx={{ flex: 1, minWidth: 130, display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: bg, borderRadius: 3, p: 2 }}>
                     {React.cloneElement(icon, { sx: { fontSize: 26, color } })}
@@ -1067,7 +1141,7 @@ const AdminDashboard = ({ user }) => {
               {bedTotals.total_beds > 0 && (
                 <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 2, bgcolor: '#fff', mb: 2 }}>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.8 }}>
-                    <Typography sx={{ fontSize: 12, fontWeight: 600 }}>Platform-wide occupancy</Typography>
+                    <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{t('adminDash.beds.occupancy')}</Typography>
                     <Typography sx={{ fontSize: 12, fontWeight: 800, color: occPct >= 80 ? C.red : occPct >= 50 ? C.orange : C.green }}>{occPct}%</Typography>
                   </Box>
                   <LinearProgress variant="determinate" value={occPct} sx={{ height: 10, borderRadius: 5, bgcolor: '#E8ECF0', '& .MuiLinearProgress-bar': { bgcolor: occPct >= 80 ? C.red : occPct >= 50 ? C.orange : C.green, borderRadius: 5 } }} />
@@ -1078,11 +1152,11 @@ const AdminDashboard = ({ user }) => {
               {(bedsSummary?.hospitals?.length || 0) > 0 && (
                 <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', mb: 2, overflow: 'hidden' }}>
                   <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8' }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>Per-Hospital Breakdown</Typography>
+                    <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>{t('adminDash.beds.breakdown')}</Typography>
                   </Box>
                   <Box sx={{ overflowX: 'auto' }}>
                     <Table size="small" sx={{ minWidth: 500 }}>
-                      <TableHead><TableRow>{['Hospital', 'Depts', 'Total', 'Occupied', 'Available', 'Occupancy'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
+                      <TableHead><TableRow>{[t('adminDash.col.hospital'), t('adminDash.col.depts'), t('adminDash.col.total'), t('adminDash.col.occupied'), t('adminDash.col.available'), t('adminDash.col.occupancy')].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
                       <TableBody>
                         {bedsSummary.hospitals.map((h) => {
                           const hP = h.total_beds > 0 ? Math.round((h.occupied_beds / h.total_beds) * 100) : 0;
@@ -1112,10 +1186,10 @@ const AdminDashboard = ({ user }) => {
               {/* Trend chart */}
               <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', p: 2.5, bgcolor: '#fff' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>Bed Occupancy Trend</Typography>
+                  <Typography sx={{ fontWeight: 700, fontSize: 13, color: '#1A2332' }}>{t('adminDash.beds.trend')}</Typography>
                   <ToggleButtonGroup value={trendPeriod} exclusive onChange={(_, v) => v && setTrendPeriod(v)} size="small"
                     sx={{ '& .MuiToggleButton-root': { fontSize: 10, py: 0.3, px: 1.1, textTransform: 'none', fontWeight: 600 } }}>
-                    {['daily', 'weekly', 'monthly', 'yearly'].map((p) => <ToggleButton key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</ToggleButton>)}
+                    {['daily', 'weekly', 'monthly', 'yearly'].map((p) => <ToggleButton key={p} value={p}>{t('adminDash.chart.' + p)}</ToggleButton>)}
                   </ToggleButtonGroup>
                 </Box>
                 {trendLoading ? <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={20} sx={{ color: C.cyan }} /></Box> : <OccupancyBars trend={bedsTrend} totalBeds={bedTotals.total_beds} />}
@@ -1129,9 +1203,9 @@ const AdminDashboard = ({ user }) => {
           {active === 'lab-requests' && (
             <Box>
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-                {[{ label: 'Total Requests', value: labStats?.total ?? 0, color: C.purple, bg: '#F3E5F5', sub: 'all time' },
-                  { label: 'Pending',         value: labStats?.pending ?? 0, color: C.orange, bg: '#FFF3E0', sub: 'awaiting a lab' },
-                  { label: 'Accepted',        value: labStats?.accepted ?? 0, color: C.green, bg: '#E8F5E9', sub: 'accepted by lab' },
+                {[{ label: t('adminDash.labReqs.total'),    value: labStats?.total ?? 0,    color: C.purple, bg: '#F3E5F5', sub: t('adminDash.labReqs.subTotal') },
+                  { label: t('adminDash.labReqs.pending'),   value: labStats?.pending ?? 0,  color: C.orange, bg: '#FFF3E0', sub: t('adminDash.labReqs.subPending') },
+                  { label: t('adminDash.labReqs.accepted'),  value: labStats?.accepted ?? 0, color: C.green,  bg: '#E8F5E9', sub: t('adminDash.labReqs.subAccepted') },
                 ].map(({ label, value, color, bg, sub }) => (
                   <Box key={label} sx={{ flex: 1, minWidth: 150, display: 'flex', alignItems: 'center', gap: 2, bgcolor: bg, borderRadius: 3, p: 2.5 }}>
                     <BiotechRoundedIcon sx={{ fontSize: 32, color }} />
@@ -1147,19 +1221,138 @@ const AdminDashboard = ({ user }) => {
           )}
 
           {/* ══════════════════════════════════════════════════════════════
+               SECTION: LABS (providers)
+          ══════════════════════════════════════════════════════════════ */}
+          {active === 'labs' && (
+            <Box>
+              {/* Stats row */}
+              <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mb: 2.5 }}>
+                {[
+                  { label: 'Total Labs',    value: labProviders.length,                                              color: '#A855F7', bg: '#F3E5F5' },
+                  { label: 'Active',        value: labProviders.filter((l) => l.is_active).length,                   color: C.green,  bg: '#E8F5E9' },
+                  { label: 'Verified',      value: labProviders.filter((l) => l.is_verified).length,                 color: C.blue,   bg: '#E3F2FD' },
+                  { label: 'Lab Verified',  value: labProviders.filter((l) => l.is_lab_verified).length,             color: C.cyan,   bg: '#E0F2F1' },
+                ].map(({ label, value, color, bg }) => (
+                  <Box key={label} sx={{ flex: 1, minWidth: 150, display: 'flex', alignItems: 'center', gap: 2, bgcolor: bg, borderRadius: 3, p: 2.5 }}>
+                    <ScienceRoundedIcon sx={{ fontSize: 32, color }} />
+                    <Box>
+                      <Typography sx={{ fontSize: 10, color, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{label}</Typography>
+                      <Typography sx={{ fontSize: 30, fontWeight: 900, color: '#1A2332', lineHeight: 1 }}>{value}</Typography>
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+
+              {/* Filters + Table */}
+              {(() => {
+                // Build unique city list and type list (types are comma-separated in specialization)
+                const allCities = [...new Set(labProviders.map((l) => l.city).filter(Boolean))].sort();
+                const allTypes  = [...new Set(
+                  labProviders.flatMap((l) =>
+                    (l.specialization || '').split(',').map((s) => s.trim()).filter(Boolean)
+                  )
+                )].sort();
+
+                const filtered = labProviders.filter((l) => {
+                  if (labCityFilter !== 'all' && l.city !== labCityFilter) return false;
+                  if (labTypeFilter !== 'all') {
+                    const types = (l.specialization || '').split(',').map((s) => s.trim());
+                    if (!types.includes(labTypeFilter)) return false;
+                  }
+                  if (labSearch) {
+                    const hay = [l.name, l.city, l.state, l.specialization].filter(Boolean).join(' ').toLowerCase();
+                    if (!hay.includes(labSearch.toLowerCase())) return false;
+                  }
+                  return true;
+                });
+
+                return (
+                  <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
+                    <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                      <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Lab Providers ({filtered.length}/{labProviders.length})</Typography>
+                      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <TextField size="small" placeholder="Search name / type…" value={labSearch} onChange={(e) => setLabSearch(e.target.value)}
+                          sx={{ width: 180, '& .MuiInputBase-input': { fontSize: 12 } }} />
+                        <TextField select size="small" value={labCityFilter} onChange={(e) => setLabCityFilter(e.target.value)}
+                          sx={{ width: 150, '& .MuiSelect-select': { fontSize: 12, py: 0.75 } }}>
+                          <MenuItem value="all"><Typography sx={{ fontSize: 12 }}>All Cities</Typography></MenuItem>
+                          {allCities.map((c) => <MenuItem key={c} value={c}><Typography sx={{ fontSize: 12 }}>{c}</Typography></MenuItem>)}
+                        </TextField>
+                        <TextField select size="small" value={labTypeFilter} onChange={(e) => setLabTypeFilter(e.target.value)}
+                          sx={{ width: 180, '& .MuiSelect-select': { fontSize: 12, py: 0.75 } }}>
+                          <MenuItem value="all"><Typography sx={{ fontSize: 12 }}>All Types</Typography></MenuItem>
+                          {allTypes.map((t) => <MenuItem key={t} value={t}><Typography sx={{ fontSize: 12 }}>{t}</Typography></MenuItem>)}
+                        </TextField>
+                        {(labSearch || labCityFilter !== 'all' || labTypeFilter !== 'all') && (
+                          <Button size="small" onClick={() => { setLabSearch(''); setLabCityFilter('all'); setLabTypeFilter('all'); }}
+                            sx={{ fontSize: 11, textTransform: 'none', color: C.red }}>Clear</Button>
+                        )}
+                        <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+                      </Box>
+                    </Box>
+                    <Box sx={{ overflowX: 'auto' }}>
+                      <Table size="small" sx={{ minWidth: 720 }}>
+                        <TableHead>
+                          <TableRow>
+                            {['Name', 'City', 'State', 'Lab Types', 'Phone', 'Email', 'Active', 'Verified'].map((h) => (
+                              <TableCell key={h} sx={TH}>{h}</TableCell>
+                            ))}
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {filtered.map((lab) => {
+                            const types = (lab.specialization || '').split(',').map((s) => s.trim()).filter(Boolean);
+                            return (
+                              <TableRow key={lab.id} hover sx={{ '&:last-child td': { border: 0 } }}>
+                                <TableCell sx={{ ...TC, fontWeight: 700 }}>{lab.name}</TableCell>
+                                <TableCell sx={{ ...TC, color: '#6B7280' }}>{lab.city || '—'}</TableCell>
+                                <TableCell sx={{ ...TC, color: '#6B7280' }}>{lab.state || '—'}</TableCell>
+                                <TableCell sx={{ ...TC, maxWidth: 220 }}>
+                                  {types.length > 0
+                                    ? <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.4 }}>
+                                        {types.map((tp) => (
+                                          <Box key={tp} sx={{ bgcolor: labTypeFilter === tp ? '#EDE9FE' : '#F3F4F6', color: labTypeFilter === tp ? '#7C3AED' : '#374151', borderRadius: '6px', px: 0.8, py: 0.2, fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap' }}>{tp}</Box>
+                                        ))}
+                                      </Box>
+                                    : <Typography sx={{ fontSize: 11, color: '#9CA3AF' }}>—</Typography>}
+                                </TableCell>
+                                <TableCell sx={{ ...TC, color: '#6B7280' }}>{lab.phone || '—'}</TableCell>
+                                <TableCell sx={{ ...TC, color: '#6B7280' }}>{lab.email || '—'}</TableCell>
+                                <TableCell sx={TC}>
+                                  <Box sx={{ display: 'inline-block', bgcolor: lab.is_active ? '#E8F5E9' : '#FFEBEE', color: lab.is_active ? C.green : C.red, borderRadius: '8px', px: 1.2, py: 0.3, fontSize: 11, fontWeight: 700 }}>{lab.is_active ? 'Yes' : 'No'}</Box>
+                                </TableCell>
+                                <TableCell sx={TC}>
+                                  <Box sx={{ display: 'inline-block', bgcolor: lab.is_verified ? '#E8F5E9' : '#FFF3E0', color: lab.is_verified ? C.green : C.orange, borderRadius: '8px', px: 1.2, py: 0.3, fontSize: 11, fontWeight: 700 }}>{lab.is_verified ? 'Yes' : 'No'}</Box>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                          {filtered.length === 0 && (
+                            <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>No labs match the current filters</TableCell></TableRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </Box>
+                  </Paper>
+                );
+              })()}
+            </Box>
+          )}
+
+          {/* ══════════════════════════════════════════════════════════════
                SECTION: DEMO REQUESTS
           ══════════════════════════════════════════════════════════════ */}
           {active === 'demo-requests' && (
             <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
               <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Demo Requests ({demoRequests.length})</Typography>
-                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>{t('adminDash.demoReqs.title', { count: demoRequests.length })}</Typography>
+                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>{t('adminDash.btn.refresh')}</Button>
               </Box>
               <Box sx={{ overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 720 }}>
-                  <TableHead><TableRow>{['Name', 'Email', 'Phone', 'Org', 'Role', 'Message', 'Submitted', 'Status'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
+                  <TableHead><TableRow>{[t('adminDash.col.name'), t('adminDash.col.email'), t('adminDash.col.phone'), t('adminDash.demoReqs.col.org'), t('adminDash.col.role'), t('adminDash.demoReqs.col.msg'), t('adminDash.col.date'), t('adminDash.col.status')].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}</TableRow></TableHead>
                   <TableBody>
-                    {demoRequests.length === 0 && <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>No demo requests</TableCell></TableRow>}
+                    {demoRequests.length === 0 && <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>{t('adminDash.demoReqs.noData')}</TableCell></TableRow>}
                     {demoRequests.map((r) => (
                       <TableRow key={r.id} hover sx={{ '&:last-child td': { border: 0 } }}>
                         <TableCell sx={{ ...TC, fontWeight: 700, whiteSpace: 'nowrap' }}>{r.full_name}</TableCell>
@@ -1170,11 +1363,11 @@ const AdminDashboard = ({ user }) => {
                         <TableCell sx={{ ...TC, maxWidth: 180 }}>
                           <Typography sx={{ fontSize: 11, color: '#6B7280', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{r.message || '—'}</Typography>
                         </TableCell>
-                        <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{r.created_at ? format(new Date(r.created_at), 'dd MMM yy') : '—'}</TableCell>
+                        <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{r.created_at ? new Date(r.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: '2-digit' }) : '—'}</TableCell>
                         <TableCell sx={TC}>
                           <TextField select size="small" value={r.status || 'new'} onChange={(e) => handleDemoStatus(r.id, e.target.value)}
                             sx={{ minWidth: 140, '& .MuiSelect-select': { fontSize: 11, py: 0.6 } }}>
-                            {[{ value: 'new', label: 'New', color: '#1565C0' }, { value: 'contacted', label: 'Contacted', color: C.orange }, { value: 'demo_scheduled', label: 'Scheduled', color: C.purple }, { value: 'closed', label: 'Closed', color: C.green }].map((opt) => (
+                            {[{ value: 'new', label: t('adminDash.demoReqs.statusNew'), color: '#1565C0' }, { value: 'contacted', label: t('adminDash.demoReqs.statusContacted'), color: C.orange }, { value: 'demo_scheduled', label: t('adminDash.demoReqs.statusScheduled'), color: C.purple }, { value: 'closed', label: t('adminDash.demoReqs.statusClosed'), color: C.green }].map((opt) => (
                               <MenuItem key={opt.value} value={opt.value}><Typography sx={{ fontSize: 11, color: opt.color, fontWeight: 600 }}>{opt.label}</Typography></MenuItem>
                             ))}
                           </TextField>
@@ -1191,12 +1384,12 @@ const AdminDashboard = ({ user }) => {
       </Box>
 
       {/* ── DIALOGS ──────────────────────────────────────────────────────────── */}
-      <EditDialog open={!!editHospital} onClose={() => setEditHospital(null)} title={`Edit Hospital — ${editHospital?.name}`} saving={savingEdit}
+      <EditDialog open={!!editHospital} onClose={() => setEditHospital(null)} title={t('adminDash.edit.hospital', { name: editHospital?.name })} saving={savingEdit}
         initialValues={editHospital ? { name: editHospital.name || '', address: editHospital.address || '', city: editHospital.city || '', state: editHospital.state || '', phone: editHospital.phone || '', licenseNumber: editHospital.license_number || '', registrationNumber: editHospital.registration_number || '' } : {}}
         fields={[{ key: 'name', label: 'Hospital Name' }, { key: 'licenseNumber', label: 'License Number', half: true }, { key: 'registrationNumber', label: 'Reg. Number', half: true }, { key: 'address', label: 'Address' }, { key: 'city', label: 'City', half: true }, { key: 'state', label: 'State', half: true }, { key: 'phone', label: 'Phone', half: true }]}
         onSave={handleSaveHospital} />
 
-      <EditDialog open={!!editDoctor} onClose={() => setEditDoctor(null)} title={`Edit Doctor — ${editDoctor?.name}`} saving={savingEdit}
+      <EditDialog open={!!editDoctor} onClose={() => setEditDoctor(null)} title={t('adminDash.edit.doctor', { name: editDoctor?.name })} saving={savingEdit}
         initialValues={editDoctor ? { name: editDoctor.name || '', specialization: editDoctor.specialization || '', licenseNumber: editDoctor.license_number || '', consultationFee: editDoctor.consultation_fee || '', address: editDoctor.address || '', city: editDoctor.city || '', state: editDoctor.state || '', phone: editDoctor.phone || '' } : {}}
         fields={[{ key: 'name', label: 'Full Name' }, { key: 'specialization', label: 'Specialization', half: true }, { key: 'licenseNumber', label: 'License Number', half: true }, { key: 'consultationFee', label: 'Consultation Fee (₹)', half: true, type: 'number' }, { key: 'phone', label: 'Phone', half: true }, { key: 'address', label: 'Address' }, { key: 'city', label: 'City', half: true }, { key: 'state', label: 'State', half: true }]}
         onSave={handleSaveDoctor} />

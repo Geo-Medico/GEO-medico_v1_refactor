@@ -116,6 +116,25 @@ const Register = () => {
         payload.lastName = '';
         delete payload.labName;
       }
+      if (formData.role === 'driver') {
+        // Pack driver-specific fields into address for storage; backend only needs standard user fields
+        const driverInfo = [
+          formData.driverLicenseNumber ? `License: ${formData.driverLicenseNumber}` : '',
+          formData.driverVehicleType ? `Vehicle: ${formData.driverVehicleType}` : '',
+          formData.driverVehicleReg ? `Reg: ${formData.driverVehicleReg}` : '',
+          formData.city ? `City: ${formData.city}` : '',
+          formData.driverLicenseExpiry ? `Expiry: ${formData.driverLicenseExpiry}` : '',
+        ].filter(Boolean).join(' | ');
+        payload.address = driverInfo;
+        delete payload.driverLicenseNumber;
+        delete payload.driverLicenseExpiry;
+        delete payload.driverVehicleType;
+        delete payload.driverVehicleReg;
+      }
+      if (formData.role === 'lab_admin') {
+        payload.firstName = formData.firstName || formData.name || 'Lab Admin';
+        payload.lastName = formData.lastName || '';
+      }
       if (formData.role !== 'patient') {
         delete payload.dateOfBirth;
         delete payload.gender;
@@ -254,7 +273,9 @@ const Register = () => {
               <MenuItem value="nurse">Nurse</MenuItem>
               <MenuItem value="hospital">{t('roles.hospital')}</MenuItem>
               <MenuItem value="staff">{t('roles.staff')}</MenuItem>
+              <MenuItem value="driver">Ambulance Driver</MenuItem>
               <MenuItem value="lab">Diagnostic Lab</MenuItem>
+              <MenuItem value="lab_admin">Lab Admin</MenuItem>
               <MenuItem value="virtualcare_admin">Virtual Care Admin</MenuItem>
               <MenuItem value="virtualhome_admin">Virtual Home Admin</MenuItem>
             </TextField>
@@ -533,6 +554,62 @@ const Register = () => {
                 </TextField>
               </>
             )}
+            {formData.role === 'driver' && (
+              <>
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  label="Driving License Number"
+                  name="driverLicenseNumber"
+                  value={formData.driverLicenseNumber || ''}
+                  onChange={handleChange}
+                  placeholder="e.g. DL-0420110149646"
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  type="date"
+                  label="License Expiry Date"
+                  name="driverLicenseExpiry"
+                  value={formData.driverLicenseExpiry || ''}
+                  onChange={handleChange}
+                  InputLabelProps={{ shrink: true }}
+                />
+                <TextField
+                  margin="normal"
+                  required
+                  fullWidth
+                  select
+                  label="Vehicle Type"
+                  name="driverVehicleType"
+                  value={formData.driverVehicleType || ''}
+                  onChange={handleChange}
+                >
+                  <MenuItem value="ambulance">Ambulance</MenuItem>
+                  <MenuItem value="transport_van">Patient Transport Van</MenuItem>
+                  <MenuItem value="wheelchair_van">Wheelchair-Accessible Van</MenuItem>
+                  <MenuItem value="motorbike">Emergency Motorbike</MenuItem>
+                </TextField>
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="Vehicle Registration Number"
+                  name="driverVehicleReg"
+                  value={formData.driverVehicleReg || ''}
+                  onChange={handleChange}
+                  placeholder="e.g. MH 12 AB 3456"
+                />
+                <TextField
+                  margin="normal"
+                  fullWidth
+                  label="City / Base Location"
+                  name="city"
+                  value={formData.city || ''}
+                  onChange={handleChange}
+                />
+              </>
+            )}
             {(formData.role === 'virtualcare_admin' || formData.role === 'virtualhome_admin') && (
               <>
                 <TextField
@@ -569,7 +646,7 @@ const Register = () => {
                 />
               </>
             )}
-            {formData.role !== 'admin' && (
+            {formData.role !== 'admin' && formData.role !== 'lab_admin' && (
               <TextField
                 margin="normal"
                 required

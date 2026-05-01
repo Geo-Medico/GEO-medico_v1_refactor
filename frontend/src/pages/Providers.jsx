@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import CountryStateCitySelect from '../components/CountryStateCitySelect';
 import {
   Container,
   Grid,
@@ -16,7 +17,10 @@ import {
   DialogContent,
   DialogActions,
   Alert,
+  Tooltip,
+  CircularProgress,
 } from '@mui/material';
+import MyLocationIcon from '@mui/icons-material/MyLocation';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +38,7 @@ const BLANK_FORM = {
   address: '',
   city: '',
   state: '',
+  country: '',
   bio: '',
 };
 
@@ -47,6 +52,9 @@ const Providers = () => {
   const [form, setForm] = useState(BLANK_FORM);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [profilePending, setProfilePending] = useState(false);
+  const [nearMe, setNearMe] = useState(false);
+  const [nearMeLoading, setNearMeLoading] = useState(false);
+  const [nearMeProviders, setNearMeProviders] = useState(null); // null = not fetched yet
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -74,6 +82,36 @@ const Providers = () => {
   useEffect(() => {
     fetchProviders();
   }, [filterType, user?.role, user?.email, urlSpecialization, urlDepartmentIds, urlDepartmentId, urlHospitalId, urlUnmapped]);
+
+  // When nearMe toggled off, clear near-me results
+  useEffect(() => {
+    if (!nearMe) setNearMeProviders(null);
+  }, [nearMe]);
+
+  const toggleNearMe = () => {
+    if (nearMe) { setNearMe(false); return; }
+    setNearMeLoading(true);
+    navigator.geolocation?.getCurrentPosition(
+      async (pos) => {
+        try {
+          const params = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, radius: 100 };
+          if (filterType) params.type = filterType;
+          const res = await api.get('/providers/nearby', { params });
+          setNearMeProviders(res.data.providers || []);
+          setNearMe(true);
+        } catch {
+          setNearMeProviders(null);
+        } finally {
+          setNearMeLoading(false);
+        }
+      },
+      () => { setNearMeLoading(false); alert('Location access denied. Please allow location to use Near Me.'); },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  // Displayed list: if nearMe, show sorted nearby list; otherwise standard list
+  const displayedProviders = nearMe && nearMeProviders !== null ? nearMeProviders : providers;
 
   const fetchProviders = async () => {
     // Unmapped service — no providers to show
@@ -271,22 +309,47 @@ const Providers = () => {
                 {t('providers.createProfile')}
               </Button>
             )}
+            <Tooltip title={nearMe ? 'Show all providers' : 'Sort by distance from your location'}>
+              <Button
+                variant={nearMe ? 'contained' : 'outlined'}
+                color={nearMe ? 'success' : 'inherit'}
+                startIcon={nearMeLoading ? <CircularProgress size={16} /> : <MyLocationIcon />}
+                onClick={toggleNearMe}
+                disabled={nearMeLoading}
+              >
+                {nearMe ? 'Near Me ✓' : 'Near Me'}
+              </Button>
+            </Tooltip>
           </Box>
         )}
       </Box>
 
+      {nearMe && nearMeProviders !== null && (
+        <Alert severity="info" icon={<MyLocationIcon />} sx={{ mb: 2 }}>
+          Showing {displayedProviders.length} provider{displayedProviders.length !== 1 ? 's' : ''} sorted by distance from your location.
+        </Alert>
+      )}
+
       <Grid container spacing={3}>
-        {providers.map((provider) => (
+        {displayedProviders.map((provider) => (
           <Grid item xs={12} md={6} key={provider.id}>
             <Card>
               <CardContent>
                 <Typography variant="h6" gutterBottom>
                   {provider.name}
                 </Typography>
-                <Box sx={{ mb: 2 }}>
+                <Box sx={{ mb: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                   <Chip label={provider.type} size="small" color="primary" />
                   {provider.is_verified && (
-                    <Chip label="Verified" size="small" color="success" sx={{ ml: 1 }} />
+                    <Chip label="Verified" size="small" color="success" />
+                  )}
+                  {provider.distance != null && (
+                    <Chip
+                      label={`${provider.distance.toFixed(1)} km away`}
+                      size="small"
+                      icon={<MyLocationIcon style={{ fontSize: 12 }} />}
+                      sx={{ bgcolor: '#e8f5e9', color: '#2e7d32', fontWeight: 600 }}
+                    />
                   )}
                 </Box>
                 {provider.specialization && (
@@ -295,7 +358,7 @@ const Providers = () => {
                   </Typography>
                 )}
                 <Typography variant="body2" color="text.secondary">
-                  {provider.address}, {provider.city}, {provider.state}
+                  {[provider.address, provider.city, provider.state, provider.country].filter(Boolean).join(', ') || '—'}
                 </Typography>
                 {provider.phone && (
                   <Typography variant="body2" color="text.secondary">
@@ -332,10 +395,10 @@ const Providers = () => {
         ))}
       </Grid>
 
-      {providers.length === 0 && (
+      {displayedProviders.length === 0 && (
         <Paper sx={{ p: 3, textAlign: 'center', mt: 3 }}>
           <Typography variant="body1" color="text.secondary">
-            No providers found.
+            {nearMe ? 'No providers found near your location.' : 'No providers found.'}
           </Typography>
         </Paper>
       )}
@@ -359,8 +422,13 @@ const Providers = () => {
             <TextField label="Phone" name="phone" value={form.phone} onChange={handleFormChange} fullWidth />
             <TextField label="Email" name="email" value={form.email} onChange={handleFormChange} fullWidth />
             <TextField label="Address" name="address" value={form.address} onChange={handleFormChange} fullWidth />
-            <TextField label="City" name="city" value={form.city} onChange={handleFormChange} fullWidth />
-            <TextField label="State" name="state" value={form.state} onChange={handleFormChange} fullWidth />
+            <CountryStateCitySelect
+              country={form.country}
+              state={form.state}
+              city={form.city}
+              onChange={(update) => setForm((prev) => ({ ...prev, ...update }))}
+              size="medium"
+            />
             <TextField label="Bio" name="bio" value={form.bio} onChange={handleFormChange} multiline rows={3} fullWidth />
           </Box>
         </DialogContent>

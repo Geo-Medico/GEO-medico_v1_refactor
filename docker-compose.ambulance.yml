@@ -1,0 +1,94 @@
+﻿version: '3.8'
+# Ambulance service stack – runs independently alongside GeoMedico
+# Start with: docker compose -f docker-compose.ambulance.yml up -d
+
+services:
+  # Dedicated PostgreSQL for ambulance (separate DB, separate volume)
+  ambulance-postgres:
+    image: postgis/postgis:15-3.3-alpine
+    container_name: ambulance-postgres-1
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${AMBULANCE_DB_USER:-ambulance}
+      POSTGRES_PASSWORD: ${AMBULANCE_DB_PASSWORD:-ambulance123}
+      POSTGRES_DB: ${AMBULANCE_DB_NAME:-ambulance_db}
+    ports:
+      - "5433:5432"
+    volumes:
+      - ambulance_pg_data:/var/lib/postgresql/data
+    networks:
+      - ambulance-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AMBULANCE_DB_USER:-ambulance}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for real-time location cache
+  ambulance-redis:
+    image: redis:7-alpine
+    container_name: ambulance-redis-1
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    networks:
+      - ambulance-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Ambulance API + Socket.io backend (port 4000)
+  ambulance-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: ambulance-backend-1
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      API_VERSION: v1
+      DATABASE_URL: postgresql://healthcare:healthcare123@healthcare-postgres-1:5432/healthcaredb
+      REDIS_URL: redis://ambulance-redis:6379
+      JWT_SECRET: ${AMBULANCE_JWT_SECRET:-ambulance-jwt-secret-change-me}
+      JWT_EXPIRES_IN: 7d
+      JWT_REFRESH_SECRET: ${AMBULANCE_JWT_REFRESH_SECRET:-ambulance-refresh-secret-change-me}
+      JWT_REFRESH_EXPIRES_IN: 30d
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://geomedico.com}
+      RATE_LIMIT_WINDOW_MS: 900000
+      RATE_LIMIT_MAX: 200
+      BROADCAST_RADIUS_KM: 15
+      BROADCAST_TIMEOUT_SECONDS: 60
+      MAX_BROADCAST_RETRIES: 3
+    depends_on:
+      ambulance-redis:
+        condition: service_healthy
+    networks:
+      - ambulance-network
+      - healthcare-network
+
+  # Ambulance React frontend (port 5000, served at /ambulance/)
+  ambulance-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: ambulance-frontend-1
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    networks:
+      - ambulance-network
+
+networks:
+  ambulance-network:
+    name: ambulance-network
+  healthcare-network:
+    external: true
+    name: healthcare_healthcare-network
+
+volumes:
+  ambulance_pg_data:

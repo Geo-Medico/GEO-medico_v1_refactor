@@ -3,7 +3,7 @@ const router  = express.Router();
 const { pool } = require('../config/database');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
-const ADMIN_ROLES = ['admin', 'virtualcare_admin', 'virtualhome_admin'];
+const ADMIN_ROLES = ['admin'];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // VIRTUAL HOMES

@@ -140,7 +140,8 @@ export default function LabPartner() {
     const result = await login(loginEmail, loginPassword);
     setLoginLoading(false);
     if (result.success) {
-      navigate('/dashboard');
+      const stored = JSON.parse(localStorage.getItem('user') || '{}');
+      navigate(`/lab/${stored.id}/portal`);
     } else {
       setLoginError(result.error || 'Invalid credentials.');
     }
@@ -175,7 +176,7 @@ export default function LabPartner() {
     try {
       const payload = {
         role: 'lab',
-        firstName: form.contact_name,
+        firstName: form.lab_name,
         lastName: '',
         email: form.email,
         password: form.password,
@@ -184,6 +185,7 @@ export default function LabPartner() {
         registrationNumber: form.license_number,
         specialization: form.specialization,
         address: form.address,
+        bio: form.contact_name ? `Contact: ${form.contact_name}` : undefined,
         subscriptionTier: 'silver',
       };
       const result = await register(payload);
@@ -529,10 +531,10 @@ export default function LabPartner() {
           <Box sx={{ textAlign: 'center', mb: 4 }}>
             <ScienceIcon sx={{ fontSize: 48, color: PURPLE, mb: 1 }} />
             <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1 }}>
-              Lab Partner Portal
+              {t('lab.portal.title')}
             </Typography>
             <Typography sx={{ color: GRAY }}>
-              Sign in to your lab dashboard or register a new lab.
+              {t('lab.portal.sub')}
             </Typography>
           </Box>
 
@@ -550,8 +552,8 @@ export default function LabPartner() {
                 '& .MuiTabs-indicator': { bgcolor: PURPLE, height: 3 },
               }}
             >
-              <Tab label="Sign In" />
-              <Tab label="Register Your Lab" />
+              <Tab label={t('lab.portal.tabSignin')} />
+              <Tab label={t('lab.portal.tabRegister')} />
             </Tabs>
           </Box>
 
@@ -562,14 +564,14 @@ export default function LabPartner() {
               <Box component="form" onSubmit={handleLogin}>
                 <TextField
                   fullWidth required margin="normal"
-                  label="Email Address" type="email"
+                  label={t('lab.portal.email')} type="email"
                   autoComplete="email" autoFocus
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                 />
                 <TextField
                   fullWidth required margin="normal"
-                  label="Password"
+                  label={t('lab.portal.password')}
                   type={showLoginPwd ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={loginPassword}
@@ -589,14 +591,14 @@ export default function LabPartner() {
                   disabled={loginLoading}
                   sx={{ mt: 3, mb: 2, bgcolor: PURPLE, fontWeight: 700, borderRadius: 2, py: 1.5, '&:hover': { bgcolor: PURPLE_DARK } }}
                 >
-                  {loginLoading ? <CircularProgress size={22} color="inherit" /> : 'Sign In to Lab Dashboard'}
+                  {loginLoading ? <CircularProgress size={22} color="inherit" /> : t('lab.portal.signinBtn')}
                 </Button>
                 <Typography variant="body2" sx={{ textAlign: 'center', color: GRAY }}>
-                  Don't have an account?{' '}
+                  {t('lab.portal.noAccount')}{' '}
                   <Box component="span" onClick={() => setActiveTab(1)}
                     sx={{ color: PURPLE, fontWeight: 700, cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
                   >
-                    Register your lab
+                    {t('lab.portal.registerLink')}
                   </Box>
                 </Typography>
               </Box>
@@ -797,11 +799,10 @@ export default function LabPartner() {
       <Box sx={{ bgcolor: NAVY, color: '#fff', py: { xs: 6, md: 8 }, textAlign: 'center', px: 2 }}>
         <CloudUploadIcon sx={{ fontSize: 48, color: PURPLE_LIGHT, mb: 2 }} />
         <Typography variant="h4" sx={{ fontWeight: 700, mb: 2 }}>
-          Start Digitising Your Lab Today
+          {t('lab.cta.title')}
         </Typography>
         <Typography sx={{ opacity: 0.8, mb: 4, maxWidth: 520, mx: 'auto' }}>
-          Join hundreds of diagnostic labs already connected to GeoMedico's healthcare network.
-          Setup takes less than a day — zero infrastructure changes required.
+          {t('lab.cta.sub')}
         </Typography>
         <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
           <Button
@@ -809,14 +810,14 @@ export default function LabPartner() {
             onClick={() => document.getElementById('lab-register-form')?.scrollIntoView({ behavior: 'smooth' })}
             sx={{ bgcolor: PURPLE, fontWeight: 700, px: 5, borderRadius: 2, '&:hover': { bgcolor: PURPLE_DARK } }}
           >
-            Get Started
+            {t('lab.cta.getStarted')}
           </Button>
           <Button
             variant="outlined" size="large"
             onClick={() => navigate('/request-demo')}
             sx={{ borderColor: 'rgba(255,255,255,0.5)', color: '#fff', px: 5, borderRadius: 2, '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.08)' } }}
           >
-            Book a Demo
+            {t('lab.cta.bookDemo')}
           </Button>
         </Box>
       </Box>

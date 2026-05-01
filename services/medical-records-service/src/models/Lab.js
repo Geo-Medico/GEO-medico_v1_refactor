@@ -22,11 +22,17 @@ class LabModel {
         u.email
       ) AS patient_name,
       lp.name AS assigned_lab_provider_name,
-      a.appointment_id AS appointment_number
+      a.appointment_id AS appointment_number,
+      dp.name AS doctor_name,
+      dept.name AS department_name,
+      hp.name AS hospital_name
     FROM labs l
     LEFT JOIN users u ON u.id = l.patient_id
     LEFT JOIN providers lp ON lp.id = l.assigned_lab_provider_id
     LEFT JOIN appointments a ON a.id = l.appointment_id
+    LEFT JOIN providers dp ON dp.id = l.doctor_id
+    LEFT JOIN departments dept ON dept.id = a.department_id
+    LEFT JOIN providers hp ON hp.id = a.hospital_id
     WHERE 1=1`;
     const values = [];
     let idx = 1;
@@ -158,6 +164,17 @@ class LabModel {
       status:                'status',
       notes:                 'notes',
       assignedLabProviderId: 'assigned_lab_provider_id',
+      // lab module v2 additions
+      labOrderId:            'lab_order_id',
+      priority:              'priority',
+      interpretation:        'interpretation',
+      resultValue:           'result_value',
+      rangeLow:              'range_low',
+      rangeHigh:             'range_high',
+      // dynamic fields & cost
+      testMasterId:          'test_master_id',
+      typeData:              'type_data',
+      cost:                  'cost',
     };
 
     Object.entries(map).forEach(([key, column]) => {
@@ -177,15 +194,17 @@ class LabModel {
     return normalizeLabRow(res.rows[0]) || null;
   }
 
-  static async create({ medicalRecordId, patientId, providerId, appointmentId, visitDate, name, result, units, normalRange, status, notes, assignedLabProviderId }) {
+  static async create({ medicalRecordId, patientId, providerId, appointmentId, visitDate, name, result, units, normalRange, status, notes, assignedLabProviderId, testMasterId, typeData, cost }) {
     // Only assign to a lab when explicitly requested; null means unassigned (no random pick).
     const labProviderId = assignedLabProviderId || null;
 
     const res = await pool.query(
       `INSERT INTO labs
          (medical_record_id, patient_id, doctor_id, appointment_id, visit_date,
-          name, result, units, normal_range, status, notes, assigned_lab_provider_id, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+          name, result, units, normal_range, status, notes, assigned_lab_provider_id,
+          test_master_id, type_data, cost,
+          created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
        RETURNING *`,
       [
         medicalRecordId || null,
@@ -200,6 +219,9 @@ class LabModel {
         status || 'ordered',
         notes || null,
         labProviderId,
+        testMasterId || null,
+        typeData && typeof typeData === 'object' ? JSON.stringify(typeData) : null,
+        cost != null ? parseFloat(cost) : null,
       ]
     );
     return normalizeLabRow(res.rows[0]);

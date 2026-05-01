@@ -854,6 +854,7 @@ const HospitalAdmin = () => {
                               value={p.department_id || p.departmentId || ''}
                               onChange={(e) => handleStaffDepartmentChange(p.id, e.target.value)}
                               SelectProps={{ displayEmpty: true }}
+                              inputProps={{ name: `doctor-dept-${p.id}` }}
                               sx={{ minWidth: 150 }}
                             >
                               <MenuItem value="">{t('hospitalAdmin.unassigned')}</MenuItem>
@@ -880,6 +881,7 @@ const HospitalAdmin = () => {
                                 label="Department"
                                 value={row.deptId}
                                 onChange={(e) => updateDeptRow(key, row.id, 'deptId', e.target.value)}
+                                inputProps={{ name: `doctor-extra-dept-${row.id}` }}
                                 sx={{ minWidth: 160 }}
                               >
                                 <MenuItem value="">— Select dept —</MenuItem>
@@ -891,6 +893,7 @@ const HospitalAdmin = () => {
                                 type="date" size="small" label="Date"
                                 value={row.date}
                                 onChange={(e) => updateDeptRow(key, row.id, 'date', e.target.value)}
+                                inputProps={{ name: `doctor-extra-date-${row.id}` }}
                                 InputLabelProps={{ shrink: true }}
                                 sx={{ width: 155 }}
                               />
@@ -898,6 +901,7 @@ const HospitalAdmin = () => {
                                 type="time" size="small" label="Start time"
                                 value={row.startTime}
                                 onChange={(e) => updateDeptRow(key, row.id, 'startTime', e.target.value)}
+                                inputProps={{ name: `doctor-extra-start-${row.id}` }}
                                 InputLabelProps={{ shrink: true }}
                                 sx={{ width: 120 }}
                               />
@@ -905,6 +909,7 @@ const HospitalAdmin = () => {
                                 type="time" size="small" label="End time"
                                 value={row.endTime}
                                 onChange={(e) => updateDeptRow(key, row.id, 'endTime', e.target.value)}
+                                inputProps={{ name: `doctor-extra-end-${row.id}` }}
                                 InputLabelProps={{ shrink: true }}
                                 sx={{ width: 120 }}
                               />
@@ -944,6 +949,7 @@ const HospitalAdmin = () => {
                             value={n.department_id || ''}
                             onChange={(e) => handleNurseDepartmentChange(n.nurse_id, e.target.value)}
                             SelectProps={{ displayEmpty: true }}
+                            inputProps={{ name: `nurse-dept-${n.nurse_id}` }}
                             sx={{ minWidth: 150 }}
                           >
                             <MenuItem value="">{t('hospitalAdmin.unassigned')}</MenuItem>
@@ -970,6 +976,7 @@ const HospitalAdmin = () => {
                               label="Department"
                               value={row.deptId}
                               onChange={(e) => updateDeptRow(key, row.id, 'deptId', e.target.value)}
+                              inputProps={{ name: `nurse-extra-dept-${row.id}` }}
                               sx={{ minWidth: 160 }}
                             >
                               <MenuItem value="">— Select dept —</MenuItem>
@@ -981,6 +988,7 @@ const HospitalAdmin = () => {
                               type="date" size="small" label="Date"
                               value={row.date}
                               onChange={(e) => updateDeptRow(key, row.id, 'date', e.target.value)}
+                              inputProps={{ name: `nurse-extra-date-${row.id}` }}
                               InputLabelProps={{ shrink: true }}
                               sx={{ width: 155 }}
                             />
@@ -988,6 +996,7 @@ const HospitalAdmin = () => {
                               type="time" size="small" label="Start time"
                               value={row.startTime}
                               onChange={(e) => updateDeptRow(key, row.id, 'startTime', e.target.value)}
+                              inputProps={{ name: `nurse-extra-start-${row.id}` }}
                               InputLabelProps={{ shrink: true }}
                               sx={{ width: 120 }}
                             />
@@ -995,6 +1004,7 @@ const HospitalAdmin = () => {
                               type="time" size="small" label="End time"
                               value={row.endTime}
                               onChange={(e) => updateDeptRow(key, row.id, 'endTime', e.target.value)}
+                              inputProps={{ name: `nurse-extra-end-${row.id}` }}
                               InputLabelProps={{ shrink: true }}
                               sx={{ width: 120 }}
                             />
@@ -1037,6 +1047,8 @@ const HospitalAdmin = () => {
 
           {/* search */}
           <TextField
+            id="admin-dept-search"
+            name="dept-search"
             size="small"
             placeholder="Search departments…"
             value={selectedDeptId}
@@ -1137,7 +1149,7 @@ const HospitalAdmin = () => {
           )}
 
           {/* Expiry alerts */}
-          {billingData.filter((d) => d.subscription_expiry && new Date(d.subscription_expiry) <= new Date(Date.now() + 30 * 86400000)).map((d) => (
+          {billingData.filter((d) => d.subscription_expiry && new Date(d.subscription_expiry) <= new Date(Date.now() + 7 * 86400000)).map((d) => (
             <Alert key={d.department_id} severity="warning" sx={{ mb: 1 }}>
               ⚠ <strong>{d.department_name}</strong> — {d.plan_name || d.plan_tier || 'Subscription'} expires on{' '}
               {new Date(d.subscription_expiry).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -1223,29 +1235,35 @@ const HospitalAdmin = () => {
               <>
                 <TextField
                   select
+                  id="admin-subscribe-plan-tier"
                   label="Plan Tier"
                   size="small"
                   fullWidth
+                  SelectProps={{ native: true }}
                   value={subscribeDialog.selectedTier}
                   onChange={(e) => setSubscribeDialog((p) => ({ ...p, selectedTier: e.target.value }))}
+                  inputProps={{ name: 'plan-tier' }}
                 >
                   {subscribeDialog.plans.map((p) => (
-                    <MenuItem key={p.plan_tier} value={p.plan_tier}>
+                    <option key={p.plan_tier} value={p.plan_tier}>
                       {p.plan_name} — ₹{Number(p.monthly_fee).toLocaleString('en-IN')}/mo
-                    </MenuItem>
+                    </option>
                   ))}
                 </TextField>
                 <TextField
                   select
+                  id="admin-subscribe-billing-cycle"
                   label="Billing Cycle"
                   size="small"
                   fullWidth
+                  SelectProps={{ native: true }}
                   value={subscribeDialog.billingCycle}
                   onChange={(e) => setSubscribeDialog((p) => ({ ...p, billingCycle: e.target.value }))}
+                  inputProps={{ name: 'billing-cycle' }}
                 >
-                  <MenuItem value="MONTHLY">Monthly</MenuItem>
-                  <MenuItem value="QUARTERLY">Quarterly (3 months)</MenuItem>
-                  <MenuItem value="YEARLY">Yearly (save ~17%)</MenuItem>
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="QUARTERLY">Quarterly (3 months)</option>
+                  <option value="YEARLY">Yearly (save ~17%)</option>
                 </TextField>
                 {subscribeDialog.plans.length > 0 && (() => {
                   const sel = subscribeDialog.plans.find((p) => p.plan_tier === subscribeDialog.selectedTier);

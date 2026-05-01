@@ -39,7 +39,7 @@ import { useAuth } from '../context/AuthContext';
 const APPT_TYPES = ['consultation', 'follow-up', 'telehealth', 'video-consultation', 'emergency', 'procedure'];
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-export default function BookAppointmentDialog({ open, onClose, patientId, onBooked }) {
+export default function BookAppointmentDialog({ open, onClose, patientId, onBooked, carePlanId = null, carePlanDoctors = null, initialDoctor = null, carePlanLabId = null, carePlanLabName = null }) {
   const { user } = useAuth();
   const isPatient = user?.role === 'patient';
 
@@ -86,13 +86,42 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
   const [submitting, setSubmitting] = useState(false);
   const [bookStatus, setBookStatus] = useState({ type: '', message: '' });
 
+  // ── Duplicate appointment warning ────────────────────────────────────────────
+  const [dupWarning, setDupWarning] = useState(null); // { doctorName, source, date } | null
+  const [pendingBook, setPendingBook] = useState(false); // true when user confirmed dup
+
   // ── Init ─────────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!open) return;
     // Reset on open
-    setStep(0);
-    setSelectedDoctor(null);
     setSelectedDate(null);
+    setSlots([]);
+    setSelectedSlot(null);
+    setBookStatus({ type: '', message: '' });
+    setApptType('consultation');
+    setApptReason('');
+    setCalMonth(new Date());
+    setWalkinPatient(null);
+    setWalkinPatientId(null);
+
+    if (carePlanDoctors !== null) {
+      // Care plan mode: use the provided doctor list, lock to direct, auto-advance if doctor pre-selected
+      setAllDoctors(carePlanDoctors);
+      setMode('direct');
+      if (initialDoctor) {
+        setSelectedDoctor(initialDoctor);
+        setStep(1);
+      } else {
+        setSelectedDoctor(null);
+        setStep(0);
+      }
+    } else {
+      setStep(0);
+      setSelectedDoctor(null);
+      if (mode === 'direct') fetchAllDoctors();
+      else if (mode === 'hospital') fetchHospitals();
+      else if (mode === 'video') { fetchAllDoctors(); fetchOnlineDoctors(); }
+    }
     setSlots([]);
     setSelectedSlot(null);
     setBookStatus({ type: '', message: '' });
@@ -107,7 +136,7 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || carePlanDoctors !== null) return;
     setSelectedDoctor(null);
     setSelectedDate(null);
     setSlots([]);
@@ -217,22 +246,65 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
 
   const dayDisabled = (day) => isBefore(day, today) || isWeekend(day);
 
+  const SOURCE_LABEL = (src) => {
+    if (!src) return 'direct booking';
+    if (src === 'careplan') return 'a Care Plan';
+    if (src === 'hospital') return 'a Hospital / Department';
+    if (src === 'video') return 'Video Consultation';
+    return 'direct booking';
+  };
+
   // ── Booking submit ────────────────────────────────────────────────────────────
   const handleBook = async () => {
     if (!selectedDoctor || !selectedSlot) return;
+
+    const effectivePatientId = (mode === 'hospital' && walkinPatientId) ? Number(walkinPatientId) : Number(patientId);
+
+    // Check for existing active appointments with same doctor + patient
+    if (!pendingBook) {
+      try {
+        const { data } = await api.get('/appointments', {
+          params: { patientId: effectivePatientId, providerId: Number(selectedDoctor.id) },
+        });
+        const existing = (data.appointments || []).find(
+          (a) => !['cancelled', 'completed', 'served', 'no-show', 'discharged', 'rejected'].includes(a.status)
+        );
+        if (existing) {
+          const dateStr = existing.appointment_date
+            ? new Date(existing.appointment_date).toLocaleDateString('en-US', { dateStyle: 'medium' })
+            : 'TBD';
+          setDupWarning({
+            doctorName: selectedDoctor.name || `Doctor ${selectedDoctor.id}`,
+            source: SOURCE_LABEL(existing.appointment_source),
+            date: dateStr,
+          });
+          return;
+        }
+      } catch (_) {
+        // If check fails, proceed with booking anyway
+      }
+    }
+
+    setPendingBook(false);
     setSubmitting(true);
     setBookStatus({ type: '', message: '' });
     try {
-      const effectivePatientId = (mode === 'hospital' && walkinPatientId) ? Number(walkinPatientId) : Number(patientId);
+      // Build notes — append care plan lab hint if provided
+      const labNote = carePlanLabName ? `\n[Care Plan Lab: ${carePlanLabName}]` : '';
+      const finalNotes = carePlanId ? `[Care Plan #${carePlanId}]${labNote}` : undefined;
       await api.post('/appointments', {
         patientId: effectivePatientId,
         providerId: Number(selectedDoctor.id),
         appointmentDate: selectedSlot.isoTime,
-        type: apptType,
+        type: mode === 'video' ? 'video-consultation' : apptType,
         reason: apptReason,
+        notes: finalNotes,
         status: 'pending',
+        appointmentSource: carePlanId ? 'careplan' : (mode === 'video' ? 'video' : mode === 'hospital' ? 'hospital' : 'direct'),
         ...(mode === 'hospital' && deptId ? { departmentId: Number(deptId) } : {}),
         ...(mode === 'hospital' && hospitalId ? { hospitalId: Number(hospitalId) } : {}),
+        ...(carePlanId ? { carePlanId: Number(carePlanId) } : {}),
+        ...(carePlanLabId ? { carePlanLabId: Number(carePlanLabId) } : {}),
       });
       setBookStatus({ type: 'success', message: 'Appointment request sent! Awaiting doctor approval.' });
       onBooked && onBooked();
@@ -272,10 +344,52 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
     return label;
   };
 
+  // ── Duplicate warning dialog ──────────────────────────────────────────────────
+  const dupDialog = dupWarning && (
+    <Dialog open onClose={() => setDupWarning(null)} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ fontWeight: 700 }}>Appointment Already Exists</DialogTitle>
+      <DialogContent>
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          You already have an active appointment with <strong>{dupWarning.doctorName}</strong> booked
+          on <strong>{dupWarning.date}</strong> through <strong>{dupWarning.source}</strong>.
+        </Alert>
+        <Typography variant="body2">
+          Do you still want to book another appointment? You will be asked to choose a different time slot.
+        </Typography>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setDupWarning(null)} color="inherit">No, Cancel</Button>
+        <Button
+          variant="contained"
+          color="warning"
+          onClick={() => {
+            setDupWarning(null);
+            setPendingBook(true);
+            // Clear the selected slot so the user picks a new one
+            setSelectedSlot(null);
+            setStep(1);
+          }}
+        >
+          Yes, Pick a Different Slot
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth PaperProps={{ sx: { minHeight: 560 } }}>
+    <>
+      {dupDialog}
+      <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth PaperProps={{ sx: { minHeight: 560 } }}>
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" fontWeight={700}>Book Appointment</Typography>
+        <Typography variant="h6" fontWeight={700}>
+          Book Appointment{carePlanId ? ' · Via Care Plan' : ''}
+        </Typography>
+        {carePlanId && (
+          <Typography variant="caption" color="primary" fontWeight={600}>
+            Booking through care plan #{carePlanId}
+            {carePlanLabName ? ` · Lab: ${carePlanLabName}` : ''}
+          </Typography>
+        )}
         <Stepper activeStep={step} sx={{ mt: 1.5 }} alternativeLabel>
           {steps.map((label) => (
             <Step key={label}><StepLabel>{label}</StepLabel></Step>
@@ -287,23 +401,26 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
         {/* ── STEP 0: Select Doctor ───────────────────────────────────────── */}
         {step === 0 && (
           <Stack spacing={2}>
-            <ToggleButtonGroup
-              value={mode}
-              exclusive
-              onChange={(_, v) => v && setMode(v)}
-              size="small"
-              fullWidth
-            >
-              <ToggleButton value="direct" sx={{ gap: 1 }}>
-                <PersonIcon fontSize="small" /> Direct Doctor
-              </ToggleButton>
-              <ToggleButton value="hospital" sx={{ gap: 1 }}>
-                <LocalHospitalIcon fontSize="small" /> Via Hospital & Department
-              </ToggleButton>
-              <ToggleButton value="video" sx={{ gap: 1, color: mode === 'video' ? 'success.main' : undefined }}>
-                <VideocamIcon fontSize="small" /> Video Consultation
-              </ToggleButton>
-            </ToggleButtonGroup>
+            {/* Hide mode toggle in care plan mode */}
+            {!carePlanDoctors && (
+              <ToggleButtonGroup
+                value={mode}
+                exclusive
+                onChange={(_, v) => v && setMode(v)}
+                size="small"
+                fullWidth
+              >
+                <ToggleButton value="direct" sx={{ gap: 1 }}>
+                  <PersonIcon fontSize="small" /> Direct Doctor
+                </ToggleButton>
+                <ToggleButton value="hospital" sx={{ gap: 1 }}>
+                  <LocalHospitalIcon fontSize="small" /> Via Hospital &amp; Department
+                </ToggleButton>
+                <ToggleButton value="video" sx={{ gap: 1, color: mode === 'video' ? 'success.main' : undefined }}>
+                  <VideocamIcon fontSize="small" /> Video Consultation
+                </ToggleButton>
+              </ToggleButtonGroup>
+            )}
 
             {/* Hospital cascade */}
             {mode === 'hospital' && (
@@ -690,5 +807,6 @@ export default function BookAppointmentDialog({ open, onClose, patientId, onBook
         </Box>
       </DialogActions>
     </Dialog>
+    </>
   );
 }

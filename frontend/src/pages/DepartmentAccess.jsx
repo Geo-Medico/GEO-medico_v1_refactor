@@ -26,6 +26,7 @@ import {
 import api from '../utils/api';
 import deptApi from '../utils/deptApi';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 
 // ── colour palette ────────────────────────────────────────────────────────
 const INDIGO      = '#303F9F';
@@ -41,56 +42,39 @@ const CORAL       = '#FF6B6B';
 const AMBER       = '#E65100';
 const toSlug = (name) => (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-// ── static data (no translation needed for staff portal) ─────────────────
-const WORKFLOW_STEPS = [
-  {
-    label: 'Select Your Hospital & Department',
-    icon: <LocalHospitalIcon sx={{ color: INDIGO }} />,
-    description: 'Pick the registered hospital and department you work in. GEO immediately loads your department\'s patient queue, appointments, and settings.',
-  },
-  {
-    label: 'Sign In or Self-Onboard',
-    icon: <SecurityIcon sx={{ color: INDIGO }} />,
-    description: 'Use your existing department credentials or register a new staff account in seconds — no IT ticket required. Credentials are scoped to your department only.',
-  },
-  {
-    label: 'Manage Your Queue & Appointments',
-    icon: <EventNoteIcon sx={{ color: TEAL }} />,
-    description: 'View today\'s confirmed, pending and walk-in patients. Assign beds, update appointment status, and send real-time notifications to nursing staff.',
-  },
-  {
-    label: 'Update Records & Handover',
-    icon: <AssignmentIcon sx={{ color: INDIGO }} />,
-    description: 'Complete patient encounter notes, update bed occupancy, and hand over to the next shift — all from the same portal, with a full audit trail.',
-  },
-];
-
-const FEATURES = [
-  { icon: <EventNoteIcon sx={{ fontSize: 36, color: INDIGO }} />,    title: 'Live Appointment Queue',       desc: 'See every appointment for your department in real-time — status, priority, wait time, and assigned doctor at a glance.' },
-  { icon: <BedIcon sx={{ fontSize: 36, color: TEAL }} />,            title: 'Bed & Ward Management',        desc: 'Track bed occupancy across your ward. Assign, discharge, and transfer patients without calls to the central desk.' },
-  { icon: <NotificationsIcon sx={{ fontSize: 36, color: CORAL }} />, title: 'Instant Staff Alerts',         desc: 'Send push and SMS alerts to nursing staff when a patient arrives, is ready for discharge, or needs urgent attention.' },
-  { icon: <AssignmentIcon sx={{ fontSize: 36, color: PURPLE }} />,   title: 'Encounter Notes & History',    desc: 'Nurses and front-desk staff can add triage notes, vital signs, and handover summaries that sync with the patient record.' },
-  { icon: <ScheduleIcon sx={{ fontSize: 36, color: AMBER }} />,      title: 'Shift-Based Access Control',   desc: 'Staff credentials are time-scoped. Off-duty staff cannot access patient data — reducing risk and meeting compliance requirements.' },
-  { icon: <DashboardIcon sx={{ fontSize: 36, color: '#2E7D32' }} />, title: 'Department Analytics',         desc: 'End-of-day summaries: patients seen, average wait time, bed utilisation, and doctor throughput — available instantly at shift end.' },
-];
-
-const TESTIMONIALS = [
-  {
-    name: 'Sr. Meena Pillai',
-    role: 'Head Nurse, Cardiology Dept — Amrita Hospital, Kochi',
-    avatar: 'MP',
-    quote: 'Before GEO, shift handovers took 20 minutes of going through paper registers. Now I open the department portal, see yesterday\'s pending tasks, and brief the new shift in 3 minutes flat.',
-  },
-  {
-    name: 'Ramesh Nair',
-    role: 'Front Desk Coordinator, Orthopedics — Manipal Hospital',
-    avatar: 'RN',
-    quote: 'Sending appointment confirmations used to mean calling each patient. With GEO notifications it\'s one click. Our no-show rate dropped by half in the first month.',
-  },
+// static avatars/names stay hardcoded
+const TESTIMONIALS_META = [
+  { name: 'Sr. Meena Pillai', role: 'Head Nurse, Cardiology Dept — Amrita Hospital, Kochi', avatar: 'MP', quoteKey: 'dept.tm0.quote' },
+  { name: 'Ramesh Nair',      role: 'Front Desk Coordinator, Orthopedics — Manipal Hospital', avatar: 'RN', quoteKey: 'dept.tm1.quote' },
 ];
 
 const DepartmentAccess = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+
+  const WORKFLOW_STEPS = [
+    { label: t('dept.step0.label'), icon: <LocalHospitalIcon sx={{ color: INDIGO }} />, description: t('dept.step0.desc') },
+    { label: t('dept.step1.label'), icon: <SecurityIcon sx={{ color: INDIGO }} />,      description: t('dept.step1.desc') },
+    { label: t('dept.step2.label'), icon: <EventNoteIcon sx={{ color: TEAL }} />,       description: t('dept.step2.desc') },
+    { label: t('dept.step3.label'), icon: <AssignmentIcon sx={{ color: INDIGO }} />,    description: t('dept.step3.desc') },
+  ];
+
+  const FEATURES = [
+    { icon: <EventNoteIcon sx={{ fontSize: 36, color: INDIGO }} />,    title: t('dept.feat0.title'), desc: t('dept.feat0.desc') },
+    { icon: <BedIcon sx={{ fontSize: 36, color: TEAL }} />,            title: t('dept.feat1.title'), desc: t('dept.feat1.desc') },
+    { icon: <NotificationsIcon sx={{ fontSize: 36, color: CORAL }} />, title: t('dept.feat2.title'), desc: t('dept.feat2.desc') },
+    { icon: <AssignmentIcon sx={{ fontSize: 36, color: PURPLE }} />,   title: t('dept.feat3.title'), desc: t('dept.feat3.desc') },
+    { icon: <ScheduleIcon sx={{ fontSize: 36, color: AMBER }} />,      title: t('dept.feat4.title'), desc: t('dept.feat4.desc') },
+    { icon: <DashboardIcon sx={{ fontSize: 36, color: '#2E7D32' }} />, title: t('dept.feat5.title'), desc: t('dept.feat5.desc') },
+  ];
+
+  const SHIFT_ITEMS = [
+    { time: '07:00', action: t('dept.shift0.action'), detail: t('dept.shift0.detail'), color: INDIGO },
+    { time: '07:05', action: t('dept.shift1.action'), detail: t('dept.shift1.detail'), color: TEAL },
+    { time: '07:30', action: t('dept.shift2.action'), detail: t('dept.shift2.detail'), color: PURPLE },
+    { time: '09:00', action: t('dept.shift3.action'), detail: t('dept.shift3.detail'), color: AMBER },
+    { time: '14:30', action: t('dept.shift4.action'), detail: t('dept.shift4.detail'), color: '#2E7D32' },
+  ];
 
   // ── department selector state ─────────────────────────────────────────
   const [hospitals, setHospitals] = useState([]);
@@ -227,20 +211,20 @@ const DepartmentAccess = () => {
           <Grid container spacing={6} alignItems="center">
             <Grid item xs={12} md={7}>
               <Chip
-                label="For Hospital Department Staff"
+                label={t('dept.hero.tag')}
                 sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, mb: 2 }}
               />
               <Typography
                 variant="h2"
                 sx={{ fontWeight: 800, mb: 2, fontSize: { xs: '2rem', md: '3rem' }, lineHeight: 1.2 }}
               >
-                Your Department, Your Command Centre
+                {t('dept.hero.title')}
               </Typography>
               <Typography
                 variant="h6"
                 sx={{ color: 'rgba(255,255,255,0.85)', mb: 4, fontWeight: 400, lineHeight: 1.7, maxWidth: 560 }}
               >
-                Manage your ward's patient queue, bed occupancy, staff assignments, and shift handovers — all from a single secure department portal designed for nurses, coordinators, and department heads.
+                {t('dept.hero.sub')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
                 <Button
@@ -249,7 +233,7 @@ const DepartmentAccess = () => {
                   onClick={() => { setTab(1); document.getElementById('dept-auth-form')?.scrollIntoView({ behavior: 'smooth' }); }}
                   sx={{ bgcolor: '#fff', color: INDIGO_DARK, fontWeight: 700, borderRadius: 2, px: 4, '&:hover': { bgcolor: INDIGO_LIGHT } }}
                 >
-                  Self-Onboard Your Department
+                  {t('dept.hero.cta')}
                 </Button>
                 <Button
                   variant="outlined"
@@ -257,7 +241,7 @@ const DepartmentAccess = () => {
                   onClick={() => { setTab(0); document.getElementById('dept-auth-form')?.scrollIntoView({ behavior: 'smooth' }); }}
                   sx={{ borderColor: 'rgba(255,255,255,0.6)', color: '#fff', fontWeight: 600, borderRadius: 2, px: 4, '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.1)' } }}
                 >
-                  Sign In to Portal
+                  {t('dept.hero.signin')}
                 </Button>
               </Box>
             </Grid>
@@ -266,10 +250,10 @@ const DepartmentAccess = () => {
             <Grid item xs={12} md={5}>
               <Grid container spacing={2}>
                 {[
-                  { value: 'Live',    label: 'Patient queue updates' },
-                  { value: '100%',    label: 'Paperless shift handovers' },
-                  { value: '1-click', label: 'Staff alert notifications' },
-                  { value: 'Zero',    label: 'Separate login systems' },
+                  { value: t('dept.stat0.value'), label: t('dept.stat0.label') },
+                  { value: t('dept.stat1.value'), label: t('dept.stat1.label') },
+                  { value: t('dept.stat2.value'), label: t('dept.stat2.label') },
+                  { value: t('dept.stat3.value'), label: t('dept.stat3.label') },
                 ].map((s) => (
                   <Grid item xs={6} key={s.label}>
                     <Paper
@@ -290,10 +274,10 @@ const DepartmentAccess = () => {
       {/* ── HOW IT WORKS ──────────────────────────────────────────────────── */}
       <Container maxWidth="md" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-          How Department Access Works
+          {t('dept.workflow.title')}
         </Typography>
         <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-          From first login to end-of-shift report — every step is designed for busy clinical staff.
+          {t('dept.workflow.sub')}
         </Typography>
 
         <Grid container spacing={4} alignItems="flex-start">
@@ -328,15 +312,9 @@ const DepartmentAccess = () => {
           <Grid item xs={12} md={6}>
             <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: `1.5px solid ${INDIGO_LIGHT}`, bgcolor: '#fff' }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 700, color: NAVY, mb: 2 }}>
-                A Typical Shift Morning
+                {t('dept.shiftCard.title')}
               </Typography>
-              {[
-                { time: '07:00', action: 'Signed into Cardiology portal', detail: 'Instantly see 12 patients in queue', color: INDIGO },
-                { time: '07:05', action: 'Reviewed overnight handover notes', detail: '3 flagged patients need follow-up', color: TEAL },
-                { time: '07:30', action: 'Assigned beds to 2 new admissions', detail: 'Bed map updated in real-time', color: PURPLE },
-                { time: '09:00', action: 'Sent alert: Dr. Sharma running 15 min late', detail: 'All 5 queued patients notified instantly', color: AMBER },
-                { time: '14:30', action: 'Completed shift handover notes', detail: 'Next shift briefed in under 3 minutes', color: '#2E7D32' },
-              ].map((item) => (
+              {SHIFT_ITEMS.map((item) => (
                 <Box key={item.time} sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'flex-start' }}>
                   <Box
                     sx={{
@@ -365,10 +343,10 @@ const DepartmentAccess = () => {
       <Box sx={{ bgcolor: '#fff', py: { xs: 6, md: 10 } }}>
         <Container maxWidth="lg">
           <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-            Built for Clinical Operations
+            {t('dept.features.title')}
           </Typography>
           <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-            Every feature is shaped around the real work of nurses, coordinators, and department heads.
+            {t('dept.features.sub')}
           </Typography>
           <Grid container spacing={3}>
             {FEATURES.map((f) => (
@@ -396,19 +374,19 @@ const DepartmentAccess = () => {
       {/* ── ECOSYSTEM ─────────────────────────────────────────────────────── */}
       <Container maxWidth="lg" sx={{ py: { xs: 6, md: 10 } }}>
         <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1, textAlign: 'center' }}>
-          Your Department in the GEO Network
+          {t('dept.eco.title')}
         </Typography>
         <Typography sx={{ color: GRAY, textAlign: 'center', mb: 6 }}>
-          The department portal sits at the centre of hospital operations — connecting every patient touch-point.
+          {t('dept.eco.sub')}
         </Typography>
 
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 2 }}>
           {/* sources */}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {[
-              { label: 'Doctors & Consultants', icon: <MedicalServicesIcon />, color: TEAL },
-              { label: 'Hospital Admin',         icon: <ApartmentIcon />,       color: INDIGO },
-              { label: 'Incoming Patients',      icon: <PersonIcon />,          color: CORAL },
+              { label: t('dept.eco.src0'), icon: <MedicalServicesIcon />, color: TEAL },
+              { label: t('dept.eco.src1'), icon: <ApartmentIcon />,       color: INDIGO },
+              { label: t('dept.eco.src2'), icon: <PersonIcon />,          color: CORAL },
             ].map((e) => (
               <Paper key={e.label} elevation={0}
                 sx={{ p: 2, borderRadius: 2, border: `2px solid ${e.color}`, display: 'flex', alignItems: 'center', gap: 1, minWidth: 180 }}
@@ -421,7 +399,7 @@ const DepartmentAccess = () => {
 
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', px: 1 }}>
             <ArrowForwardIcon sx={{ color: GRAY, fontSize: 32 }} />
-            <Typography variant="caption" sx={{ color: GRAY }}>feeds into</Typography>
+            <Typography variant="caption" sx={{ color: GRAY }}>{t('dept.eco.feedsInto')}</Typography>
           </Box>
 
           {/* dept hub */}
@@ -435,21 +413,21 @@ const DepartmentAccess = () => {
           >
             <GroupsIcon sx={{ fontSize: 40, color: INDIGO, mb: 0.5 }} />
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: INDIGO_DARK }}>
-              Department Portal
+              {t('dept.eco.hub')}
             </Typography>
           </Paper>
 
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', px: 1 }}>
             <ArrowForwardIcon sx={{ color: GRAY, fontSize: 32 }} />
-            <Typography variant="caption" sx={{ color: GRAY }}>delivers</Typography>
+            <Typography variant="caption" sx={{ color: GRAY }}>{t('dept.eco.delivers')}</Typography>
           </Box>
 
           {/* outputs */}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {[
-              { label: 'Live Queue Updates',   icon: <EventNoteIcon />,   color: INDIGO },
-              { label: 'Bed Status Changes',   icon: <BedIcon />,         color: TEAL },
-              { label: 'Staff Notifications',  icon: <NotificationsIcon />, color: PURPLE },
+              { label: t('dept.eco.dest0'), icon: <EventNoteIcon />,     color: INDIGO },
+              { label: t('dept.eco.dest1'), icon: <BedIcon />,           color: TEAL },
+              { label: t('dept.eco.dest2'), icon: <NotificationsIcon />, color: PURPLE },
             ].map((d) => (
               <Paper key={d.label} elevation={0}
                 sx={{ p: 2, borderRadius: 2, border: `2px solid ${d.color}`, display: 'flex', alignItems: 'center', gap: 1, minWidth: 180 }}
@@ -473,14 +451,14 @@ const DepartmentAccess = () => {
       {/* ── TESTIMONIALS ──────────────────────────────────────────────────── */}
       <Container maxWidth="md" sx={{ py: { xs: 6, md: 8 } }}>
         <Typography variant="h5" sx={{ fontWeight: 700, color: NAVY, mb: 5, textAlign: 'center' }}>
-          Trusted by Department Staff Across India
+          {t('dept.trusted')}
         </Typography>
         <Grid container spacing={3}>
-          {TESTIMONIALS.map((tm) => (
+          {TESTIMONIALS_META.map((tm) => (
             <Grid item xs={12} sm={6} key={tm.name}>
               <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid #E8EDF2', height: '100%' }}>
                 <Typography variant="body1" sx={{ color: GRAY, fontStyle: 'italic', mb: 2, lineHeight: 1.7 }}>
-                  "{tm.quote}"
+                  "{t(tm.quoteKey)}"
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                   <Avatar sx={{ bgcolor: INDIGO, width: 40, height: 40, fontWeight: 700, fontSize: '0.85rem' }}>
@@ -505,10 +483,10 @@ const DepartmentAccess = () => {
           <Box sx={{ textAlign: 'center', mb: 4 }}>
             <GroupsIcon sx={{ fontSize: 48, color: INDIGO, mb: 1 }} />
             <Typography variant="h4" sx={{ fontWeight: 700, color: NAVY, mb: 1 }}>
-              Access Your Department Portal
+              {t('dept.form.title')}
             </Typography>
             <Typography variant="body1" sx={{ color: GRAY }}>
-              Select your hospital and department, then sign in or self-onboard below.
+              {t('dept.form.sub')}
             </Typography>
           </Box>
 
@@ -526,7 +504,7 @@ const DepartmentAccess = () => {
                     select required label="Hospital" fullWidth
                     value={hospitalId}
                     onChange={(e) => setHospitalId(e.target.value)}
-                    helperText="Choose the hospital that owns the department"
+                    helperText={t('dept.form.hospHint')}
                   >
                     {sortedHospitals.map((h) => (
                       <MenuItem key={h.id} value={h.id}>
@@ -541,7 +519,7 @@ const DepartmentAccess = () => {
                     disabled={!hospitalId || loadingDeps}
                     value={departmentId}
                     onChange={(e) => setDepartmentId(e.target.value)}
-                    helperText={loadingDeps ? 'Loading departments…' : hospitalId ? 'Choose a department' : 'Select a hospital first'}
+                    helperText={loadingDeps ? t('dept.form.loadingDepts') : hospitalId ? t('dept.form.deptHint') : t('dept.form.deptFirst')}
                   >
                     {sortedDepartments.map((d) => (
                       <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
@@ -557,8 +535,8 @@ const DepartmentAccess = () => {
               sx={{ bgcolor: '#fff', borderBottom: '1px solid #E8EDF2' }}
               TabIndicatorProps={{ style: { backgroundColor: INDIGO, height: 3 } }}
             >
-              <Tab label="Sign In" sx={{ fontWeight: 700, textTransform: 'none', '&.Mui-selected': { color: INDIGO } }} />
-              <Tab label="Self-Onboard (New Staff)" sx={{ fontWeight: 700, textTransform: 'none', '&.Mui-selected': { color: INDIGO } }} />
+              <Tab label={t('dept.form.tabSignin')} sx={{ fontWeight: 700, textTransform: 'none', '&.Mui-selected': { color: INDIGO } }} />
+              <Tab label={t('dept.form.tabRegister')} sx={{ fontWeight: 700, textTransform: 'none', '&.Mui-selected': { color: INDIGO } }} />
             </Tabs>
 
             {/* ── sign-in tab ── */}
@@ -567,14 +545,14 @@ const DepartmentAccess = () => {
                 <Box component="form" onSubmit={handleLogin}>
                   <TextField
                     fullWidth margin="normal" required
-                    label="Email Address" name="email" type="email"
+                    label={t('dept.form.email')} name="email" type="email"
                     autoComplete="email" autoFocus
                     value={loginForm.email}
                     onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
                   />
                   <TextField
                     fullWidth margin="normal" required
-                    label="Password" name="password"
+                    label={t('dept.form.password')} name="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={loginForm.password}
@@ -594,12 +572,12 @@ const DepartmentAccess = () => {
                     disabled={!departmentId || submitting}
                     sx={{ mt: 3, mb: 2, bgcolor: INDIGO, fontWeight: 700, borderRadius: 2, py: 1.5, '&:hover': { bgcolor: INDIGO_DARK } }}
                   >
-                    {submitting ? <CircularProgress size={22} color="inherit" /> : 'Sign In to Portal'}
+                    {submitting ? <CircularProgress size={22} color="inherit" /> : t('dept.form.signinBtn')}
                   </Button>
                   <Typography variant="body2" sx={{ textAlign: 'center', color: GRAY }}>
-                    New to GEO?{' '}
+                    {t('dept.form.noAccount')}{' '}
                     <Box component="span" onClick={() => setTab(1)} sx={{ color: INDIGO, fontWeight: 600, cursor: 'pointer' }}>
-                      Self-onboard here
+                      {t('dept.form.onboardLink')}
                     </Box>
                   </Typography>
                 </Box>
@@ -612,22 +590,22 @@ const DepartmentAccess = () => {
                 <Box component="form" onSubmit={handleRegister}>
                   <TextField
                     fullWidth margin="normal"
-                    label="Your Name (optional)"
+                    label={t('dept.form.name')}
                     value={registerForm.name}
                     onChange={(e) => setRegisterForm({ ...registerForm, name: e.target.value })}
                   />
                   <TextField
                     fullWidth margin="normal" required
-                    label="Email Address" type="email"
+                    label={t('dept.form.email')} type="email"
                     autoComplete="email"
                     value={registerForm.email}
                     onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })}
                   />
                   <TextField
                     fullWidth margin="normal" required
-                    label="Password"
+                    label={t('dept.form.password')}
                     type={showPassword ? 'text' : 'password'}
-                    helperText="Minimum 8 characters"
+                    helperText={t('dept.form.passwordHint')}
                     value={registerForm.password}
                     onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
                     InputProps={{
@@ -645,12 +623,12 @@ const DepartmentAccess = () => {
                     disabled={!departmentId || submitting}
                     sx={{ mt: 3, mb: 2, bgcolor: INDIGO, fontWeight: 700, borderRadius: 2, py: 1.5, '&:hover': { bgcolor: INDIGO_DARK } }}
                   >
-                    {submitting ? <CircularProgress size={22} color="inherit" /> : 'Create Account & Enter Portal'}
+                    {submitting ? <CircularProgress size={22} color="inherit" /> : t('dept.form.submit')}
                   </Button>
                   <Typography variant="body2" sx={{ textAlign: 'center', color: GRAY }}>
-                    Already have credentials?{' '}
+                    {t('dept.form.haveCredentials')}{' '}
                     <Box component="span" onClick={() => setTab(0)} sx={{ color: INDIGO, fontWeight: 600, cursor: 'pointer' }}>
-                      Sign in here
+                      {t('dept.form.signinLink')}
                     </Box>
                   </Typography>
                 </Box>
@@ -660,7 +638,7 @@ const DepartmentAccess = () => {
 
           <Box sx={{ textAlign: 'center', mt: 2 }}>
             <Button variant="text" sx={{ color: GRAY }} onClick={() => navigate('/')}>
-              ← Back to Home
+              {t('dept.form.backHome')}
             </Button>
           </Box>
         </Container>

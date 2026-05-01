@@ -24,6 +24,7 @@ class ProviderModel {
       address,
       city,
       state,
+      country,
       zipCode,
       latitude,
       longitude,
@@ -38,9 +39,9 @@ class ProviderModel {
     const result = await pool.query(
       `INSERT INTO providers 
        (name, type, specialization, license_number, experience_years, consultation_fee, subscription_tier, bio,
-        email, phone, address, city, state, zip_code, 
+        email, phone, address, city, state, country, zip_code, 
         latitude, longitude, operating_hours, services, hospital_id, department_id, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
        RETURNING *`,
       [
         name,
@@ -56,6 +57,7 @@ class ProviderModel {
         address,
         city,
         state,
+        country || null,
         zipCode,
         latitude,
         longitude,
@@ -173,6 +175,7 @@ class ProviderModel {
       address: 'address',
       city: 'city',
       state: 'state',
+      country: 'country',
       zipCode: 'zip_code',
       zip_code: 'zip_code',
       latitude: 'latitude',

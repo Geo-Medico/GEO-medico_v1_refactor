@@ -19,7 +19,7 @@ if (!fetchFn) {
 const app = express();
 const PORT = process.env.API_GATEWAY_PORT || 8088;
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'gemma:2b';
+const OLLAMA_MODEL = 'llava:7b'; // hardcoded — container env may override to wrong model
 const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS || 60000);
 
 // ── Swagger / OpenAPI ──────────────────────────────────────────────────────
@@ -258,6 +258,15 @@ app.use(
 );
 
 app.use(
+  '/api/care-plans',
+  createProxyMiddleware({
+    target: services.user,
+    pathRewrite: { '^/api/care-plans': '/api/care-plans' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
   '/api/demo-requests',
   createProxyMiddleware({
     target: services.user,
@@ -361,6 +370,27 @@ app.use(
   })
 );
 
+// SSE — lab result real-time updates (must be before the general /api/labs proxy)
+app.use(
+  '/api/labs/stream',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/labs/stream': '/api/labs/stream' },
+    changeOrigin: true,
+    proxyTimeout: 0,
+    timeout: 0,
+    onProxyReq: (proxyReq, req) => {
+      if (req.headers.authorization) {
+        proxyReq.setHeader('Authorization', req.headers.authorization);
+      }
+    },
+    onError: (err, req, res) => {
+      console.error('SSE labs proxy error:', err.message);
+      if (!res.headersSent) res.status(503).end();
+    },
+  })
+);
+
 app.use(
   '/api/labs',
   createProxyMiddleware({
@@ -401,10 +431,94 @@ app.use(
 );
 
 app.use(
+  '/api/lab-consent/stream',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-consent/stream': '/api/lab-consent/stream' },
+    changeOrigin: true,
+    proxyTimeout: 0,
+    timeout: 0,
+    onProxyReq: (proxyReq, req) => {
+      if (req.headers.authorization) {
+        proxyReq.setHeader('Authorization', req.headers.authorization);
+      }
+    },
+    onError: (err, req, res) => {
+      console.error('SSE lab-consent proxy error:', err.message);
+      if (!res.headersSent) res.status(503).end();
+    },
+  })
+);
+
+app.use(
+  '/api/lab-consent',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-consent': '/api/lab-consent' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/lab-ratings',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-ratings': '/api/lab-ratings' },
+    ...proxyOptions,
+  })
+);
+
+// Lab module v2 — order lifecycle, test catalogue, packages
+app.use(
+  '/api/lab-orders',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-orders': '/api/lab-orders' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/lab-test-master',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-test-master': '/api/lab-test-master' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/lab-packages',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-packages': '/api/lab-packages' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/lab-trace',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/lab-trace': '/api/lab-trace' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
   '/api/vitals',
   createProxyMiddleware({
     target: services.medicalRecords,
     pathRewrite: { '^/api/vitals': '/api/vitals' },
+    ...proxyOptions,
+  })
+);
+
+app.use(
+  '/api/dicom-analysis',
+  createProxyMiddleware({
+    target: services.medicalRecords,
+    pathRewrite: { '^/api/dicom-analysis': '/api/dicom-analysis' },
     ...proxyOptions,
   })
 );
@@ -658,22 +772,34 @@ app.post('/api/llm/chat', async (req, res) => {
     ? req.body.systemContext
     : '').slice(0, 2000);
 
-  // Use client-provided system prompt (e.g. doctor persona) or fall back to receptionist
+  // Fetch live platform stats from provider-service to ground Abhi's answers in real data
+  let platformStats = '';
+  try {
+    const statsRes = await fetchFn(
+      `${process.env.PROVIDER_SERVICE_URL || 'http://localhost:3002'}/api/providers/public-stats`,
+      { signal: AbortSignal.timeout(3000) }
+    );
+    if (statsRes.ok) {
+      const s = await statsRes.json();
+      platformStats = `\n\nLive GeoMedico platform data (answer factually from this):\n- Registered hospitals: ${s.hospitals ?? 'many'}\n- Registered doctors: ${s.doctors ?? 'many'}`;
+    }
+  } catch (_) { /* non-fatal — Abhi still works without stats */ }
+
+  // Use client-provided system prompt (e.g. Abhi/doctor persona) or fall back to receptionist
   let systemContent;
   if (clientSystemMsg) {
-    systemContent = clientSystemMsg.content.trim().slice(0, 4000);
+    systemContent = clientSystemMsg.content.trim().slice(0, 4000) + platformStats;
     if (contextNote) systemContent += `\n\nContext:\n${contextNote}`;
   } else {
-    systemContent = contextNote
-      ? `${RECEPTIONIST_SYSTEM_PROMPT}\n\nContext for this session:\n${contextNote}`
-      : RECEPTIONIST_SYSTEM_PROMPT;
+    systemContent = RECEPTIONIST_SYSTEM_PROMPT + platformStats;
+    if (contextNote) systemContent += `\n\nContext for this session:\n${contextNote}`;
   }
 
   const payload = {
     model: OLLAMA_MODEL,
     messages: [{ role: 'system', content: systemContent }, ...messages],
     stream: false,
-    options: { temperature: 0.4, num_predict: 70 },
+    options: { temperature: 0.4, num_predict: 200 },
   };
 
   try {

@@ -21,6 +21,7 @@ import ContactMailIcon from '@mui/icons-material/ContactMail';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import api from '../utils/api';
 import { useTranslation } from 'react-i18next';
+import CountryStateCitySelect from '../components/CountryStateCitySelect';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 function StatCard({ icon, label, value, color }) {
@@ -53,19 +54,34 @@ function EditDialog({ open, onClose, title, fields, initialValues, onSave, savin
       </DialogTitle>
       <DialogContent dividers>
         <Grid container spacing={2} sx={{ mt: 0 }}>
-          {fields.map((f) => (
-            <Grid item xs={f.xs || 12} key={f.key}>
-              <TextField
-                label={f.label}
-                fullWidth
-                size="small"
-                type={f.type || 'text'}
-                value={values[f.key] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                inputProps={f.inputProps}
-              />
-            </Grid>
-          ))}
+          {fields.map((f) => {
+            if (f.type === 'location') {
+              return (
+                <Grid item xs={12} key="location">
+                  <CountryStateCitySelect
+                    country={values.country || ''}
+                    state={values.state || ''}
+                    city={values.city || ''}
+                    onChange={(update) => setValues((v) => ({ ...v, ...update }))}
+                  />
+                </Grid>
+              );
+            }
+            return (
+              <Grid item xs={f.xs || 12} key={f.key}>
+                <TextField
+                  label={f.label}
+                  fullWidth
+                  size="small"
+                  type={f.type || 'text'}
+                  value={values[f.key] ?? ''}
+                  placeholder={f.placeholder || ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                  inputProps={f.inputProps}
+                />
+              </Grid>
+            );
+          })}
         </Grid>
       </DialogContent>
       <DialogActions>
@@ -144,6 +160,7 @@ export default function GeoAdmin() {
   const [stats, setStats] = useState(null);
   const [hospitals, setHospitals] = useState([]);
   const [doctors, setDoctors] = useState([]);
+  const [doctorSearch, setDoctorSearch] = useState('');
   const [demoRequests, setDemoRequests] = useState([]);
   const [loading, setLoading] = useState({ stats: true, hospitals: false, doctors: false, demos: false });
   const [editHospital, setEditHospital] = useState(null);  // { provider }
@@ -371,7 +388,7 @@ export default function GeoAdmin() {
                       <TableCell sx={{ fontWeight: 600 }}>{h.name}</TableCell>
                       <TableCell>{h.email || '—'}</TableCell>
                       <TableCell>{h.phone || '—'}</TableCell>
-                      <TableCell>{[h.address, h.city, h.state].filter(Boolean).join(', ') || '—'}</TableCell>
+                      <TableCell>{[h.address, h.city, h.state, h.country].filter(Boolean).join(', ') || '—'}</TableCell>
                       <TableCell>{h.license_number || '—'}</TableCell>
                       <TableCell>
                         <Chip label={h.is_active ? 'Active' : 'Inactive'} size="small"
@@ -401,7 +418,20 @@ export default function GeoAdmin() {
         {/* Tab 2 — Doctors */}
         {tab === 2 && (
           <Box sx={{ p: 0 }}>
-            <Box sx={{ p: 2, display: 'flex', justifyContent: 'flex-end' }}>
+            <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+              <TextField
+                size="small"
+                placeholder="Search by name, hospital or specialization…"
+                value={doctorSearch}
+                onChange={(e) => setDoctorSearch(e.target.value)}
+                sx={{ flex: 1, maxWidth: 420 }}
+              />
+              <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', whiteSpace: 'nowrap' }}>
+                {doctors.filter(d => {
+                  const q = doctorSearch.toLowerCase();
+                  return !q || d.name?.toLowerCase().includes(q) || d.hospital_name?.toLowerCase().includes(q) || d.specialization?.toLowerCase().includes(q);
+                }).length} doctors
+              </Typography>
               <Button size="small" variant="outlined" onClick={loadDoctors} disabled={loading.doctors}>
                 {loading.doctors ? <CircularProgress size={16} /> : t('common.refresh')}
               </Button>
@@ -411,11 +441,11 @@ export default function GeoAdmin() {
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'grey.100' }}>
                     <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.name')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Hospital / Clinic</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.email')}</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.specialization')}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.license')}</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.fee')}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.address')}</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>City / Country</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>{t('geoAdmin.doctor.col.status')}</TableCell>
                     <TableCell sx={{ fontWeight: 700 }} align="right">{t('geoAdmin.doctor.col.actions')}</TableCell>
                   </TableRow>
@@ -427,14 +457,19 @@ export default function GeoAdmin() {
                   {!loading.doctors && doctors.length === 0 && (
                     <TableRow><TableCell colSpan={8} align="center">{t('geoAdmin.doctor.none')}</TableCell></TableRow>
                   )}
-                  {doctors.map((d) => (
+                  {doctors
+                    .filter((d) => {
+                      const q = doctorSearch.toLowerCase();
+                      return !q || d.name?.toLowerCase().includes(q) || d.hospital_name?.toLowerCase().includes(q) || d.specialization?.toLowerCase().includes(q);
+                    })
+                    .map((d) => (
                     <TableRow key={d.id} hover>
-                      <TableCell sx={{ fontWeight: 600 }}>{d.name}</TableCell>
-                      <TableCell>{d.email || '—'}</TableCell>
+                      <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{d.name}</TableCell>
+                      <TableCell sx={{ color: 'primary.main', whiteSpace: 'nowrap' }}>{d.hospital_name || '—'}</TableCell>
+                      <TableCell sx={{ fontSize: 12 }}>{d.email || '—'}</TableCell>
                       <TableCell>{d.specialization || '—'}</TableCell>
-                      <TableCell>{d.license_number || '—'}</TableCell>
-                      <TableCell>{d.consultation_fee ? `₹${d.consultation_fee}` : '—'}</TableCell>
-                      <TableCell>{[d.address, d.city, d.state].filter(Boolean).join(', ') || '—'}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{d.consultation_fee ? `₹${d.consultation_fee}` : '—'}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{[d.city, d.country].filter(Boolean).join(', ') || '—'}</TableCell>
                       <TableCell>
                         <Chip label={d.is_active ? 'Active' : 'Inactive'} size="small"
                           color={d.is_active ? 'success' : 'default'} />
@@ -536,6 +571,7 @@ export default function GeoAdmin() {
           address: editHospital.address || '',
           city: editHospital.city || '',
           state: editHospital.state || '',
+          country: editHospital.country || '',
           phone: editHospital.phone || '',
           licenseNumber: editHospital.license_number || '',
           registrationNumber: editHospital.registration_number || '',
@@ -545,8 +581,7 @@ export default function GeoAdmin() {
           { key: 'licenseNumber', label: 'License Number', xs: 6 },
           { key: 'registrationNumber', label: 'Registration Number', xs: 6 },
           { key: 'address', label: 'Address' },
-          { key: 'city', label: 'City', xs: 6 },
-          { key: 'state', label: 'State', xs: 6 },
+          { key: 'location', type: 'location' },
           { key: 'phone', label: 'Phone', xs: 6 },
         ]}
         onSave={handleSaveHospital}
@@ -560,23 +595,27 @@ export default function GeoAdmin() {
         saving={savingEdit}
         initialValues={editDoctor ? {
           name: editDoctor.name || '',
+          email: editDoctor.email || '',
           specialization: editDoctor.specialization || '',
           licenseNumber: editDoctor.license_number || '',
           consultationFee: editDoctor.consultation_fee || '',
+          experienceYears: editDoctor.experience_years || '',
+          phone: editDoctor.phone || '',
           address: editDoctor.address || '',
           city: editDoctor.city || '',
           state: editDoctor.state || '',
-          phone: editDoctor.phone || '',
+          country: editDoctor.country || '',
         } : {}}
         fields={[
-          { key: 'name', label: 'Full Name' },
+          { key: 'name', label: 'Full Name', xs: 6 },
+          { key: 'email', label: 'Email', xs: 6, type: 'email' },
           { key: 'specialization', label: 'Specialization', xs: 6 },
           { key: 'licenseNumber', label: 'License Number', xs: 6 },
-          { key: 'consultationFee', label: 'Consultation Fee (₹)', xs: 6, type: 'number' },
+          { key: 'consultationFee', label: 'Consultation Fee', xs: 6, type: 'number' },
+          { key: 'experienceYears', label: 'Experience (years)', xs: 6, type: 'number' },
           { key: 'phone', label: 'Phone', xs: 6 },
           { key: 'address', label: 'Address' },
-          { key: 'city', label: 'City', xs: 6 },
-          { key: 'state', label: 'State', xs: 6 },
+          { key: 'location', type: 'location' },
         ]}
         onSave={handleSaveDoctor}
       />

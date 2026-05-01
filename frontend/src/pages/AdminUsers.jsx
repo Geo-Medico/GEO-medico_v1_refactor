@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
+import CountryStateCitySelect from '../components/CountryStateCitySelect';
 import {
   Box,
   Container,
@@ -45,7 +46,7 @@ import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
-import AdminRegistrationCard from '../components/AdminRegistrationCard';
+import IdCardModal from '../components/IdCardModal';
 
 const AdminUsers = () => {
   const { user } = useAuth();
@@ -62,6 +63,7 @@ const AdminUsers = () => {
   const [nurseStatus, setNurseStatus] = useState({ type: '', message: '' });
   const [providerForm, setProviderForm] = useState(null);
   const [providerStatus, setProviderStatus] = useState({ type: '', message: '' });
+  const providerEditRef = useRef(null);
   const [patientEditForm, setPatientEditForm] = useState(null);
   const [patientStatus, setPatientStatus] = useState({ type: '', message: '' });
   const [providerSearch, setProviderSearch] = useState('');
@@ -459,6 +461,7 @@ const AdminUsers = () => {
       subscriptionTier: provider.subscription_tier || '',
       city: provider.city || '',
       state: provider.state || '',
+      country: provider.country || '',
       phone: provider.phone || '',
       email: provider.email || '',
       bio: provider.bio || '',
@@ -532,6 +535,7 @@ const AdminUsers = () => {
         subscriptionTier: providerForm.subscriptionTier || null,
         city: providerForm.city || null,
         state: providerForm.state || null,
+        country: providerForm.country || null,
         phone: providerForm.phone || null,
         email: providerForm.email || null,
         bio: providerForm.bio || null,
@@ -599,6 +603,9 @@ const AdminUsers = () => {
       lastName: u.last_name || '',
       phone: u.phone || '',
       address: u.address || '',
+      city: u.city || '',
+      state: u.state || '',
+      country: u.country || '',
       dateOfBirth: u.date_of_birth ? u.date_of_birth.split('T')[0] : '',
       gender: u.gender || '',
       bloodGroup: u.blood_group || '',
@@ -618,6 +625,9 @@ const AdminUsers = () => {
         lastName: patientEditForm.lastName,
         phone: patientEditForm.phone || null,
         address: patientEditForm.address || null,
+        city: patientEditForm.city || null,
+        state: patientEditForm.state || null,
+        country: patientEditForm.country || null,
         dateOfBirth: patientEditForm.dateOfBirth || null,
         gender: patientEditForm.gender || null,
         bloodGroup: patientEditForm.bloodGroup || null,
@@ -1158,7 +1168,7 @@ const AdminUsers = () => {
                         color={p.is_active ? 'success' : 'warning'} />
                     </TableCell>
                     <TableCell align="right">
-                      <Button size="small" variant="outlined" sx={{ borderRadius: 2, mr: 1 }} onClick={() => { openProviderEdit(p); setManageTab(0); }}>Edit</Button>
+                      <Button size="small" variant="outlined" sx={{ borderRadius: 2, mr: 1 }} onClick={() => { openProviderEdit(p); setManageTab(0); setTimeout(() => providerEditRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100); }}>Edit</Button>
                       {p.email !== '2025bidip@gmail.com' && (
                         <Button size="small" color="error" sx={{ borderRadius: 2 }} onClick={() => deleteProvider(p.id)}>Delete</Button>
                       )}
@@ -1179,6 +1189,7 @@ const AdminUsers = () => {
 
             {/* â”€â”€ Tabs: Edit Provider / Reset Credentials â”€â”€ */}
             <Divider sx={{ mt: 3, mb: 0 }} />
+            <div ref={providerEditRef} />
             <Tabs value={manageTab} onChange={(_, v) => setManageTab(v)} sx={{ mb: 2 }}>
               <Tab label={providerForm ? `Editing: ${providerForm.name}` : 'Edit Provider'} />
               <Tab label="Reset Credentials" icon={<VpnKeyRoundedIcon sx={{ fontSize: 16 }} />} iconPosition="start" />
@@ -1249,10 +1260,12 @@ const AdminUsers = () => {
                         <TextField label="Subscription tier" value={providerForm.subscriptionTier} onChange={(e) => setProviderForm({ ...providerForm, subscriptionTier: e.target.value })} fullWidth />
                       </Stack>
                       <TextField label="Bio / Profile" multiline minRows={2} value={providerForm.bio} onChange={(e) => setProviderForm({ ...providerForm, bio: e.target.value })} fullWidth />
-                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                        <TextField label="City" value={providerForm.city} onChange={(e) => setProviderForm({ ...providerForm, city: e.target.value })} fullWidth />
-                        <TextField label="State" value={providerForm.state} onChange={(e) => setProviderForm({ ...providerForm, state: e.target.value })} fullWidth />
-                      </Stack>
+                      <CountryStateCitySelect
+                        country={providerForm.country || ''}
+                        state={providerForm.state || ''}
+                        city={providerForm.city || ''}
+                        onChange={(update) => setProviderForm((prev) => ({ ...prev, ...update }))}
+                      />
                       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                         <TextField label="Phone" value={providerForm.phone} onChange={(e) => setProviderForm({ ...providerForm, phone: e.target.value })} fullWidth />
                         <TextField label="Email" value={providerForm.email} onChange={(e) => setProviderForm({ ...providerForm, email: e.target.value })} fullWidth />
@@ -1679,6 +1692,11 @@ const AdminUsers = () => {
                     multiline
                     rows={2}
                   />
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <TextField label="City" value={patientEditForm.city} onChange={(e) => setPatientEditForm({ ...patientEditForm, city: e.target.value })} fullWidth />
+                    <TextField label="State" value={patientEditForm.state} onChange={(e) => setPatientEditForm({ ...patientEditForm, state: e.target.value })} fullWidth />
+                    <TextField label="Country" value={patientEditForm.country} onChange={(e) => setPatientEditForm({ ...patientEditForm, country: e.target.value })} fullWidth />
+                  </Stack>
                   <Stack direction="row" spacing={2}>
                     <Button
                       variant={patientEditForm.isActive ? 'contained' : 'outlined'}
@@ -1699,10 +1717,10 @@ const AdminUsers = () => {
         </Accordion>
 
       </Container>
-      <AdminRegistrationCard
+      <IdCardModal
         open={!!cardUser}
         onClose={() => setCardUser(null)}
-        targetUser={cardUser}
+        userId={cardUser?.id}
       />
 
       {/* ── Quick Reset Password Dialog ── */}
