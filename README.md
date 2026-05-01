@@ -25,7 +25,7 @@ A full-featured, production-grade healthcare platform built with a microservices
 
 ## Architecture Overview
 
-- **User Service**: Authentication, user management, nurse & geo-admin management, **Virtual Care system**
+- **User Service**: Authentication, user management, nurse & geo-admin management, **Virtual Care system**, **SMS OTP via Twilio**, **QR token + ID card issuance**
 - **Provider Service**: Hospitals, doctors, departments, beds, patient admissions, real-time bed queue, and daily MongoDB bed snapshots
 - **Appointment Service**: Scheduling, admission guard, status lifecycle management
 - **Medical Records Service**: Patient records, diagnoses, consultations, discharge summaries
@@ -37,7 +37,8 @@ A full-featured, production-grade healthcare platform built with a microservices
 - **HL7 Ingester**: Bridges HL7 v2 feeds into the managed FHIR store
 - **FHIR Sync Worker**: Mirrors FHIR resources to Postgres via Pub/Sub
 - **Virtual Care & Home Based Care**: AI-managed chronic disease programs, virtual homes, care centers, home registrations, and cross-center referrals
-- **Ambulance / Medical Transport Service**: Separate TypeScript/Node.js microservice for emergency dispatch, trip management, driver tracking, and real-time chat between dispatch and ambulance crew (Socket.IO)
+- **Ambulance / Medical Transport Service**: Separate TypeScript/Node.js microservice for emergency dispatch, real-time GPS tracking, trip management, driver location broadcast, and Socket.IO live chat between dispatch and ambulance crew. Runs as its own Docker stack (`docker-compose.ambulance.yml`) with a dedicated PostgreSQL + Redis
+- **ID Card / QR Registration System**: Each user is issued a unique `GE`-prefixed ID code (e.g. `GE026DR000034`) and a QR-token registration card. The `IdCardModal` component generates a print-ready card with logo, QR code, and role information. Scanning the QR code opens the passwordless `/qr-login` flow (OTP to email + SMS)
 
 ## Tech Stack
 
@@ -88,8 +89,61 @@ A full-featured, production-grade healthcare platform built with a microservices
 ├── start-dev.ps1               # Start all services (no Docker)
 ├── stop-dev.ps1                # Stop all services
 ├── init-db.sql                 # Database schema
-└── docker-compose.yml          # Docker setup
+├── docker-compose.yml          # Docker setup
+└── docker-compose.ambulance.yml # Ambulance service stack (PostgreSQL + Redis + backend + frontend)
+
+## 🚑 Ambulance Service
+
+The ambulance stack runs independently as a separate Docker Compose project:
+
+```bash
+# Start the ambulance service stack
+docker compose -f docker-compose.ambulance.yml up -d
 ```
+
+### Services
+| Container | Port | Purpose |
+|-----------|------|---------|
+| `ambulance-backend-1` | 4000 | REST API + Socket.IO dispatch server |
+| `ambulance-frontend-1` | 5000 | React driver/dispatch UI (served at `/ambulance/`) |
+| `ambulance-postgres-1` | 5433 | Dedicated PostgreSQL (PostGIS) |
+| `ambulance-redis-1` | 6380 | Real-time location cache |
+
+### Features
+- **Emergency dispatch** — broadcast trip requests to nearby drivers within configurable radius (default 15 km)
+- **Real-time GPS tracking** — Socket.IO location updates from driver app → dispatch dashboard
+- **Trip lifecycle** — REQUESTED → ACCEPTED → EN_ROUTE → AT_SCENE → TRANSPORTING → COMPLETED
+- **Live chat** — dispatch ↔ ambulance crew messaging over Socket.IO
+- **Driver authentication** — separate JWT (7-day access, 30-day refresh) isolated from main platform
+- **Staff management** — dispatcher, driver, and supervisor roles
+
+### Environment Variables (`.env`)
+```
+AMBULANCE_DB_USER=ambulance
+AMBULANCE_DB_PASSWORD=your-secure-password
+AMBULANCE_JWT_SECRET=change-me-in-production
+AMBULANCE_JWT_REFRESH_SECRET=change-me-in-production
+ALLOWED_ORIGINS=https://geomedico.com
+```
+
+---
+
+## 🪪 ID Card & QR Registration
+
+Every registered user gets:
+- A unique **ID code** in the format `GE` + `YY` + role-code + `000000` (e.g., `GE026DR000034` for a 2026 doctor)
+- A **64-character hex QR token** stored in `users.qr_token`
+- A **printable registration card** — purple design, logo, QR code, name, role, and ID code
+
+### Generating a Card
+In the Admin Users page (`/admin/users`), click the ID Card icon next to any user. The `IdCardModal` fetches `GET /api/users/:id/id-card` and renders a print-ready card with Download/Print buttons.
+
+### QR Login Flow
+1. Scan the QR code → opens `/qr-login?t=<token>`
+2. Server validates the token and sends a 6-digit OTP to the user's email **and** registered mobile (SMS via Twilio)
+3. User enters OTP → `POST /auth/verify-otp` → JWT issued, redirected to `/dashboard`
+
+Role codes: `PA` (patient), `DR` (doctor), `NU` (nurse), `HO` (hospital admin), `LA` (lab), `AD` (admin), `GA` (geo-admin)
 
 ## Getting Started
 
@@ -160,6 +214,8 @@ kubectl apply -f k8s/        # Deploy to Kubernetes
 | Analytics Service | 3007 | http://localhost:3007/health |
 | HL7 Ingester | 3010 | http://localhost:3010/health |
 | FHIR Sync Worker | 3011 | http://localhost:3011/health |
+| Ambulance Backend | 4000 | http://localhost:4000/health (separate stack) |
+| Ambulance Frontend | 5000 | http://localhost:5000 (separate stack) |
 | MongoDB | 27017 | (bed snapshots, time-series data) |
 
 ## 👥 User Roles
@@ -171,9 +227,11 @@ kubectl apply -f k8s/        # Deploy to Kubernetes
 | `nurse` | Patient queue, vitals, ward assignments |
 | `hospital` | Bed management, departments, billing, staff roster |
 | `staff` | Department-level scheduling and patient lookup |
-| `admin` | Full platform access — users, roles, geo-admin panel |
+| `admin` | Full platform access — users, roles, geo-admin panel, ID card issuance |
 | `virtualcare_admin` | Create & manage virtual care centers, enroll patients, send referrals |
 | `virtualhome_admin` | Manage virtual home networks, assign homes to patients, oversee multiple care centers |
+| `ambulance_driver` | Accept/update trips, share real-time GPS location, chat with dispatch |
+| `ambulance_dispatcher` | Broadcast emergency requests, monitor driver locations, manage trip lifecycle |
 
 > **Note:** `admin` accounts are created by an existing admin via `/admin/users`. All other roles are self-registerable.
 
@@ -373,6 +431,22 @@ taskkill /PID <PID> /F
 ### Geo-Admin Portal
 ✅ Platform-wide super-admin for managing all providers, hospitals, and users  
 ✅ System analytics and cross-hospital visibility  
+✅ **Admin Users page** (`/admin/users`) — create, edit, approve/reject users with full profile (city/state/country), and issue ID cards  
+
+### ID Card & QR Registration
+✅ **Auto-generated ID codes** — unique `GE`-prefixed codes per user (format: `GE` + year + role + userId)  
+✅ **QR token registration card** — `IdCardModal` renders a print/download-ready card (purple design, logo, QR code, role chip)  
+✅ **Passwordless QR login** — scan QR → OTP to email + SMS → JWT issued, redirect to `/dashboard`  
+✅ **SMS OTP via Twilio** — all MFA OTPs (login + QR scan) sent to both email and registered mobile number  
+
+### Ambulance / Medical Transport
+✅ **Separate Docker stack** (`docker-compose.ambulance.yml`) — isolated PostgreSQL + Redis + backend + frontend  
+✅ **Emergency dispatch** — broadcast to drivers within configurable radius with timeout/retry logic  
+✅ **Real-time GPS** — Socket.IO location updates from driver → dispatch dashboard  
+✅ **Trip lifecycle management** — REQUESTED → ACCEPTED → EN_ROUTE → AT_SCENE → TRANSPORTING → COMPLETED  
+✅ **Live dispatch-to-crew chat** — bi-directional messaging over Socket.IO  
+✅ **Driver authentication** — separate JWT flow, 7-day access token + 30-day refresh  
+✅ **Ambulance login page** — role-based login for drivers and dispatchers
 
 ### Platform / Infrastructure
 ✅ Role-based access control (patient, doctor, hospital, department_admin, nurse, geo_admin)  
