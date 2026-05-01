@@ -207,14 +207,15 @@ router.get('/public-doctors', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Public stats — hospital/doctor counts for Abhi chatbot context (no auth)
+// Public stats — live counts for landing page hero and chatbot (no auth)
 router.get('/public-stats', async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT
-        COUNT(*) FILTER (WHERE type='hospital')::int AS hospitals,
-        COUNT(*) FILTER (WHERE type='doctor')::int   AS doctors
-       FROM providers WHERE is_active = true`
+        COUNT(*) FILTER (WHERE type='hospital' AND is_active=true)::int  AS hospitals,
+        COUNT(*) FILTER (WHERE type='doctor'   AND is_active=true)::int  AS doctors,
+        COALESCE(SUM(total_beds) FILTER (WHERE type='hospital' AND is_active=true), 0)::int AS beds
+       FROM providers`
     );
     res.json(result.rows[0]);
   } catch (err) { next(err); }

@@ -93,6 +93,7 @@ const Landing = () => {
   const [taglineVisible, setTaglineVisible] = useState(false);
   const [doctors, setDoctors] = useState([]);
   const [healthTips, setHealthTips] = useState([]);
+  const [siteStats, setSiteStats] = useState({ doctors: null, hospitals: null, beds: null });
   const prevCountry = useRef(null);
 
   useEffect(() => {
@@ -101,6 +102,9 @@ const Landing = () => {
     }).catch(() => {});
     api.get('/providers/health-tips').then((r) => {
       if (r.data?.tips?.length) setHealthTips(r.data.tips);
+    }).catch(() => {});
+    api.get('/providers/public-stats').then((r) => {
+      if (r.data) setSiteStats(r.data);
     }).catch(() => {});
   }, []);
 
@@ -138,11 +142,13 @@ const Landing = () => {
     return () => clearInterval(id);
   }, []);
 
+  const fmtNum = (n) => n == null ? '…' : n >= 1000 ? `${(n/1000).toFixed(1).replace(/\.0$/,'')}k+` : `${n}+`;
   const stats = [
-    { value: '8,400+', label: t('landing.stats.doctors') },
-    { value: '120+',   label: t('landing.stats.hospitals') },
-    { value: '99.9%',  label: t('landing.stats.uptime') },
-    { value: '12',     label: t('landing.stats.languages') },
+    { value: fmtNum(siteStats.doctors),   label: t('landing.stats.doctors'),   icon: '👨‍⚕️' },
+    { value: fmtNum(siteStats.hospitals), label: t('landing.stats.hospitals'),  icon: '🏥' },
+    { value: siteStats.beds == null ? '…' : siteStats.beds >= 1000 ? `${Math.round(siteStats.beds/1000)}k+` : `${siteStats.beds}+`, label: 'Hospital Beds', icon: '🛏️' },
+    { value: '99.9%',                     label: t('landing.stats.uptime'),     icon: '⚡' },
+    { value: '12',                        label: t('landing.stats.languages'),  icon: '🌐' },
   ];
 
   const trustItems = [
@@ -267,7 +273,9 @@ const Landing = () => {
   const STATIC_BULLETIN = [
     '🏥 GeoMedico now live across 12+ countries',
     '🚑 Emergency Ambulance Booking available 24/7',
-    '👨‍⚕️ 500+ verified doctors onboarded',
+    siteStats.doctors ? `👨‍⚕️ ${siteStats.doctors}+ verified doctors onboarded` : '👨‍⚕️ 500+ verified doctors onboarded',
+    siteStats.hospitals ? `🏥 ${siteStats.hospitals}+ hospitals & clinics on platform` : '🏥 120+ hospitals & clinics on platform',
+    siteStats.beds ? `🛏️ ${siteStats.beds >= 1000 ? Math.round(siteStats.beds/1000)+'k+' : siteStats.beds+'+'} hospital beds available` : '🛏️ Hospital beds available',
     '🔬 Lab test results delivered automatically',
     '💊 Digital prescriptions & care plans',
     '📱 Mobile-optimised experience',
@@ -418,11 +426,12 @@ const Landing = () => {
             <Grid item xs={12} md={5}>
               <Grid container spacing={2}>
                 {stats.map((s) => (
-                  <Grid item xs={6} key={s.label}>
-                    <Paper sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.08)',
+                  <Grid item xs={6} sm={4} key={s.label}>
+                    <Paper sx={{ p: 2, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.08)',
                       backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.12)', textAlign: 'center' }}>
-                      <Typography variant="h4" fontWeight={800} sx={{ color: '#80CBC4' }}>{s.value}</Typography>
-                      <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.65)', mt: 0.5 }}>{s.label}</Typography>
+                      <Typography sx={{ fontSize: '1.25rem', mb: 0.25 }}>{s.icon}</Typography>
+                      <Typography variant="h5" fontWeight={800} sx={{ color: '#80CBC4', lineHeight: 1.1 }}>{s.value}</Typography>
+                      <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.65)', mt: 0.25, display: 'block', lineHeight: 1.3 }}>{s.label}</Typography>
                     </Paper>
                   </Grid>
                 ))}
