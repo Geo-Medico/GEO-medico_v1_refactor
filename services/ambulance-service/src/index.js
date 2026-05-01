@@ -5,9 +5,10 @@ const cors   = require('cors');
 const helmet = require('helmet');
 require('dotenv').config();
 
-const staffRoutes    = require('./routes/staff');
-const tripRoutes     = require('./routes/trips');
-const locationRoutes = require('./routes/locations');
+const staffRoutes     = require('./routes/staff');
+const tripRoutes      = require('./routes/trips');
+const locationRoutes  = require('./routes/locations');
+const emergencyRoutes = require('./routes/emergency');
 const { initDatabase } = require('./config/database');
 const { registerSocketHandlers } = require('./socket/handlers');
 
@@ -35,6 +36,7 @@ app.get('/health', (_req, res) => res.json({ status: 'UP', service: 'ambulance-s
 app.use('/ambulance/api/v1/staff',     staffRoutes);
 app.use('/ambulance/api/v1/trips',     tripRoutes);
 app.use('/ambulance/api/v1/locations', locationRoutes);
+app.use('/ambulance/api/v1/emergency', emergencyRoutes);
 
 registerSocketHandlers(io);
 

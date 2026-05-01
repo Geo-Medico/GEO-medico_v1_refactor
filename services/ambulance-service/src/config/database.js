@@ -92,6 +92,21 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_ambu_loc_staff ON ambulance_locations(staff_id);
     `);
 
+    // Extra columns added for patient emergency requests (idempotent)
+    await client.query(`
+      ALTER TABLE ambulance_trips
+        ADD COLUMN IF NOT EXISTS patient_id           VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS patient_age          INTEGER,
+        ADD COLUMN IF NOT EXISTS patient_blood_group  VARCHAR(10),
+        ADD COLUMN IF NOT EXISTS patient_allergies    TEXT,
+        ADD COLUMN IF NOT EXISTS emergency_type       VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS severity             VARCHAR(20),
+        ADD COLUMN IF NOT EXISTS requested_by         VARCHAR(200),
+        ADD COLUMN IF NOT EXISTS requested_by_phone   VARCHAR(20),
+        ADD COLUMN IF NOT EXISTS requested_by_relation VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS appointment_ref      VARCHAR(50);
+    `);
+
     // Dispatch ↔ crew chat
     await client.query(`
       CREATE TABLE IF NOT EXISTS ambulance_messages (
