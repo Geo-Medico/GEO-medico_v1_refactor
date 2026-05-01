@@ -162,15 +162,20 @@ router.post(
         return res.status(400).json({ error: 'doctorId or providerId is required' });
       }
 
-      // Check availability (doctorId is preferred; providerId kept for backward compat)
-      const isAvailable = await AppointmentModel.checkAvailability(
-        doctorId || providerId,
-        appointmentDate,
-        durationMinutes || 30
-      );
+      // Emergency appointments bypass the slot conflict check
+      const isEmergency = req.body.appointmentSource === 'emergency' || req.body.type === 'emergency';
 
-      if (!isAvailable) {
-        return res.status(409).json({ error: 'Time slot not available' });
+      if (!isEmergency) {
+        // Check availability (doctorId is preferred; providerId kept for backward compat)
+        const isAvailable = await AppointmentModel.checkAvailability(
+          doctorId || providerId,
+          appointmentDate,
+          durationMinutes || 30
+        );
+
+        if (!isAvailable) {
+          return res.status(409).json({ error: 'Time slot not available' });
+        }
       }
 
       const appointment = await AppointmentModel.create(req.body);
