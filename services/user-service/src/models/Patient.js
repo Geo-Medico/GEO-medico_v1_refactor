@@ -42,6 +42,8 @@ const serializeProfile = (row) => {
     aadharNumber: row.aadhar_number,
     abdmId: row.abdm_id,
     isWalkin: row.is_walkin || false,
+    age: row.age ? Number(row.age) : null,
+    address: row.patient_address || row.address || null,
     baselineHeightCm: row.baseline_height_cm ? Number(row.baseline_height_cm) : null,
     baselineWeightKg: row.baseline_weight_kg ? Number(row.baseline_weight_kg) : null,
     chronicConditions: parseJsonArray(row.chronic_conditions),
@@ -88,6 +90,8 @@ class PatientModel {
         p.aadhar_number,
         p.abdm_id,
         p.is_walkin,
+        p.age,
+        p.address AS patient_address,
         p.created_at AS patient_created_at,
         p.updated_at AS patient_updated_at
       FROM users u
@@ -128,6 +132,8 @@ class PatientModel {
         profile.phoneNumber || null,
         profile.email || null,
         profile.emergencyContact ? JSON.stringify(profile.emergencyContact) : null,
+        profile.address || null,
+        profile.age != null ? Number(profile.age) : null,
       ];
 
       const existing = await client.query('SELECT patient_id FROM patients WHERE user_id = $1', [userUuid]);
@@ -144,6 +150,8 @@ class PatientModel {
             phone_number = $8,
             email = $9,
             emergency_contact = $10::jsonb,
+            address = $11,
+            age = $12,
             updated_at = CURRENT_TIMESTAMP
           WHERE user_id = $1`,
           params
@@ -160,9 +168,11 @@ class PatientModel {
             blood_group,
             phone_number,
             email,
-            emergency_contact
+            emergency_contact,
+            address,
+            age
           ) VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12
           )`,
           params
         );
@@ -225,6 +235,8 @@ class PatientModel {
         p.aadhar_number,
         p.abdm_id,
         p.is_walkin,
+        p.age,
+        p.address AS patient_address,
         p.created_at AS patient_created_at,
         p.updated_at AS patient_updated_at
       FROM patients p
@@ -241,7 +253,7 @@ class PatientModel {
    * Creates a users row + patients row in a transaction.
    * Returns the serialized profile including the generated userId (serial int).
    */
-  static async registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId }) {
+  static async registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId, address, bloodGroup, chronicConditions, permanentMedications, age }) {
     const crypto = require('crypto');
     const bcrypt = require('bcryptjs');
 
@@ -266,11 +278,16 @@ class PatientModel {
       await client.query(
         `INSERT INTO patients (
           user_id, first_name, last_name, phone_number, email,
-          gender, date_of_birth, aadhar_number, driving_licence, abdm_id, is_walkin
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true)`,
+          gender, date_of_birth, aadhar_number, driving_licence, abdm_id,
+          address, blood_group, chronic_conditions, permanent_medications, age, is_walkin
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15,true)`,
         [userUuid, firstName || null, lastName || null, phone || null,
          email || null, gender || null, dateOfBirth || null,
-         aadharNumber || null, drivingLicence || null, abdmId || null]
+         aadharNumber || null, drivingLicence || null, abdmId || null,
+         address || null, bloodGroup || null,
+         chronicConditions && chronicConditions.length ? JSON.stringify(chronicConditions) : null,
+         permanentMedications && permanentMedications.length ? JSON.stringify(permanentMedications) : null,
+         age != null ? Number(age) : null]
       );
 
       await client.query('COMMIT');

@@ -250,6 +250,13 @@ router.post(
     body('email').optional().isEmail().normalizeEmail(),
     body('gender').optional().isIn(['male', 'female', 'other']),
     body('dateOfBirth').optional().isISO8601(),
+    body('age').optional().isInt({ min: 0, max: 150 }).toInt(),
+    body('bloodGroup').optional().isLength({ max: 5 }).trim(),
+    body('address').optional().isLength({ max: 500 }).trim(),
+    body('chronicConditions').optional().isArray(),
+    body('chronicConditions.*').optional().isString().trim().isLength({ max: 120 }),
+    body('permanentMedications').optional().isArray(),
+    body('permanentMedications.*').optional().isString().trim().isLength({ max: 120 }),
     body('aadharNumber').optional().isLength({ min: 12, max: 12 }).withMessage('Aadhar must be 12 digits'),
     body('drivingLicence').optional().isLength({ min: 4, max: 20 }),
     body('abdmId').optional().isLength({ min: 4, max: 32 }),
@@ -260,7 +267,8 @@ router.post(
       if (!errors.isEmpty()) {
         return res.status(400).json({ errors: errors.array() });
       }
-      const { firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId } = req.body;
+      const { firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId,
+              address, bloodGroup, age, chronicConditions, permanentMedications } = req.body;
 
       // Pre-check: avoid duplicate registration if identity exists
       const existing = await PatientModel.lookup({ phone, email, aadharNumber, drivingLicence, abdmId });
@@ -271,7 +279,13 @@ router.post(
         });
       }
 
-      const patient = await PatientModel.registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId });
+      const patient = await PatientModel.registerWalkin({
+        firstName, lastName, phone, email, gender, dateOfBirth,
+        aadharNumber, drivingLicence, abdmId,
+        address, bloodGroup, age,
+        chronicConditions: sanitizeArray(chronicConditions),
+        permanentMedications: sanitizeArray(permanentMedications),
+      });
       return res.status(201).json({ patient });
     } catch (error) {
       next(error);
