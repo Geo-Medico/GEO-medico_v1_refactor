@@ -35,8 +35,8 @@ const RegistrationCard = ({ open, onClose }) => {
     if (!open || !user) return;
     setLoading(true);
     Promise.all([
-      api.get('/patients/me', { baseURL: userApiBase }),
-      api.get('/patients/me/card-token', { baseURL: userApiBase }),
+      api.get('/patients/me'),
+      api.get('/patients/me/card-token'),
     ])
       .then(([profileRes, tokenRes]) => {
         setProfile(profileRes.data.profile);

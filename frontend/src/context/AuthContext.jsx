@@ -23,8 +23,7 @@ export const AuthProvider = ({ children }) => {
       const parsed = JSON.parse(userData);
       setUser(parsed);
       // Refresh role from DB to pick up any role changes (e.g. superadmin → admin)
-      const userBase = import.meta.env.VITE_USER_API_URL || '/api';
-      api.get(`/users/${parsed.id}`, { baseURL: userBase })
+      api.get(`/users/${parsed.id}`)
         .then(res => {
           const fresh = res.data?.user;
           if (fresh?.role && fresh.role !== parsed.role) {
