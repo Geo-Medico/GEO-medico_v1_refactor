@@ -1,6 +1,8 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const QRCode = require('qrcode');
 const UserModel = require('../models/User');
 const { pool } = require('../config/database');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
@@ -126,11 +128,13 @@ router.put(
   '/:id',
   authMiddleware,
   [
-    body('email').optional().trim().isEmail().withMessage('Invalid email address'),
-    body('firstName').optional().trim().notEmpty(),
-    body('lastName').optional().trim().notEmpty(),
-    body('phone').optional().trim(),
-    body('address').optional().trim(),
+    body('email').optional({ values: 'falsy' }).trim().isEmail().withMessage('Invalid email address'),
+    body('firstName').optional({ values: 'falsy' }).trim(),
+    body('lastName').optional({ values: 'falsy' }).trim(),
+    body('phone').optional({ values: 'falsy' }).trim(),
+    body('address').optional({ values: 'falsy' }).trim(),
+    body('dateOfBirth').optional({ values: 'falsy' }).trim(),
+    body('isActive').optional().isBoolean(),
   ],
   async (req, res, next) => {
     try {
@@ -146,13 +150,15 @@ router.put(
         return res.status(400).json({ errors: errors.array() });
       }
 
-      const updates = {
-        email: req.body.email,
-        first_name: req.body.firstName,
-        last_name: req.body.lastName,
-        phone: req.body.phone,
-        address: req.body.address,
-      };
+      const b = req.body;
+      const updates = {};
+      if (b.email      !== undefined && b.email      !== '') updates.email        = b.email;
+      if (b.firstName  !== undefined && b.firstName  !== '') updates.first_name   = b.firstName;
+      if (b.lastName   !== undefined && b.lastName   !== '') updates.last_name    = b.lastName;
+      if (b.phone      !== undefined)                        updates.phone        = b.phone || null;
+      if (b.address    !== undefined)                        updates.address      = b.address || null;
+      if (b.dateOfBirth !== undefined)                       updates.date_of_birth = b.dateOfBirth || null;
+      if (b.isActive   !== undefined)                        updates.is_active    = b.isActive;
 
       const user = await UserModel.update(id, updates);
       if (!user) {
@@ -307,5 +313,36 @@ router.patch(
     }
   }
 );
+
+// GET /api/users/:id/id-card — generate registration card data (admin only)
+router.get('/:id/id-card', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { rows } = await pool.query(
+      `SELECT id, email, first_name, last_name, role, is_active, created_at
+       FROM users WHERE id = $1`,
+      [id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'User not found' });
+    const u = rows[0];
+
+    // Generate a 365-day card token (same mechanic as /auth/admin/users/:userId/card-token)
+    const cardToken = jwt.sign(
+      { userId: u.id, cardLogin: true },
+      process.env.JWT_SECRET,
+      { expiresIn: '365d' }
+    );
+
+    const scanUrl = `https://geomedico.com/scan-login?token=${cardToken}`;
+    const qrDataUrl = await QRCode.toDataURL(scanUrl, { width: 200, margin: 1 });
+
+    const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email;
+    const userIdCode = `GEO-${String(u.id).padStart(6, '0')}`;
+
+    res.json({ userIdCode, name, role: u.role, email: u.email, regDate: u.created_at, qrDataUrl });
+  } catch (error) {
+    next(error);
+  }
+});
 
 module.exports = router;

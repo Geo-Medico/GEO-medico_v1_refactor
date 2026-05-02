@@ -525,9 +525,12 @@ router.get('/admin/users/:userId/card-token', authMiddleware, roleMiddleware('ad
   }
 });
 
-// ── Registration Card: scan-to-login (no MFA) ────────────────────────────────
-// The card QR code encodes a signed cardToken. This endpoint validates it and
-// issues a full session JWT — no password or OTP required.
+// ── Registration Card: scan-to-login ─────────────────────────────────────────
+// Step 1 — Validate the card token embedded in the QR code.
+//   • If the user has a registered email  → generate OTP, email it, return
+//     { requiresOtp: true, mfaToken, hint } so the frontend can show OTP entry.
+//   • If the user has NO email (e.g. walk-in / ASHA-registered) → issue a full
+//     session JWT immediately (passwordless).
 router.post('/card-login', async (req, res, next) => {
   try {
     const { cardToken } = req.body;
@@ -539,7 +542,7 @@ router.post('/card-login', async (req, res, next) => {
     try {
       decoded = jwt.verify(cardToken, process.env.JWT_SECRET);
     } catch {
-      return res.status(401).json({ error: 'Card QR code has expired or is invalid. Please download a new registration card.' });
+      return res.status(401).json({ error: 'QR code has expired or is invalid. Please ask an admin to regenerate your registration card.' });
     }
 
     if (!decoded.cardLogin || !decoded.userId) {
@@ -547,7 +550,8 @@ router.post('/card-login', async (req, res, next) => {
     }
 
     const userRow = await pool.query(
-      `SELECT id, email, first_name, last_name, role, is_active, approval_status, subscription_tier, avatar
+      `SELECT id, email, phone, first_name, last_name, role, is_active,
+              approval_status, subscription_tier, avatar
        FROM users WHERE id = $1`,
       [decoded.userId]
     );
@@ -564,12 +568,37 @@ router.post('/card-login', async (req, res, next) => {
     }
 
     publishEvent('auth-events', {
-      type: 'USER_CARD_LOGIN',
+      type: 'USER_CARD_SCAN',
       userId: user.id,
       email: user.email,
       timestamp: new Date().toISOString(),
     }).catch(() => {});
 
+    // ── Case 1: user has email → send OTP, require verification ─────────────
+    if (user.email) {
+      const otp = generateOtp();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min
+      await pool.query(
+        'UPDATE users SET otp_code=$1, otp_expires_at=$2 WHERE id=$3',
+        [otp, expiresAt, user.id]
+      );
+      await sendOtpEmail(user.email, otp);
+
+      // Short-lived MFA session token (reuses existing verify-otp endpoint)
+      const mfaToken = jwt.sign(
+        { userId: user.id, mfa: true },
+        process.env.JWT_SECRET,
+        { expiresIn: '15m' }
+      );
+
+      // Mask email for display: a*****@domain.com
+      const [local, domain] = user.email.split('@');
+      const hint = `${local[0]}${'*'.repeat(Math.max(local.length - 1, 3))}@${domain}`;
+
+      return res.json({ requiresOtp: true, mfaToken, hint });
+    }
+
+    // ── Case 2: no email → passwordless direct login ─────────────────────────
     const token = jwt.sign(
       { userId: user.id, email: user.email, role: user.role, subscriptionTier: user.subscription_tier },
       process.env.JWT_SECRET,

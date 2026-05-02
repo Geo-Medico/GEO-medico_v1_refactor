@@ -54,6 +54,10 @@ import ChevronLeftIcon               from '@mui/icons-material/ChevronLeft';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import FolderSharedRoundedIcon from '@mui/icons-material/FolderSharedRounded';
+import AssignmentIndRoundedIcon from '@mui/icons-material/AssignmentIndRounded';
+
+import PrintRoundedIcon         from '@mui/icons-material/PrintRounded';
+import CreditCardRoundedIcon    from '@mui/icons-material/CreditCardRounded';
 import api from '../utils/api';
 import { format, subDays, subMonths } from 'date-fns';
 
@@ -80,6 +84,7 @@ const NAV = [
   { id: 'labs',          label: 'Labs',             icon: <ScienceRoundedIcon />,             color: '#E879F9' },
   { id: 'demo-requests', label: 'Demo Requests',   icon: <ContactMailRoundedIcon />,        color: '#FDE68A' },
   { id: 'care-plans',    label: 'Care Plans',      icon: <FolderSharedRoundedIcon />,          color: '#86EFAC', href: '/care-plans/admin' },
+  { id: 'walkin-patients', label: 'Walk-in Patients', icon: <AssignmentIndRoundedIcon />,      color: '#FCA5A5' },
 ];
 
 // ── Role display config ───────────────────────────────────────────────────────
@@ -352,6 +357,11 @@ const AdminDashboard = ({ user }) => {
   const [labSearch, setLabSearch]             = useState('');
   const [labCityFilter, setLabCityFilter]     = useState('all');
   const [labTypeFilter, setLabTypeFilter]     = useState('all');
+  const [walkinPatients, setWalkinPatients]   = useState([]);
+  const [walkinSearch, setWalkinSearch]       = useState('');
+  const [walkinCard, setWalkinCard]           = useState(null);   // { email, tempPassword, patientName, ... }
+  const [cardLoading, setCardLoading]         = useState(null);   // patientId being processed
+
 
   // ── chart state ──────────────────────────────────────────────────────────
   const [chartPeriod, setChartPeriod] = useState('weekly');
@@ -403,7 +413,7 @@ const AdminDashboard = ({ user }) => {
     setLoading(true);
     try {
       const [usersR, pendingR, statsR, pendProvR, bedsR, labsR, apptR,
-             hospitalsR, doctorsR, demosR, labProvsR] = await Promise.allSettled([
+             hospitalsR, doctorsR, demosR, labProvsR, walkinR] = await Promise.allSettled([
         api.get('/users'),
         api.get('/users/pending'),
         api.get('/geo-admin/stats'),
@@ -415,6 +425,7 @@ const AdminDashboard = ({ user }) => {
         api.get('/geo-admin/doctors'),
         api.get('/demo-requests'),
         api.get('/providers', { params: { type: 'lab', showAll: 'true' } }),
+        api.get('/geo-admin/walkin-patients'),
       ]);
 
       const rawUsers = usersR.status === 'fulfilled' ? (usersR.value.data?.users || []) : [];
@@ -446,6 +457,7 @@ const AdminDashboard = ({ user }) => {
       setDoctors(doctorsR.status === 'fulfilled' ? (doctorsR.value.data?.doctors || []) : []);
       setDemoRequests(demosR.status === 'fulfilled' ? (demosR.value.data?.requests || []) : []);
       setLabProviders(labProvsList);
+      setWalkinPatients(walkinR.status === 'fulfilled' ? (walkinR.value.data?.patients || []) : []);
     } catch (e) { console.error('[AdminDashboard] loadAll', e); }
     finally { setLoading(false); }
   }, [buildChart, chartPeriod]);
@@ -1380,10 +1392,222 @@ const AdminDashboard = ({ user }) => {
             </Paper>
           )}
 
+          {/* ══════════════════════════════════════════════════════════════
+               SECTION: WALK-IN PATIENTS (ASHA-registered)
+          ══════════════════════════════════════════════════════════════ */}
+          {active === 'walkin-patients' && (
+            <Paper elevation={0} sx={{ borderRadius: 3, border: '1px solid #E8ECF0', bgcolor: '#fff', overflow: 'hidden' }}>
+              <Box sx={{ px: 2.5, py: 1.5, borderBottom: '1px solid #F0F4F8', display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <AssignmentIndRoundedIcon sx={{ color: '#E91E8C', fontSize: 20 }} />
+                <Typography sx={{ fontWeight: 700, fontSize: 14, color: '#1A2332' }}>Walk-in Patients ({walkinPatients.filter((p) => !walkinSearch || [p.first_name, p.last_name, p.asha_patient_name, p.phone_number, p.asha_didi_name, p.village].filter(Boolean).join(' ').toLowerCase().includes(walkinSearch.toLowerCase())).length})</Typography>
+                <Chip label="ASHA Registered" size="small" sx={{ fontSize: 10, height: 20, bgcolor: '#FCE4EC', color: '#C62828', fontWeight: 700 }} />
+                <Box sx={{ mr: 'auto' }} />
+                <TextField size="small" placeholder="Search name, phone, ASHA didi" value={walkinSearch} onChange={(e) => setWalkinSearch(e.target.value)}
+                  InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 16, color: '#9CA3AF' }} /></InputAdornment> }}
+                  sx={{ width: 260, '& .MuiOutlinedInput-root': { borderRadius: 2, fontSize: 12 } }} />
+                <Button size="small" variant="outlined" onClick={loadAll} sx={{ fontSize: 11, textTransform: 'none', borderRadius: 2 }}>Refresh</Button>
+              </Box>
+              <Box sx={{ overflowX: 'auto' }}>
+                <Table size="small" sx={{ minWidth: 780 }}>
+                  <TableHead><TableRow>
+                    {['Name', 'Gender / Age', 'Phone', 'Village / Address', 'Blood Group', 'ASHA Didi', 'GeoMedico Account', 'Registered', 'Card'].map((h) => <TableCell key={h} sx={TH}>{h}</TableCell>)}
+                  </TableRow></TableHead>
+                  <TableBody>
+                    {walkinPatients.filter((p) => !walkinSearch || [p.first_name, p.last_name, p.asha_patient_name, p.phone_number, p.asha_didi_name, p.village].filter(Boolean).join(' ').toLowerCase().includes(walkinSearch.toLowerCase())).length === 0 && (
+                      <TableRow><TableCell colSpan={9} align="center" sx={{ py: 4, color: 'text.secondary', fontSize: 12 }}>No walk-in patients found.</TableCell></TableRow>
+                    )}
+                    {walkinPatients.filter((p) => !walkinSearch || [p.first_name, p.last_name, p.asha_patient_name, p.phone_number, p.asha_didi_name, p.village].filter(Boolean).join(' ').toLowerCase().includes(walkinSearch.toLowerCase())).map((p) => {
+                      const pname = p.asha_patient_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || '—';
+                      return (
+                        <TableRow key={p.patient_id} hover sx={{ '&:last-child td': { border: 0 } }}>
+                          <TableCell sx={TC}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <Avatar sx={{ width: 26, height: 26, bgcolor: '#FCE4EC', color: '#C62828', fontSize: 10, fontWeight: 700 }}>{(pname[0] || '?').toUpperCase()}</Avatar>
+                              <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{pname}</Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell sx={{ ...TC, color: '#6B7280' }}>{p.gender || '—'}{p.age ? ` / ${p.age} yrs` : ''}</TableCell>
+                          <TableCell sx={{ ...TC, color: '#6B7280', whiteSpace: 'nowrap' }}>{p.phone_number || '—'}</TableCell>
+                          <TableCell sx={{ ...TC, color: '#6B7280', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.village || p.address || '—'}</TableCell>
+                          <TableCell sx={TC}>{p.blood_group ? <Chip label={p.blood_group} size="small" sx={{ fontSize: 10, height: 18, bgcolor: '#FFEBEE', color: '#C62828', fontWeight: 700 }} /> : '—'}</TableCell>
+                          <TableCell sx={{ ...TC, color: '#6B7280' }}>{p.asha_didi_name || '—'}</TableCell>
+                          <TableCell sx={TC}>
+                            {p.has_account
+                              ? <Chip label={p.login_email} size="small" icon={<CheckCircleRoundedIcon sx={{ fontSize: '12px !important', color: '#15803D !important' }} />} sx={{ fontSize: 9, height: 18, maxWidth: 180, bgcolor: '#DCFCE7', color: '#15803D', fontWeight: 600 }} />
+                              : <Chip label="No account" size="small" sx={{ fontSize: 10, height: 18, bgcolor: '#FEF9C3', color: '#854D0E', fontWeight: 600 }} />}
+                          </TableCell>
+                          <TableCell sx={{ ...TC, whiteSpace: 'nowrap', color: '#6B7280' }}>{p.created_at ? new Date(p.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: '2-digit' }) : '—'}</TableCell>
+                          <TableCell sx={TC}>
+                            <Tooltip title={p.has_account ? 'View / Reset Card' : 'Create Account & Card'}>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  disabled={cardLoading === p.patient_id}
+                                  onClick={async () => {
+                                    setCardLoading(p.patient_id);
+                                    try {
+                                      const r = await api.post(`/geo-admin/walkin-patients/${p.patient_id}/create-account`);
+                                      setWalkinCard(r.data);
+                                      // refresh row data
+                                      setWalkinPatients(prev => prev.map(x =>
+                                        x.patient_id === p.patient_id
+                                          ? { ...x, has_account: true, login_email: r.data.email }
+                                          : x
+                                      ));
+                                    } catch (e) { notify(e?.response?.data?.error || 'Failed'); }
+                                    finally { setCardLoading(null); }
+                                  }}
+                                  sx={{ color: '#E91E8C' }}
+                                >
+                                  {cardLoading === p.patient_id
+                                    ? <CircularProgress size={14} />
+                                    : <CreditCardRoundedIcon sx={{ fontSize: 16 }} />}
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </Box>
+            </Paper>
+          )}
+
         </Box>
       </Box>
 
       {/* ── DIALOGS ──────────────────────────────────────────────────────────── */}
+
+      {/* ── Patient Registration Card Dialog ──────────────────────────────── */}
+      <Dialog open={!!walkinCard} onClose={() => setWalkinCard(null)} maxWidth="xs" fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 0 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <CreditCardRoundedIcon sx={{ color: '#E91E8C', fontSize: 20 }} />
+            <Typography sx={{ fontWeight: 700, fontSize: 14 }}>Patient Registration Card</Typography>
+          </Box>
+          <IconButton size="small" onClick={() => setWalkinCard(null)}><CloseIcon sx={{ fontSize: 18 }} /></IconButton>
+        </DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          {walkinCard && (() => {
+            const regDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            const printCard = () => {
+              const win = window.open('', '_blank', 'width=480,height=680');
+              win.document.write(`<!DOCTYPE html><html><head>
+                <title>Registration Card – ${walkinCard.patientName}</title>
+                <style>
+                  *{box-sizing:border-box;margin:0;padding:0}
+                  body{font-family:Arial,sans-serif;padding:24px;background:#fff;color:#1a202c}
+                  .card{border:2px solid #16a34a;border-radius:12px;padding:20px;max-width:400px}
+                  .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #bbf7d0;padding-bottom:12px;margin-bottom:14px}
+                  .brand{font-size:18px;font-weight:800;color:#15803d}
+                  .badge{background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;border:1px solid #86efac}
+                  .nm{font-size:20px;font-weight:800;color:#1a202c;margin-bottom:4px}
+                  .meta{font-size:12px;color:#6b7280;margin-bottom:16px}
+                  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+                  .cell{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px;text-align:center}
+                  .cl{font-size:10px;color:#6b7280;margin-bottom:3px}
+                  .cv{font-size:12px;font-weight:700;color:#1a202c}
+                  .creds{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:10px}
+                  .ct{font-size:10px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+                  .row{display:flex;justify-content:space-between;margin-bottom:5px}
+                  .rl{font-size:12px;color:#6b7280}
+                  .rv{font-size:12px;font-weight:700;color:#1a202c;font-family:'Courier New',monospace}
+                  .pw{font-size:16px;font-weight:900;color:#15803d;font-family:'Courier New',monospace;letter-spacing:2px}
+                  .warn{background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px;font-size:11px;color:#713f12}
+                  .foot{text-align:center;font-size:10px;color:#9ca3af;margin-top:14px;padding-top:12px;border-top:1px dashed #e5e7eb}
+                </style>
+              </head><body><div class="card">
+                <div class="hdr"><div><p class="brand">GeoMedico</p><p style="font-size:10px;color:#6b7280">Patient Registration Card</p></div><span class="badge">ASHA Registered</span></div>
+                <p class="nm">${walkinCard.patientName}</p>
+                <p class="meta">Registered on ${regDate}${walkinCard.village ? ' · ' + walkinCard.village + ' Village' : ''}</p>
+                <div class="grid">
+                  <div class="cell"><p class="cl">Age</p><p class="cv">${walkinCard.age || '—'}</p></div>
+                  <div class="cell"><p class="cl">Gender</p><p class="cv">${walkinCard.gender || '—'}</p></div>
+                  <div class="cell"><p class="cl">Blood</p><p class="cv">${walkinCard.bloodGroup || '—'}</p></div>
+                </div>
+                <div class="creds">
+                  <p class="ct">GeoMedico Login Credentials</p>
+                  <div class="row"><span class="rl">Website</span><span class="rv">www.geomedico.com</span></div>
+                  <div class="row"><span class="rl">Email (Username)</span><span class="rv">${walkinCard.email}</span></div>
+                  <div class="row"><span class="rl">Temporary Password</span><span class="pw">${walkinCard.tempPassword}</span></div>
+                </div>
+                <div class="warn">⚠️ Please change your password after first login for security.</div>
+                <p class="foot">Generated by GeoMedico Admin · ${regDate}</p>
+              </div></body></html>`);
+              win.document.close();
+              win.focus();
+              setTimeout(() => { win.print(); win.close(); }, 400);
+            };
+            return (
+              <Box>
+                {/* Card preview */}
+                <Box sx={{ border: '2px solid #16A34A', borderRadius: 2, overflow: 'hidden', mb: 2 }}>
+                  <Box sx={{ bgcolor: '#15803D', px: 2, py: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Box>
+                      <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: 15 }}>GeoMedico</Typography>
+                      <Typography sx={{ color: '#86EFAC', fontSize: 10 }}>Patient Registration Card</Typography>
+                    </Box>
+                    <Chip label="ASHA Registered" size="small" sx={{ bgcolor: '#DCFCE7', color: '#15803D', fontSize: 10, fontWeight: 700 }} />
+                  </Box>
+                  <Box sx={{ bgcolor: '#fff', px: 2, py: 2 }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: 16, color: '#1A2332' }}>{walkinCard.patientName}</Typography>
+                    <Typography sx={{ fontSize: 11, color: '#9CA3AF', mb: 1.5 }}>
+                      Registered {regDate}{walkinCard.village ? ` · ${walkinCard.village}` : ''}
+                    </Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 1, mb: 2 }}>
+                      {[['Age', walkinCard.age], ['Gender', walkinCard.gender], ['Blood', walkinCard.bloodGroup]].map(([l, v]) => (
+                        <Box key={l} sx={{ bgcolor: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 1.5, p: 1, textAlign: 'center' }}>
+                          <Typography sx={{ fontSize: 10, color: '#6B7280' }}>{l}</Typography>
+                          <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#1A2332' }}>{v || '—'}</Typography>
+                        </Box>
+                      ))}
+                    </Box>
+                    <Box sx={{ bgcolor: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 1.5, p: 1.5, mb: 1.5 }}>
+                      <Typography sx={{ fontSize: 10, fontWeight: 700, color: '#15803D', textTransform: 'uppercase', letterSpacing: 0.5, mb: 1 }}>
+                        GeoMedico Login Credentials
+                      </Typography>
+                      {[['Website', 'www.geomedico.com'], ['Email (Username)', walkinCard.email]].map(([l, v]) => (
+                        <Box key={l} sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
+                          <Typography sx={{ fontSize: 11, color: '#6B7280' }}>{l}</Typography>
+                          <Typography sx={{ fontSize: 11, fontWeight: 700, fontFamily: 'monospace', color: '#1A2332' }}>{v}</Typography>
+                        </Box>
+                      ))}
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
+                        <Typography sx={{ fontSize: 11, color: '#6B7280' }}>Temp Password</Typography>
+                        <Typography sx={{ fontSize: 16, fontWeight: 900, fontFamily: 'monospace', color: '#15803D', letterSpacing: 2 }}>{walkinCard.tempPassword}</Typography>
+                      </Box>
+                    </Box>
+                    <Box sx={{ bgcolor: '#FEF9C3', border: '1px solid #FDE047', borderRadius: 1.5, px: 1.5, py: 1 }}>
+                      <Typography sx={{ fontSize: 11, color: '#713F12' }}>⚠️ Please change your password after first login.</Typography>
+                    </Box>
+                  </Box>
+                </Box>
+              </Box>
+            );
+          })()}
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, pb: 2, gap: 1 }}>
+          <Button onClick={() => setWalkinCard(null)} size="small" sx={{ textTransform: 'none', fontSize: 12 }}>Close</Button>
+          <Button
+            onClick={() => {
+              const win = window.open('', '_blank', 'width=480,height=720');
+              const regDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+              win.document.write(`<!DOCTYPE html><html><head><title>Card – ${walkinCard?.patientName}</title><style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;padding:24px;background:#fff;color:#1a202c}.card{border:2px solid #16a34a;border-radius:12px;padding:20px;max-width:400px}.hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #bbf7d0;padding-bottom:12px;margin-bottom:14px}.brand{font-size:18px;font-weight:800;color:#15803d}.badge{background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px}.nm{font-size:20px;font-weight:800;margin-bottom:4px}.meta{font-size:12px;color:#6b7280;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}.cell{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px;text-align:center}.cl{font-size:10px;color:#6b7280;margin-bottom:3px}.cv{font-size:12px;font-weight:700}.creds{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:10px}.ct{font-size:10px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}.row{display:flex;justify-content:space-between;margin-bottom:5px}.rl{font-size:12px;color:#6b7280}.rv{font-size:12px;font-weight:700;font-family:'Courier New',monospace}.pw{font-size:16px;font-weight:900;color:#15803d;font-family:'Courier New',monospace;letter-spacing:2px}.warn{background:#fef9c3;border:1px solid #fde047;border-radius:8px;padding:10px;font-size:11px;color:#713f12}.foot{text-align:center;font-size:10px;color:#9ca3af;margin-top:14px;padding-top:12px;border-top:1px dashed #e5e7eb}</style></head><body><div class="card"><div class="hdr"><div><p class="brand">GeoMedico</p><p style="font-size:10px;color:#6b7280">Patient Registration Card</p></div><span class="badge">ASHA Registered</span></div><p class="nm">${walkinCard?.patientName}</p><p class="meta">Registered on ${regDate}${walkinCard?.village ? ' · ' + walkinCard.village + ' Village' : ''}</p><div class="grid"><div class="cell"><p class="cl">Age</p><p class="cv">${walkinCard?.age || '—'}</p></div><div class="cell"><p class="cl">Gender</p><p class="cv">${walkinCard?.gender || '—'}</p></div><div class="cell"><p class="cl">Blood</p><p class="cv">${walkinCard?.bloodGroup || '—'}</p></div></div><div class="creds"><p class="ct">GeoMedico Login Credentials</p><div class="row"><span class="rl">Website</span><span class="rv">www.geomedico.com</span></div><div class="row"><span class="rl">Email (Username)</span><span class="rv">${walkinCard?.email}</span></div><div class="row"><span class="rl">Temporary Password</span><span class="pw">${walkinCard?.tempPassword}</span></div></div><div class="warn">⚠️ Please change your password after first login for security.</div><p class="foot">Generated by GeoMedico Admin · ${regDate}</p></div></body></html>`);
+              win.document.close(); win.focus(); setTimeout(() => { win.print(); win.close(); }, 400);
+            }}
+            variant="contained" size="small"
+            startIcon={<PrintRoundedIcon sx={{ fontSize: 15 }} />}
+            sx={{ textTransform: 'none', fontSize: 12, bgcolor: '#15803D', '&:hover': { bgcolor: '#166534' } }}
+          >
+            Print Card
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ── Edit / Reset Dialogs ───────────────────────────────────────────── */}
       <EditDialog open={!!editHospital} onClose={() => setEditHospital(null)} title={t('adminDash.edit.hospital', { name: editHospital?.name })} saving={savingEdit}
         initialValues={editHospital ? { name: editHospital.name || '', address: editHospital.address || '', city: editHospital.city || '', state: editHospital.state || '', phone: editHospital.phone || '', licenseNumber: editHospital.license_number || '', registrationNumber: editHospital.registration_number || '' } : {}}
         fields={[{ key: 'name', label: 'Hospital Name' }, { key: 'licenseNumber', label: 'License Number', half: true }, { key: 'registrationNumber', label: 'Reg. Number', half: true }, { key: 'address', label: 'Address' }, { key: 'city', label: 'City', half: true }, { key: 'state', label: 'State', half: true }, { key: 'phone', label: 'Phone', half: true }]}

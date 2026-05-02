@@ -221,6 +221,17 @@ const Landing = () => {
       bg: '#FFF8F8', accent: '#C62828',
       cta: 'Access Transport Portal',
     },
+    {
+      id: 'ashadidi',
+      title: 'ASHA Didi Remote Program',
+      desc: 'Digital platform for ASHA health workers — register patients, log home visits, track referrals and claim performance-based incentives from the field.',
+      icon: <AccessibilityNewIcon sx={{ fontSize: 32, color: '#2E7D32' }} />,
+      chips: ['Home Visits', 'Referrals', 'Incentives', 'Village Health'],
+      loginPath: null,
+      href: 'https://geomedico.com/asha',
+      bg: '#F1F8E9', accent: '#2E7D32',
+      cta: 'Open ASHA Portal',
+    },
   ];
 
   const featureRows = [

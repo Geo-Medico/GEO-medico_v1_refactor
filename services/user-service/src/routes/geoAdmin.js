@@ -316,4 +316,138 @@ router.delete('/doctors/:id', async (req, res) => {
   }
 });
 
+// ─── ASHA Didi Workers ──────────────────────────────────────────────────────
+
+/**
+ * GET /api/geo-admin/asha-didis
+ * Returns all ASHA Didi workers with per-worker patient and home-visit counts.
+ */
+router.get('/asha-didis', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT u.id, u.name, u.email, u.phone,
+              u.role::text   AS role,
+              u.district, u.state, u.designation,
+              u.is_active, u.last_login_at, u.created_at,
+              COUNT(DISTINCT p.id)  AS patient_count,
+              COUNT(DISTINCT hv.id) AS home_visits
+       FROM asha.users u
+       LEFT JOIN asha.patients    p  ON p.asha_didi_id  = u.id
+       LEFT JOIN asha.home_visits hv ON hv.asha_didi_id = u.id
+       WHERE u.role = 'asha'
+       GROUP BY u.id
+       ORDER BY u.name`
+    );
+    res.json({ ashaDidiis: result.rows });
+  } catch (err) {
+    console.error('[GeoAdmin] asha-didis error', err);
+    res.status(500).json({ error: 'Failed to load ASHA Didis' });
+  }
+});
+
+// ─── Walk-in Patients (ASHA-registered) ─────────────────────────────────────
+
+/**
+ * GET /api/geo-admin/walkin-patients
+ * Returns patients registered via ASHA app with their GeoMedico user account status.
+ */
+router.get('/walkin-patients', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT p.patient_id, p.first_name, p.last_name, p.gender, p.age,
+              p.date_of_birth, p.phone_number, p.address, p.blood_group,
+              p.abha_number, p.created_at, p.user_id,
+              u.email        AS login_email,
+              (p.user_id IS NOT NULL) AS has_account,
+              ap.name        AS asha_patient_name,
+              ap.village     AS village,
+              ad.name        AS asha_didi_name
+       FROM public.patients p
+       LEFT JOIN public.users     u  ON u.user_id  = p.user_id
+       LEFT JOIN asha.patients    ap ON ap.geomedico_patient_id = p.patient_id
+       LEFT JOIN asha.users       ad ON ad.id = ap.asha_didi_id
+       WHERE p.is_walkin = true
+       ORDER BY p.created_at DESC`
+    );
+    res.json({ patients: result.rows });
+  } catch (err) {
+    console.error('[GeoAdmin] walkin-patients error', err);
+    res.status(500).json({ error: 'Failed to load walk-in patients' });
+  }
+});
+
+/**
+ * POST /api/geo-admin/walkin-patients/:patientId/create-account
+ * Creates (or resets) a GeoMedico login account for a walk-in / ASHA-registered patient.
+ * Returns { email, tempPassword } — admin can print the registration card.
+ */
+router.post('/walkin-patients/:patientId/create-account', async (req, res) => {
+  const { patientId } = req.params;
+  try {
+    // Fetch patient + ASHA name/phone as fallback
+    const { rows } = await pool.query(
+      `SELECT p.patient_id, p.first_name, p.last_name, p.phone_number,
+              p.blood_group, p.gender, p.age, p.user_id,
+              ap.name   AS asha_name,
+              ap.phone  AS asha_phone,
+              ap.village
+       FROM public.patients p
+       LEFT JOIN asha.patients ap ON ap.geomedico_patient_id = p.patient_id
+       WHERE p.patient_id = $1 AND p.is_walkin = true`,
+      [patientId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Walk-in patient not found' });
+    const p = rows[0];
+
+    // Derive name and phone (prefer public.patients, fall back to asha record)
+    const fullName  = [p.first_name, p.last_name].filter(Boolean).join(' ') || p.asha_name || 'Patient';
+    const rawPhone  = (p.phone_number || p.asha_phone || '').replace(/\D/g, '');
+    const phoneKey  = rawPhone.replace(/^0+/, '') || patientId.replace(/-/g, '').slice(0, 12);
+    const email     = `${phoneKey}@patient.geomedico.com`;
+    const last4     = phoneKey.slice(-4) || '0000';
+    const tempPass  = `GEO@${last4}`;
+    const passHash  = await bcrypt.hash(tempPass, 10);
+
+    const nameParts = fullName.trim().split(/\s+/);
+    const firstName = nameParts[0];
+    const lastName  = nameParts.slice(1).join(' ') || null;
+
+    // Upsert user — if account exists update password, otherwise create
+    const { rows: [usr] } = await pool.query(
+      `INSERT INTO public.users
+         (email, password_hash, first_name, last_name, role,
+          phone, approval_status, is_active, is_verified)
+       VALUES ($1,$2,$3,$4,'patient',$5,'approved',true,true)
+       ON CONFLICT (email) DO UPDATE
+         SET password_hash = EXCLUDED.password_hash,
+             first_name    = EXCLUDED.first_name,
+             last_name     = EXCLUDED.last_name,
+             updated_at    = NOW()
+       RETURNING user_id`,
+      [email, passHash, firstName, lastName, rawPhone || null]
+    );
+
+    // Link patient to user
+    if (usr?.user_id) {
+      await pool.query(
+        `UPDATE public.patients SET user_id = $1 WHERE patient_id = $2`,
+        [usr.user_id, patientId]
+      );
+    }
+
+    res.json({
+      email,
+      tempPassword: tempPass,
+      patientName:  fullName,
+      village:      p.village || null,
+      bloodGroup:   p.blood_group || null,
+      gender:       p.gender || null,
+      age:          p.age || null,
+    });
+  } catch (err) {
+    console.error('[GeoAdmin] create-account error', err);
+    res.status(500).json({ error: 'Failed to create patient account' });
+  }
+});
+
 module.exports = router;

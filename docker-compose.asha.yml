@@ -1,0 +1,91 @@
+# =============================================================================
+# ASHA DIDI — Docker Compose
+#
+# Deploys ASHA Didi alongside GeoMedico on the same VM.
+# Project structure (on VM at /home/deploy/asha-didi/):
+#   /home/deploy/asha-didi/
+#     backend/       ← Express API (Dockerfile inside)
+#     src/           ← React frontend source
+#     Dockerfile     ← Frontend Dockerfile (root)
+#     nginx.conf     ← nginx config (root)
+#     package.json   ← Frontend package.json (root)
+#
+# NETWORKING: Both containers join healthcare_healthcare-network
+#   so asha-backend can reach healthcare-postgres-1 by hostname.
+#
+# PORTS:
+#   asha-backend  : 3010 (internal — accessed via gateway at /api/asha/*)
+#   asha-frontend : 5001 (direct external access)
+# =============================================================================
+
+version: '3.8'
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # ASHA DIDI BACKEND — Express API on port 3010
+  # ---------------------------------------------------------------------------
+  asha-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: asha-backend:latest
+    container_name: asha-backend-1
+    restart: unless-stopped
+
+    environment:
+      NODE_ENV: production
+      PORT: 3010
+      DB_HOST:     healthcare-postgres-1
+      DB_PORT:     5432
+      DB_NAME:     healthcaredb
+      DB_USER:     healthcare
+      DB_PASSWORD: healthcare123
+      JWT_SECRET:  "asha_didi_jwt_secret_CHANGE_IN_PRODUCTION"
+      JWT_EXPIRES: "24h"
+      CORS_ORIGINS: "https://geomedico.com,http://localhost:5001,http://localhost:8080,http://localhost:5173"
+
+    ports:
+      - "127.0.0.1:3010:3010"
+
+    networks:
+      - healthcare-network
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3010/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ---------------------------------------------------------------------------
+  # ASHA DIDI FRONTEND — React SPA served by nginx on port 5001
+  # ---------------------------------------------------------------------------
+  asha-frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # API calls go through GeoMedico gateway → asha-backend
+        VITE_API_BASE_URL: /api/asha
+    image: asha-frontend:latest
+    container_name: asha-frontend-1
+    restart: unless-stopped
+
+    ports:
+      - "0.0.0.0:5001:80"
+
+    networks:
+      - healthcare-network
+
+    depends_on:
+      - asha-backend
+
+# =============================================================================
+# Use the EXISTING GeoMedico network — do NOT recreate it
+# =============================================================================
+networks:
+  healthcare-network:
+    external: true
+    name: healthcare_healthcare-network
+

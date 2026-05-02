@@ -40,6 +40,8 @@ const services = {
   consent:           process.env.CONSENT_SERVICE_URL  || 'http://consent-service:3005',
   billing:           process.env.BILLING_SERVICE_URL  || 'http://billing-service:3006',
   analytics:         process.env.ANALYTICS_SERVICE_URL || 'http://analytics-service:3007',
+  // ASHA Didi — separate service on same Docker network, isolated asha schema
+  asha:              process.env.ASHA_SERVICE_URL       || 'http://asha-backend:3010',
 };
 
 // Swagger / OpenAPI setup
@@ -397,6 +399,8 @@ app.use('/api/notifications', createProxy(services.user));
 app.use('/api/messages', createProxy(services.user));
 app.use('/api/demo-requests', createProxy(services.user));
 app.use('/api/sync', createProxy(services.user));
+// ASHA Didi — all routes namespaced under /api/asha/* to avoid collision
+app.use('/api/asha', createProxy(services.asha, { '^/api/asha': '' }));
 
 // Lightweight LLM endpoint for chatbot greeting (non-streaming)
 app.post('/api/llm/greeting', async (req, res) => {

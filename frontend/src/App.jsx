@@ -118,6 +118,10 @@ function App() {
             element={user ? (['admin','superadmin'].includes(user.role) ? <GeoAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
           />
           <Route
+            path="/admin"
+            element={user ? (['admin','superadmin'].includes(user.role) ? <GeoAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
+          />
+          <Route
             path="/hospital/admin"
             element={user ? (user.role === 'hospital' ? <HospitalAdmin /> : <Navigate to="/" />) : <Navigate to="/login" />}
           />

@@ -2,6 +2,17 @@
 
 A full-featured, production-grade healthcare platform built with a microservices architecture. Designed for Google Cloud Platform (GCP) but runs anywhere — local, Docker, or Kubernetes.
 
+## 📋 Recent Changes (May 2026)
+
+| Area | Change |
+|------|--------|
+| **ASHA Didi App** | Patient registration now auto-creates a `public.users` account (email `<phone>@patient.geomedico.com`, temp password `GEO@<last4>`) and shows a printable registration card with QR login |
+| **Walk-in Patients (Admin)** | New "Walk-in Patients" section in GeoMedico admin: account status column, per-patient card generation, printable registration card dialog |
+| **QR Scan Login** | Redesigned flow — scanning QR now sends a 6-digit OTP to the registered email; users with no email are logged in immediately (passwordless) |
+| **ID Card endpoint** | `GET /api/users/:id/id-card` (admin) — returns `userIdCode`, name, role, regDate, and a QR data URL for the print card |
+| **Admin Dashboard** | Removed ASHA Didis section (belongs to ASHA admin, not GeoMedico geo-admin); removed ASHA field image from `/geo-admin` |
+| **PUT /users/:id fix** | Sending empty `firstName`/`lastName` no longer returns 400; `isActive` and `dateOfBirth` fields are now accepted |
+
 ## 🚀 Quick Start (3 Steps)
 
 ### No Docker? No Problem!
@@ -38,7 +49,8 @@ A full-featured, production-grade healthcare platform built with a microservices
 - **FHIR Sync Worker**: Mirrors FHIR resources to Postgres via Pub/Sub
 - **Virtual Care & Home Based Care**: AI-managed chronic disease programs, virtual homes, care centers, home registrations, and cross-center referrals
 - **Ambulance / Medical Transport Service**: Separate TypeScript/Node.js microservice for emergency dispatch, real-time GPS tracking, trip management, driver location broadcast, and Socket.IO live chat between dispatch and ambulance crew. Runs as its own Docker stack (`docker-compose.ambulance.yml`) with a dedicated PostgreSQL + Redis
-- **ID Card / QR Registration System**: Each user is issued a unique `GE`-prefixed ID code (e.g. `GE026DR000034`) and a QR-token registration card. The `IdCardModal` component generates a print-ready card with logo, QR code, and role information. Scanning the QR code opens the passwordless `/qr-login` flow (OTP to email + SMS)
+- **ID Card / QR Registration System**: Each user is issued a unique `GE`-prefixed ID code (e.g. `GE026DR000034`) and a QR-token registration card. The `IdCardModal` component generates a print-ready card with logo, QR code, and role information. Scanning the QR code triggers OTP delivery to the registered email (passwordless for users with no email)
+- **ASHA Didi Community Health Programme**: Standalone mobile-first app (`Asha_didi_app`) for ASHA Didi workers to register village patients in the field, schedule home visits, and generate printable registration cards. Patients registered via the ASHA app are automatically synced into the main GeoMedico `public.patients` table via a DB trigger and receive a GeoMedico login account
 
 ## Tech Stack
 
@@ -139,9 +151,11 @@ Every registered user gets:
 In the Admin Users page (`/admin/users`), click the ID Card icon next to any user. The `IdCardModal` fetches `GET /api/users/:id/id-card` and renders a print-ready card with Download/Print buttons.
 
 ### QR Login Flow
-1. Scan the QR code → opens `/qr-login?t=<token>`
-2. Server validates the token and sends a 6-digit OTP to the user's email **and** registered mobile (SMS via Twilio)
-3. User enters OTP → `POST /auth/verify-otp` → JWT issued, redirected to `/dashboard`
+1. Scan QR code → opens `/scan-login?token=<cardToken>`
+2. `POST /auth/card-login` validates the signed JWT embedded in the QR
+   - **Has email** → generates 6-digit OTP, emails it, returns `{ requiresOtp: true, hint: "a*****@domain.com" }`
+   - **No email** (walk-in / ASHA-registered patients) → issues session JWT immediately (passwordless)
+3. User enters OTP → `POST /auth/verify-otp` → JWT issued, redirected to role dashboard
 
 Role codes: `PA` (patient), `DR` (doctor), `NU` (nurse), `HO` (hospital admin), `LA` (lab), `AD` (admin), `GA` (geo-admin)
 
@@ -174,6 +188,40 @@ docker compose up
 ```
 
 Access at http://localhost:3000
+
+---
+
+## 🌿 ASHA Didi Community Health Programme
+
+ASHA (Accredited Social Health Activist) Didis are community health workers who register and follow up with rural patients. This platform has a dedicated companion app and deep integration with GeoMedico.
+
+### ASHA Didi App (`Asha_didi_app`)
+
+| Feature | Detail |
+|---------|--------|
+| Patient Registration | Offline-capable form: name, phone, village, age, gender, blood group, ABHA number |
+| Home Visit Scheduling | Log visits linked to a registered patient |
+| Registration Card | Printable card generated on the spot with patient ID + GeoMedico login QR |
+| Auto Account Creation | On registration, a `public.users` account is created: email `<phone>@patient.geomedico.com`, temp password `GEO@<last4digits>` |
+| DB Sync | `trg_asha_patient_sync` trigger auto-populates `public.patients` and links `geomedico_patient_id` |
+
+### GeoMedico Admin Integration
+
+- **Walk-in Patients panel** (`/geo-admin` → Walk-in Patients): Lists all ASHA-registered patients with their GeoMedico account status. Admins can generate/reset a registration card (with QR login) for any walk-in patient directly from the admin panel.
+- **API endpoint** `POST /api/geo-admin/walkin-patients/:patientId/create-account` — upserts a `public.users` account for any walk-in patient and links `public.patients.user_id`.
+
+### Database Schema (ASHA)
+
+```
+asha.users          — ASHA worker accounts (role: 'asha', 'supervisor', ...)
+asha.patients       — Patients registered in the field
+  └── geomedico_patient_id  → public.patients.patient_id  (set by trigger)
+public.patients
+  └── user_id               → public.users.user_id         (linked on account creation)
+  └── is_walkin = true      — marks ASHA-registered patients
+```
+
+---
 
 ## 📚 Documentation
 
@@ -232,6 +280,7 @@ kubectl apply -f k8s/        # Deploy to Kubernetes
 | `virtualhome_admin` | Manage virtual home networks, assign homes to patients, oversee multiple care centers |
 | `ambulance_driver` | Accept/update trips, share real-time GPS location, chat with dispatch |
 | `ambulance_dispatcher` | Broadcast emergency requests, monitor driver locations, manage trip lifecycle |
+| `asha` | ASHA Didi worker — register village patients, log home visits, generate registration cards (ASHA app) |
 
 > **Note:** `admin` accounts are created by an existing admin via `/admin/users`. All other roles are self-registerable.
 
