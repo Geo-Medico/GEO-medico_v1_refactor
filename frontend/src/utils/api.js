@@ -27,12 +27,12 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       const msg = error.response?.data?.error || error.response?.data?.message || '';
       const isTokenError = /invalid.*(token|jwt|credential|signature)|token.*invalid|(jwt|token).*expired|expired.*(token|jwt)/i.test(msg);
-      const isAuthPath = error.config?.url?.includes('/auth/');
+      const isLoginPath = /\/auth\/(login|register|verify-otp|google-login)/i.test(error.config?.url || '');
       // Also auto-logout if we have a token but the server keeps rejecting it
       // (covers expired tokens that return a generic 401 without a specific message)
       const hasToken = !!localStorage.getItem('token');
-      const isGeneric401 = hasToken && !msg; // authenticated request rejected silently
-      if (isTokenError || isAuthPath || isGeneric401) {
+      const isGeneric401 = hasToken && !msg && !isLoginPath; // authenticated request rejected silently
+      if ((isTokenError || isGeneric401) && !isLoginPath) {
         if (!_sessionExpiredShown) {
           _sessionExpiredShown = true;
           // Show a brief notice before redirecting

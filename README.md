@@ -6,6 +6,14 @@ A full-featured, production-grade healthcare platform built with a microservices
 
 | Area | Change |
 |------|--------|
+| **ABHA V3 — X-CM-ID header** | All NHA V3 API calls now include `X-CM-ID: sbx` — required by every endpoint including `/sessions`, `/profile/public/certificate`, and all `abhasbx.abdm.gov.in` calls |
+| **ABHA V3 — loginId encryption** | ABHA number is RSA-OAEP/SHA-256 encrypted (same as Aadhaar) before being sent as `loginId` in `link-existing/request-otp` |
+| **ABHA V3 — PEM key wrapping** | NHA public cert returned as bare base64 DER string; now wrapped in `-----BEGIN PUBLIC KEY-----` headers before use in Node.js crypto |
+| **ABHA V3 — verify-otp body** | `txnId` moved inside `authData.otp.txnId` per V3 spec (was incorrectly at top level) |
+| **ABHA V3 — cert headers** | `/abha/api/v3/profile/public/certificate` now sends `REQUEST-ID`, `TIMESTAMP`, `X-CM-ID` — was returning 404 without them |
+| **ABHA V3 — error mapping** | NHA field-level 400 errors (`{"loginId":"LoginId is invalid"}`) mapped to HTTP 404 with user-friendly message |
+| **ABHA V3 — token session** | `getAccessToken()` now sends `REQUEST-ID`, `TIMESTAMP`, `X-CM-ID: sbx`, and `grantType: client_credentials` — fixes 401 |
+| **docker-compose** | ABDM env vars (`ABDM_CLIENT_ID`, `ABDM_CLIENT_SECRET`, `ABDM_GATEWAY_URL`, `ABDM_V3_BASE_URL`, `ABDM_BASE_URL`) added to user-service container section |
 | **ASHA Didi App** | Patient registration now auto-creates a `public.users` account (email `<phone>@patient.geomedico.com`, temp password `GEO@<last4>`) and shows a printable registration card with QR login |
 | **Walk-in Patients (Admin)** | New "Walk-in Patients" section in GeoMedico admin: account status column, per-patient card generation, printable registration card dialog |
 | **QR Scan Login** | Redesigned flow — scanning QR now sends a 6-digit OTP to the registered email; users with no email are logged in immediately (passwordless) |
@@ -52,9 +60,59 @@ A full-featured, production-grade healthcare platform built with a microservices
 - **ID Card / QR Registration System**: Each user is issued a unique `GE`-prefixed ID code (e.g. `GE026DR000034`) and a QR-token registration card. The `IdCardModal` component generates a print-ready card with logo, QR code, and role information. Scanning the QR code triggers OTP delivery to the registered email (passwordless for users with no email)
 - **ASHA Didi Community Health Programme**: Standalone mobile-first app (`Asha_didi_app`) for ASHA Didi workers to register village patients in the field, schedule home visits, and generate printable registration cards. Patients registered via the ASHA app are automatically synced into the main GeoMedico `public.patients` table via a DB trigger and receive a GeoMedico login account
 
-## Tech Stack
+## 🏥 ABDM / ABHA V3 Integration
 
-- **Backend**: Node.js 20, Express.js
+GeoMedico is integrated with the Ayushman Bharat Digital Mission (ABDM) for ABHA (Ayushman Bharat Health Account) creation and linking.
+
+### Features
+
+| Feature | Endpoint | Status |
+|---------|----------|--------|
+| Create ABHA via Aadhaar OTP | `POST /api/abha/enrol/request-otp` | ✅ |
+| Verify enrolment OTP | `POST /api/abha/enrol/verify-otp` | ✅ |
+| Link existing ABHA by number | `POST /api/abha/link-existing/request-otp` | ✅ |
+| Verify link OTP | `POST /api/abha/link-existing/verify-otp` | ✅ |
+| ABHA status | `GET /api/abha/status` | ✅ |
+| ABHA card (PDF) | `GET /api/abha/card` | ✅ |
+| ABHA card (PNG) | `GET /api/abha/card/png` | ✅ |
+
+### Required NHA V3 Headers
+
+Every NHA V3 API call — including the session token endpoint — requires:
+
+```
+REQUEST-ID:   <UUID v4>
+TIMESTAMP:    <ISO 8601>
+X-CM-ID:      sbx          (sandbox) / your CM-ID (production)
+Content-Type: application/json
+Authorization: Bearer <token>   (all calls except /sessions)
+```
+
+### loginId Encryption
+
+Both Aadhaar and ABHA numbers must be **RSA-OAEP / SHA-256 encrypted** using NHA's public key before transmission. The public key is fetched from `/abha/api/v3/profile/public/certificate` and returned as a bare base64 DER string — it must be wrapped in PEM headers before use:
+
+```js
+`-----BEGIN PUBLIC KEY-----\n${rawKey}\n-----END PUBLIC KEY-----`
+```
+
+### Environment Variables
+
+```env
+ABDM_CLIENT_ID=SBXID_xxxxx
+ABDM_CLIENT_SECRET=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+ABDM_BASE_URL=https://healthidsbx.abdm.gov.in
+ABDM_V3_BASE_URL=https://abhasbx.abdm.gov.in
+ABDM_GATEWAY_URL=https://dev.abdm.gov.in/api/hiecm/gateway/v3/sessions
+```
+
+Set in `/opt/healthcare/.env` on the GCP VM. `docker-compose.yml` passes these into the `user-service` container.
+
+> Sandbox credentials are registered at https://sandbox.abdm.gov.in — **never commit credentials to git**.
+
+---
+
+## Tech Stack
 - **Frontend**: React 18, Vite, Material-UI
 - **Database**: PostgreSQL 15 + MongoDB 7 (bed snapshots & time-series data)
 - **Authentication**: JWT

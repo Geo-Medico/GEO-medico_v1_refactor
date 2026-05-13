@@ -41,6 +41,10 @@ const serializeProfile = (row) => {
     drivingLicence: row.driving_licence,
     aadharNumber: row.aadhar_number,
     abdmId: row.abdm_id,
+    aadharLast4: row.aadhar_last4 || null,
+    abhaAddress: row.abha_address || null,
+    abhaVerified: row.abha_verified || false,
+    abhaLinkedAt: row.abha_linked_at || null,
     isWalkin: row.is_walkin || false,
     age: row.age ? Number(row.age) : null,
     address: row.patient_address || row.address || null,
@@ -87,8 +91,11 @@ class PatientModel {
         p.known_allergies,
         p.emergency_contact,
         p.driving_licence,
-        p.aadhar_number,
+        p.aadhar_last4,
         p.abdm_id,
+        p.abha_address,
+        p.abha_verified,
+        p.abha_linked_at,
         p.is_walkin,
         p.age,
         p.address AS patient_address,
@@ -197,9 +204,9 @@ class PatientModel {
     let i = 1;
     if (phone)          { clauses.push(`p.phone_number = $${i++}`);    values.push(phone); }
     if (email)          { clauses.push(`u.email = $${i++}`);           values.push(email); }
-    if (aadharNumber)   { clauses.push(`p.aadhar_number = $${i++}`);   values.push(aadharNumber); }
     if (drivingLicence) { clauses.push(`p.driving_licence = $${i++}`); values.push(drivingLicence); }
     if (abdmId)         { clauses.push(`p.abdm_id = $${i++}`);         values.push(abdmId); }
+    // aadharNumber lookup removed — only last4 stored now (Aadhaar Act 2016 compliance)
 
     if (!clauses.length) return null;
 
@@ -232,8 +239,11 @@ class PatientModel {
         p.known_allergies,
         p.emergency_contact,
         p.driving_licence,
-        p.aadhar_number,
+        p.aadhar_last4,
         p.abdm_id,
+        p.abha_address,
+        p.abha_verified,
+        p.abha_linked_at,
         p.is_walkin,
         p.age,
         p.address AS patient_address,
@@ -253,7 +263,8 @@ class PatientModel {
    * Creates a users row + patients row in a transaction.
    * Returns the serialized profile including the generated userId (serial int).
    */
-  static async registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, aadharNumber, drivingLicence, abdmId, address, bloodGroup, chronicConditions, permanentMedications, age }) {
+  static async registerWalkin({ firstName, lastName, phone, email, gender, dateOfBirth, drivingLicence, abdmId, address, bloodGroup, chronicConditions, permanentMedications, age }) {
+    // aadharNumber param removed — never store full Aadhaar (Aadhaar Act 2016)
     const crypto = require('crypto');
     const bcrypt = require('bcryptjs');
 
@@ -278,16 +289,17 @@ class PatientModel {
       await client.query(
         `INSERT INTO patients (
           user_id, first_name, last_name, phone_number, email,
-          gender, date_of_birth, aadhar_number, driving_licence, abdm_id,
+          gender, date_of_birth, driving_licence, abdm_id,
           address, blood_group, chronic_conditions, permanent_medications, age, is_walkin
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15,true)`,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,true)`,
         [userUuid, firstName || null, lastName || null, phone || null,
          email || null, gender || null, dateOfBirth || null,
-         aadharNumber || null, drivingLicence || null, abdmId || null,
+         drivingLicence || null, abdmId || null,
          address || null, bloodGroup || null,
          chronicConditions && chronicConditions.length ? JSON.stringify(chronicConditions) : null,
          permanentMedications && permanentMedications.length ? JSON.stringify(permanentMedications) : null,
-         age != null ? Number(age) : null]
+         age != null ? Number(age) : null
+        ]
       );
 
       await client.query('COMMIT');

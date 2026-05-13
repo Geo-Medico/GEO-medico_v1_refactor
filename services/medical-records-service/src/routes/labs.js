@@ -3,6 +3,8 @@ const { body, validationResult } = require('express-validator');
 const LabModel = require('../models/Lab');
 const { publishLabEvent, localBus } = require('../config/pubsub');
 const { pool } = require('../config/database');
+const { logAudit } = require('../middleware/auditLog');
+const { filterByConsent } = require('../middleware/consentGuard');
 
 const router = express.Router();
 
@@ -64,7 +66,7 @@ router.get('/stream', (req, res) => {
 router.get('/', async (req, res, next) => {
   try {
     const { medicalRecordId, patientId, providerId, appointmentId, visitDate, assignedLabProviderId } = req.query;
-    const records = await LabModel.list({
+    let records = await LabModel.list({
       medicalRecordId: medicalRecordId ? parseInt(medicalRecordId, 10) : undefined,
       patientId: patientId ? parseInt(patientId, 10) : undefined,
       providerId: providerId ? parseInt(providerId, 10) : undefined,
@@ -72,6 +74,10 @@ router.get('/', async (req, res, next) => {
       visitDate,
       assignedLabProviderId: assignedLabProviderId ? parseInt(assignedLabProviderId, 10) : undefined,
     });
+    // ABDM M1: filter cross-provider records by consent when querying by patientId
+    if (patientId) {
+      records = await filterByConsent(req, records, parseInt(patientId), 'provider_id');
+    }
     res.json({ records, count: records.length });
   } catch (err) {
     next(err);
@@ -197,6 +203,7 @@ router.put('/:id', async (req, res, next) => {
       priority: priority || undefined,
     });
     if (!record) return res.status(404).json({ error: 'Lab not found' });
+    await logAudit(req, 'UPDATE_LAB_RESULT', 'lab', record.id, record.patient_id, { status: req.body.status || record.status });
 
     // Auto-advance parent lab order when all tests reach reviewed or completed state
     const effectiveStatus = status ?? record.status;

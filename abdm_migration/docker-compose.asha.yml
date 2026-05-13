@@ -1,0 +1,50 @@
+# docker-compose.asha.yml — ASHA Didi services (Mumbai migration)
+# Start with: docker compose -f docker-compose.asha.yml up -d
+# Uses pre-built images (loaded from asha-images.tar.gz)
+
+services:
+  asha-backend:
+    image: asha-backend:latest
+    container_name: asha-backend-1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3010:3010"
+    environment:
+      NODE_ENV: production
+      PORT: 3010
+      DB_HOST: healthcare-postgres-1
+      DB_PORT: 5432
+      DB_NAME: healthcaredb
+      DB_USER: healthcare
+      DB_PASSWORD: healthcare123
+      JWT_SECRET: asha_didi_jwt_secret_CHANGE_IN_PRODUCTION
+      JWT_EXPIRES: 24h
+    networks:
+      - healthcare_healthcare-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3010/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  asha-frontend:
+    image: asha-frontend:latest
+    container_name: asha-frontend-1
+    restart: unless-stopped
+    ports:
+      - "5001:80"
+    networks:
+      - healthcare_healthcare-network
+    depends_on:
+      - asha-backend
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  healthcare_healthcare-network:
+    external: true

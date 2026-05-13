@@ -1,0 +1,56 @@
+═══════════════════════════════════════════════════════════════════
+  GEOMEDICO — Asia-South1 (Mumbai) Migration Plan
+  Reason : NHA / ABDM sandbox blocks non-Indian IPs (CloudFront 403)
+  Target : asia-south1-b (Mumbai)  ←  was us-east4-c (Virginia)
+═══════════════════════════════════════════════════════════════════
+
+SOURCE VM  : geomedico-vm        zone=us-east4-c     IP=136.107.144.63
+TARGET VM  : geomedico-vm-mumbai zone=asia-south1-b  IP=<assigned after step 1>
+PROJECT    : geomedico-dev
+MACHINE    : e2-custom-4-23808  (4 vCPU · 23 GB RAM)
+DISK       : 50 GB  Ubuntu 22.04 LTS
+APP DIR    : /opt/healthcare
+
+ZERO-DOWNTIME STRATEGY
+──────────────────────
+1. Spin up Mumbai VM (users still on US VM)
+2. Clone repo + copy secrets onto Mumbai VM
+3. Dump DB on US VM → transfer → restore on Mumbai VM
+4. Build & start all services on Mumbai VM (parallel run)
+5. Smoke test every endpoint on Mumbai VM by IP
+6. DNS cutover:  A record geomedico.com → Mumbai IP  (TTL already ≤60s)
+7. Wait 5 min for DNS propagation, verify ABHA OTP works
+8. Decommission US VM
+
+SCRIPTS (run in order from Windows PowerShell)
+───────────────────────────────────────────────
+01-create-mumbai-vm.sh      → creates VM, firewall rules, static IP reservation
+02-dump-db.sh               → pg_dump + mongodump on US VM → /tmp/db-export/
+03-transfer-files.sh        → scp dumps + secrets + config from US → Mumbai
+04-setup-mumbai.sh          → docker install, repo clone, DB restore, services up
+05-smoke-test.sh            → health checks on Mumbai VM by internal IP
+06-switch-dns.sh            → update Cloud DNS / prints manual steps
+07-decommission.sh          → stop & delete US VM after DNS confirmed stable
+
+ROLLBACK
+────────
+At any point before step 6 (DNS switch): just leave US VM running — users
+are unaffected.  After step 6: re-point A record back to 136.107.144.63.
+
+SERVICES
+────────
+  user-service          :3001
+  provider-service      :3002
+  appointment-service   :3003
+  medical-records-service :3004
+  api-gateway           :8080
+  frontend              (nginx :80/:443)
+  postgres              :5432 (internal only)
+  mongodb               :27017 (internal only)
+
+FILES THAT MUST BE ON MUMBAI VM
+────────────────────────────────
+  /opt/healthcare/.env.production
+  /opt/healthcare/docker-compose.abdm.yml    ← ABDM sandbox creds
+  /opt/healthcare/deploy/gcp/docker-compose.prod.yml
+  /opt/healthcare/nginx/  (SSL certs + config)

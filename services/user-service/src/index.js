@@ -14,6 +14,7 @@ const demoRequestsRoutes  = require('./routes/demoRequests');
 const notificationsRoutes = require('./routes/notifications');
 const messagesRoutes      = require('./routes/messages');
 const syncAgentRoutes     = require('./routes/syncAgent');
+const abhaRoutes          = require('./routes/abha');
 const { initDatabase } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -64,6 +65,7 @@ app.use('/api/demo-requests', demoRequestsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/messages',      messagesRoutes);
 app.use('/api/sync',          syncAgentRoutes);
+app.use('/api/abha',          abhaRoutes);
 
 // Error handling
 app.use(errorHandler);

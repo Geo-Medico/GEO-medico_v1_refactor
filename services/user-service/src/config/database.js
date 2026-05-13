@@ -76,8 +76,12 @@ const initDatabase = async () => {
         known_allergies JSONB,
         emergency_contact JSONB,
         driving_licence VARCHAR(20),
-        aadhar_number VARCHAR(12),
+        aadhar_last4 VARCHAR(20),
         abdm_id VARCHAR(32),
+        abha_address VARCHAR(100),
+        abha_verified BOOLEAN DEFAULT false,
+        abha_linked_at TIMESTAMPTZ,
+        abha_txn_id VARCHAR(100),
         is_walkin BOOLEAN DEFAULT false,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -85,8 +89,8 @@ const initDatabase = async () => {
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_user_id ON patients(user_id);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_driving_licence ON patients(driving_licence) WHERE driving_licence IS NOT NULL;
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_aadhar_number   ON patients(aadhar_number)   WHERE aadhar_number  IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_abdm_id         ON patients(abdm_id)          WHERE abdm_id         IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_patients_abha_address ON patients(abha_address) WHERE abha_address IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number   IS NOT NULL;
       INSERT INTO patients (
         patient_id,
@@ -120,13 +124,17 @@ const initDatabase = async () => {
     // Idempotent migrations for identity columns (existing DBs)
     await client.query(`
       ALTER TABLE patients ADD COLUMN IF NOT EXISTS driving_licence VARCHAR(20);
-      ALTER TABLE patients ADD COLUMN IF NOT EXISTS aadhar_number  VARCHAR(12);
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS aadhar_last4   VARCHAR(20);
       ALTER TABLE patients ADD COLUMN IF NOT EXISTS abdm_id        VARCHAR(32);
       ALTER TABLE patients ADD COLUMN IF NOT EXISTS is_walkin      BOOLEAN DEFAULT false;
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abha_address   VARCHAR(100);
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abha_verified  BOOLEAN DEFAULT false;
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abha_linked_at TIMESTAMPTZ;
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abha_txn_id    VARCHAR(100);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_driving_licence ON patients(driving_licence) WHERE driving_licence IS NOT NULL;
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_aadhar_number   ON patients(aadhar_number)   WHERE aadhar_number  IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_abdm_id         ON patients(abdm_id)          WHERE abdm_id        IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_patients_abha_address           ON patients(abha_address)     WHERE abha_address   IS NOT NULL;
     `);
 
     // Avatar column migration (idempotent)

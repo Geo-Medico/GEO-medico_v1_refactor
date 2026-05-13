@@ -99,7 +99,7 @@ export default function DoctorPartner() {
   // register form
   const [regForm, setRegForm] = useState({
     first_name: '', last_name: '', email: '', phone: '',
-    specialization: '', license_number: '', hospital_affiliation: '',
+    specialization: '', license_number: '', hpr_id: '', hospital_affiliation: '',
     password: '', confirmPassword: '',
   });
   const [regErrors, setRegErrors] = useState({});
@@ -148,7 +148,7 @@ export default function DoctorPartner() {
     } else if (result.mfaRequired) {
       setMfaState({ open: true, token: result.mfaToken, loading: false, error: '' });
     } else {
-      setLoginError(result.error || 'Login failed. Please try again.');
+      setLoginError(result.error || t('dr.err.loginFailed'));
     }
   };
 
@@ -167,7 +167,7 @@ export default function DoctorPartner() {
     if (result.success) {
       navigate('/dashboard');
     } else {
-      setLoginError(result.error || 'Google login failed.');
+      setLoginError(result.error || t('dr.err.googleFailed'));
     }
   };
 
@@ -179,16 +179,16 @@ export default function DoctorPartner() {
 
   const validateReg = () => {
     const next = {};
-    if (!regForm.first_name.trim())    next.first_name    = 'First name is required.';
-    if (!regForm.last_name.trim())     next.last_name     = 'Last name is required.';
-    if (!regForm.email.trim())         next.email         = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regForm.email)) next.email = 'Enter a valid email.';
-    if (!regForm.phone.trim())         next.phone         = 'Phone is required.';
-    if (!regForm.specialization)       next.specialization = 'Specialization is required.';
-    if (!regForm.license_number.trim()) next.license_number = 'License number is required.';
-    if (!regForm.password)             next.password      = 'Password is required.';
-    else if (regForm.password.length < 8) next.password   = 'Password must be at least 8 characters.';
-    if (regForm.password !== regForm.confirmPassword) next.confirmPassword = 'Passwords do not match.';
+    if (!regForm.first_name.trim())    next.first_name    = t('dr.val.firstName');
+    if (!regForm.last_name.trim())     next.last_name     = t('dr.val.lastName');
+    if (!regForm.email.trim())         next.email         = t('dr.val.email');
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regForm.email)) next.email = t('dr.val.emailInvalid');
+    if (!regForm.phone.trim())         next.phone         = t('dr.val.phone');
+    if (!regForm.specialization)       next.specialization = t('dr.val.specialization');
+    if (!regForm.license_number.trim()) next.license_number = t('dr.val.license');
+    if (!regForm.password)             next.password      = t('dr.val.password');
+    else if (regForm.password.length < 8) next.password   = t('dr.val.passwordLen');
+    if (regForm.password !== regForm.confirmPassword) next.confirmPassword = t('dr.val.passwordMatch');
     return next;
   };
 
@@ -208,16 +208,17 @@ export default function DoctorPartner() {
         phone: regForm.phone,
         specialization: regForm.specialization,
         licenseNumber: regForm.license_number,
+        hprId: regForm.hpr_id || undefined,
         hospitalAffiliation: regForm.hospital_affiliation,
       };
       const result = await register(payload);
       if (result.success) {
         setRegSubmitted(true);
       } else {
-        setRegError(result.error || 'Registration failed. Please try again.');
+        setRegError(result.error || t('dr.err.regFailed'));
       }
     } catch {
-      setRegError('Registration failed. Please try again.');
+      setRegError(t('dr.err.regFailed'));
     } finally {
       setRegLoading(false);
     }
@@ -603,15 +604,15 @@ export default function DoctorPartner() {
                 {mfaState.open && (
                   <Box sx={{ mt: 3, p: 3, borderRadius: 3, border: '1px solid #e0e0e0', bgcolor: '#f0f4ff' }}>
                     <Typography variant="subtitle1" fontWeight={700} mb={1} color={BLUE}>
-                      Enter Verification Code
+                      {t('dr.mfa.title')}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" mb={2}>
-                      A 6-digit code was sent to your email. Enter it below to complete sign-in.
+                      {t('dr.mfa.sent')}
                     </Typography>
                     {mfaState.error && <Alert severity="error" sx={{ mb: 1.5 }}>{mfaState.error}</Alert>}
                     <TextField
                       fullWidth
-                      label="6-digit code"
+                      label={t('dr.mfa.code')}
                       value={otpValue}
                       onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       inputProps={{ maxLength: 6, inputMode: 'numeric', style: { fontSize: 28, letterSpacing: 8, textAlign: 'center' } }}
@@ -623,13 +624,13 @@ export default function DoctorPartner() {
                       onClick={handleOtpVerify}
                       sx={{ bgcolor: BLUE, fontWeight: 700, '&:hover': { bgcolor: BLUE_DARK } }}
                     >
-                      {mfaState.loading ? <CircularProgress size={22} color="inherit" /> : 'Verify & Sign In'}
+                      {mfaState.loading ? <CircularProgress size={22} color="inherit" /> : t('dr.mfa.verify')}
                     </Button>
                     <Button
                       fullWidth size="small" sx={{ mt: 1, color: GRAY }}
                       onClick={() => { setMfaState({ open: false, token: '', loading: false, error: '' }); setOtpValue(''); }}
                     >
-                      Back to Login
+                      {t('dr.mfa.back')}
                     </Button>
                   </Box>
                 )}
@@ -711,6 +712,16 @@ export default function DoctorPartner() {
                             label={t('dr.form.license')} name="license_number"
                             value={regForm.license_number} onChange={handleRegChange}
                             error={!!regErrors.license_number} helperText={regErrors.license_number}
+                          />
+                        </Grid>
+                        <Grid item xs={12}>
+                          <TextField
+                            fullWidth
+                            label={t('dr.form.hprId')}
+                            name="hpr_id"
+                            value={regForm.hpr_id} onChange={handleRegChange}
+                            placeholder={t('dr.form.hprIdPlaceholder')}
+                            helperText={t('dr.form.hprIdHint')}
                           />
                         </Grid>
                         <Grid item xs={12}>

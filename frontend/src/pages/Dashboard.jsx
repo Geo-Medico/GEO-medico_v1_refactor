@@ -76,6 +76,7 @@ import { format, isToday, isFuture, isPast, parseISO, addDays, startOfDay } from
 
 // ─── Doctor-only dashboard ────────────────────────────────────────────────
 const DoctorDashboard = ({ user }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
   const [allAppointments, setAllAppointments] = useState([]);
@@ -233,12 +234,12 @@ const DoctorDashboard = ({ user }) => {
   const uniquePatients = new Set(allAppointments.map((a) => a.patient_id).filter(Boolean)).size;
 
   const statCards = [
-    { label: 'Total Appointments', value: total,          icon: <CalendarTodayIcon />, color: '#6c63ff', bg: '#f0eeff', trend: '+5.6%', up: true },
-    { label: 'Total Patients',     value: uniquePatients, icon: <PeopleIcon />,        color: '#00b894', bg: '#e8faf5', trend: '+2.1%', up: true },
-    { label: 'New Appointments',   value: appointments.length, icon: <PersonAddIcon />, color: '#fdcb6e', bg: '#fffbeb', trend: '-4.0%', up: false },
-    { label: 'Cancelled',          value: cancelled,      icon: <CancelIcon />,        color: '#e17055', bg: '#fff0ed', trend: '+2.3%', up: false },
-    { label: 'Records',            value: records.length, icon: <DescriptionIcon />,   color: '#74b9ff', bg: '#edf5ff', trend: '+7.5%', up: true },
-    { label: 'Today',              value: todayAppts,     icon: <EventIcon />,          color: '#a29bfe', bg: '#f3f0ff', trend: `+0.01%`, up: true },
+    { label: t('dashboard.dr.stat.totalAppts'),   value: total,          icon: <CalendarTodayIcon />, color: '#6c63ff', bg: '#f0eeff', trend: '+5.6%', up: true },
+    { label: t('dashboard.dr.stat.totalPatients'), value: uniquePatients, icon: <PeopleIcon />,        color: '#00b894', bg: '#e8faf5', trend: '+2.1%', up: true },
+    { label: t('dashboard.dr.stat.newAppts'),      value: appointments.length, icon: <PersonAddIcon />, color: '#fdcb6e', bg: '#fffbeb', trend: '-4.0%', up: false },
+    { label: t('dashboard.appt.cancelled'),        value: cancelled,      icon: <CancelIcon />,        color: '#e17055', bg: '#fff0ed', trend: '+2.3%', up: false },
+    { label: t('dashboard.stat.records'),          value: records.length, icon: <DescriptionIcon />,   color: '#74b9ff', bg: '#edf5ff', trend: '+7.5%', up: true },
+    { label: t('dashboard.dr.stat.today'),         value: todayAppts,     icon: <EventIcon />,          color: '#a29bfe', bg: '#f3f0ff', trend: `+0.01%`, up: true },
   ];
 
   // Patient names lookup from appointments (no extra API call needed)
@@ -471,9 +472,9 @@ const DoctorDashboard = ({ user }) => {
   })();
 
   const typeColor = (type) => {
-    const t = (type || '').toLowerCase();
-    if (t.includes('video') || t.includes('virtual')) return '#6c63ff';
-    if (t.includes('phone') || t.includes('call')) return '#00b894';
+    const typeStr = (type || '').toLowerCase();
+    if (typeStr.includes('video') || typeStr.includes('virtual')) return '#6c63ff';
+    if (typeStr.includes('phone') || typeStr.includes('call')) return '#00b894';
     return '#74b9ff';
   };
 
@@ -519,19 +520,19 @@ const DoctorDashboard = ({ user }) => {
           PaperProps={{ sx: { width: 340, maxHeight: 440, borderRadius: 3, boxShadow: '0 8px 32px rgba(0,0,0,0.14)' } }}
         >
           <Box sx={{ px: 2, py: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f0f0f0' }}>
-            <Typography variant="subtitle2" fontWeight={700}>Notifications</Typography>
+            <Typography variant="subtitle2" fontWeight={700}>{t('dashboard.notifs.title')}</Typography>
             {notifs.some((n) => !n.is_read) && (
               <Button size="small" sx={{ textTransform: 'none', color: '#6c63ff', fontSize: '0.72rem' }}
                 onClick={async () => {
                   await api.patch('/notifications/read-all').catch(() => {});
                   setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
                 }}
-              >Mark all read</Button>
+              >{t('dashboard.notifs.markRead')}</Button>
             )}
           </Box>
           {notifs.length === 0 ? (
             <Box sx={{ py: 4, textAlign: 'center' }}>
-              <Typography variant="body2" color="text.secondary">No notifications yet</Typography>
+              <Typography variant="body2" color="text.secondary">{t('dashboard.notifs.empty')}</Typography>
             </Box>
           ) : (
             <Box sx={{ overflowY: 'auto', maxHeight: 360 }}>
@@ -596,7 +597,7 @@ const DoctorDashboard = ({ user }) => {
                   onClick={() => navigate(`/doctor/${user?.id}/appointments`)}
                   sx={{ bgcolor: '#2d3748', color: 'white', fontWeight: 700, borderRadius: 2.5, textTransform: 'none', boxShadow: 'none', '&:hover': { bgcolor: '#4a5568' } }}
                 >
-                  View Schedule
+                  {t('dashboard.viewSchedule')}
                 </Button>
               </Box>
 
@@ -636,31 +637,31 @@ const DoctorDashboard = ({ user }) => {
                   flexWrap: 'wrap',
                 }}>
                   <Box>
-                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>Next Patient</Typography>
+                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>{t('dashboard.next.patient')}</Typography>
                     <Typography sx={{ color: '#1a202c', fontWeight: 700, fontSize: '0.85rem' }}>
                       {nextAppt.patient_display_name || nextAppt.patientName || 'Patient'}
                     </Typography>
                   </Box>
                   <Box sx={{ borderLeft: '1px solid rgba(0,0,0,0.12)', pl: 3 }}>
-                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>Date & Time</Typography>
+                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>{t('dashboard.next.datetime')}</Typography>
                     <Typography sx={{ color: '#1a202c', fontWeight: 700, fontSize: '0.85rem' }}>
                       {d ? format(parseISO(d), 'dd MMM, h:mm a') : 'TBD'}
                     </Typography>
                   </Box>
                   <Box sx={{ borderLeft: '1px solid rgba(0,0,0,0.12)', pl: 3 }}>
-                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>Type</Typography>
+                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>{t('dashboard.next.type')}</Typography>
                     <Typography sx={{ color: '#1a202c', fontWeight: 700, fontSize: '0.85rem' }}>
-                      {nextAppt.type || 'Consultation'}
+                      {nextAppt.type || t('dashboard.defaultType')}
                     </Typography>
                   </Box>
                   <Box sx={{ borderLeft: '1px solid rgba(0,0,0,0.12)', pl: 3 }}>
-                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>Booking</Typography>
+                    <Typography sx={{ color: '#718096', fontSize: '0.62rem', textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.8 }}>{t('dashboard.next.booking')}</Typography>
                     <Typography sx={{ color: '#1a202c', fontWeight: 700, fontSize: '0.85rem' }}>
                       {(nextAppt.appointment_source === 'careplan' || nextAppt.care_plan_id)
                         ? `Care Plan: ${nextAppt.care_plan_name || '#' + nextAppt.care_plan_id}`
                         : (nextAppt.appointment_source === 'department' || nextAppt.department_id)
                           ? [nextAppt.hospital_name, nextAppt.department_name].filter(Boolean).join(' › ') || '—'
-                          : 'Individual/Clinical'}
+                          : t('dashboard.bookingType.individual')}
                     </Typography>
                   </Box>
                 </Box>
@@ -672,12 +673,12 @@ const DoctorDashboard = ({ user }) => {
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', bgcolor: 'white' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 1.5 }}>
               {[
-                { label: 'My Patients', icon: <PeopleIcon />, color: '#6c63ff', bg: '#f0eeff', path: '/doctor-patients' },
-                { label: 'My Queue', icon: <EventIcon />, color: '#00b894', bg: '#e8faf5', path: '/appointments' },
-                { label: 'Schedule', icon: <CalendarTodayIcon />, color: '#0984e3', bg: '#e3f2fd', path: '/appointments' },
-                { label: 'Records', icon: <DescriptionIcon />, color: '#e17055', bg: '#fff0ed', path: '/records' },
-                { label: 'Prescriptions', icon: <LocalPharmacyIcon />, color: '#a29bfe', bg: '#f3f0ff', path: `/doctor/${user?.id}/doctor-prescriptions` },
-                { label: 'More', icon: <MoreVertIcon />, color: '#636e72', bg: '#f5f6fa', path: '/settings' },
+                { label: t('dashboard.dr.myPatients'), icon: <PeopleIcon />, color: '#6c63ff', bg: '#f0eeff', path: '/doctor-patients' },
+                { label: t('dashboard.dr.myQueue'), icon: <EventIcon />, color: '#00b894', bg: '#e8faf5', path: '/appointments' },
+                { label: t('dashboard.dr.schedule'), icon: <CalendarTodayIcon />, color: '#0984e3', bg: '#e3f2fd', path: '/appointments' },
+                { label: t('dashboard.stat.records'), icon: <DescriptionIcon />, color: '#e17055', bg: '#fff0ed', path: '/records' },
+                { label: t('dashboard.stat.prescriptions'), icon: <LocalPharmacyIcon />, color: '#a29bfe', bg: '#f3f0ff', path: `/doctor/${user?.id}/doctor-prescriptions` },
+                { label: t('dashboard.dr.more'), icon: <MoreVertIcon />, color: '#636e72', bg: '#f5f6fa', path: '/settings' },
               ].map((action) => (
                 <Box
                   key={action.label}
@@ -706,7 +707,7 @@ const DoctorDashboard = ({ user }) => {
           <Grid container spacing={2} sx={{ mb: 2.5 }}>
             <Grid item xs={12} sm={6}>
               <Paper sx={{ p: 2.5, borderRadius: 3, height: '100%', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
-                <Typography variant="subtitle1" fontWeight={700} color="#1a1a2e" mb={2}>Health Tips</Typography>
+                <Typography variant="subtitle1" fontWeight={700} color="#1a1a2e" mb={2}>{t('dashboard.tips.title')}</Typography>
                 <Stack spacing={1.5}>
                   {[
                     { emoji: '💧', title: 'Stay Hydrated', desc: 'Encourage patients to drink 6–8 glasses of water daily.' },
@@ -728,13 +729,13 @@ const DoctorDashboard = ({ user }) => {
             <Grid item xs={12} sm={6}>
               <Paper sx={{ p: 2.5, borderRadius: 3, height: '100%', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="subtitle1" fontWeight={700} color="#1a1a2e">Recent Records</Typography>
-                  <Button size="small" onClick={() => navigate('/records')} sx={{ textTransform: 'none', color: '#6c63ff', minWidth: 0, p: 0 }}>See all</Button>
+                  <Typography variant="subtitle1" fontWeight={700} color="#1a1a2e">{t('dashboard.recentRecords')}</Typography>
+                  <Button size="small" onClick={() => navigate('/records')} sx={{ textTransform: 'none', color: '#6c63ff', minWidth: 0, p: 0 }}>{t('dashboard.seeAll')}</Button>
                 </Box>
                 {records.length === 0 ? (
                   <Box sx={{ textAlign: 'center', py: 3 }}>
                     <DescriptionIcon sx={{ fontSize: 36, color: '#c5bfff', mb: 1 }} />
-                    <Typography variant="body2" color="text.secondary">No records yet</Typography>
+                    <Typography variant="body2" color="text.secondary">{t('dashboard.noRecords')}</Typography>
                   </Box>
                 ) : (
                   <Stack spacing={1.25}>
@@ -813,7 +814,7 @@ const DoctorDashboard = ({ user }) => {
           {/* ── DATE CAROUSEL ── */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography variant="h6" fontWeight={700} color="#1a1a2e">Upcoming Appointments</Typography>
+              <Typography variant="h6" fontWeight={700} color="#1a1a2e">{t('dashboard.upcomingAppts')}</Typography>
               <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate(`/doctor/${user?.id}/appointments`)} sx={{ textTransform: 'none', color: '#6c63ff' }}>
                 {format(today, 'MMMM yyyy')}
               </Button>
@@ -854,14 +855,14 @@ const DoctorDashboard = ({ user }) => {
           <Paper sx={{ p: 2.5, borderRadius: 3, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6" fontWeight={700} color="#1a1a2e">
-                {searchQuery.trim() ? `Results for "${searchQuery}"` : 'Schedule List'}
+                {searchQuery.trim() ? `Results for "${searchQuery}"` : t('dashboard.scheduleList')}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1 }}>
                 <Button size="small" startIcon={<FilterListIcon />} variant="outlined" sx={{ textTransform: 'none', borderRadius: 2, borderColor: '#e0e0e0', color: 'text.secondary' }}>
-                  Filter
+                  {t('common.filter')}
                 </Button>
                 <Button size="small" startIcon={<AddIcon />} variant="contained" onClick={() => navigate(`/doctor/${user?.id}/appointments`)} sx={{ textTransform: 'none', borderRadius: 2, bgcolor: '#6c63ff', '&:hover': { bgcolor: '#5a52d5' } }}>
-                  Add New
+                  {t('dashboard.addNew')}
                 </Button>
               </Box>
             </Box>
@@ -876,11 +877,11 @@ const DoctorDashboard = ({ user }) => {
               <Table size="small">
                 <TableHead>
                   <TableRow sx={{ '& th': { fontWeight: 700, color: 'text.secondary', fontSize: '0.78rem', borderBottom: '2px solid #f0f0f0' } }}>
-                    <TableCell>Appointment Type</TableCell>
-                    <TableCell>Patient</TableCell>
-                    <TableCell>Date & Time</TableCell>
-                    <TableCell>Type</TableCell>
-                    <TableCell>Booking</TableCell>
+                    <TableCell>{t('dashboard.col.apptType')}</TableCell>
+                    <TableCell>{t('roles.patient')}</TableCell>
+                    <TableCell>{t('dashboard.next.datetime')}</TableCell>
+                    <TableCell>{t('dashboard.next.type')}</TableCell>
+                    <TableCell>{t('dashboard.next.booking')}</TableCell>
                     <TableCell />
                   </TableRow>
                 </TableHead>
@@ -893,7 +894,7 @@ const DoctorDashboard = ({ user }) => {
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: typeColor(appt.type), flexShrink: 0 }} />
-                            <Typography variant="body2" fontWeight={500}>{appt.type || 'Consultation'}</Typography>
+                            <Typography variant="body2" fontWeight={500}>{appt.type || t('dashboard.defaultType')}</Typography>
                           </Box>
                         </TableCell>
                         <TableCell>
@@ -943,7 +944,7 @@ const DoctorDashboard = ({ user }) => {
                             </Typography>
                           ) : (
                             <Chip
-                              label="Individual/Clinical"
+                              label={t('dashboard.bookingType.individual')}
                               size="small"
                               sx={{ height: 20, fontSize: '0.62rem', bgcolor: '#e8faf5', color: '#00b894', fontWeight: 600 }}
                             />
@@ -954,7 +955,7 @@ const DoctorDashboard = ({ user }) => {
                             {(() => {
                               const isServed = ['served', 'completed', 'discharged'].includes((appt.status || '').toLowerCase());
                               return isServed ? (
-                                <Tooltip title="Appointment completed">
+                                <Tooltip title={t('dashboard.tooltip.completed')}>
                                   <span>
                                     <IconButton size="small" disabled sx={{ color: '#c0c0c0' }}>
                                       <ChatIcon fontSize="small" />
@@ -962,7 +963,7 @@ const DoctorDashboard = ({ user }) => {
                                   </span>
                                 </Tooltip>
                               ) : (
-                                <Tooltip title="Chat with patient">
+                                <Tooltip title={t('dashboard.tooltip.chatPatient')}>
                                   <IconButton size="small" onClick={() => setChatAppt(appt)} sx={{ color: unreadCounts[appt.id] ? '#e17055' : '#6c63ff' }}>
                                     <Badge badgeContent={unreadCounts[appt.id] || 0} color="error" max={9}
                                       sx={{ '& .MuiBadge-badge': { fontSize: '0.55rem', minWidth: 14, height: 14 } }}>
@@ -989,10 +990,10 @@ const DoctorDashboard = ({ user }) => {
 
           {/* Search Patients */}
           <Paper sx={{ p: 2, borderRadius: 3, mb: 2, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
-            <Typography variant="subtitle2" fontWeight={700} color="#1a1a2e" mb={1.5}>Search Patients</Typography>
+            <Typography variant="subtitle2" fontWeight={700} color="#1a1a2e" mb={1.5}>{t('dashboard.searchPatients')}</Typography>
             <TextField
               fullWidth
-              placeholder="Search by name or ID…"
+              placeholder={t('dashboard.searchPh')}
               size="small"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -1064,7 +1065,7 @@ const DoctorDashboard = ({ user }) => {
 
           {/* Quick Services specialty grid */}
           <Paper sx={{ p: 2, borderRadius: 3, mb: 2, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
-            <Typography variant="subtitle2" fontWeight={700} color="#1a1a2e" mb={1.5}>Quick Services</Typography>
+            <Typography variant="subtitle2" fontWeight={700} color="#1a1a2e" mb={1.5}>{t('dashboard.quickServices')}</Typography>
             <Grid container spacing={1}>
               {quickServicesWithDept.map((svc) => {
                 const mapped = svc.matchedMappings.length > 0;
@@ -1113,14 +1114,14 @@ const DoctorDashboard = ({ user }) => {
           <Paper sx={{ p: 2.5, borderRadius: 3, boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography variant="subtitle1" fontWeight={700} color="#1a1a2e">Appt Requests</Typography>
+                <Typography variant="subtitle1" fontWeight={700} color="#1a1a2e">{t('dashboard.apptRequests')}</Typography>
                 {pendingRequests.length > 0 && (
                   <Chip label={`${pendingRequests.length} new`} size="small"
                     sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#fff0ed', color: '#e17055', fontWeight: 700 }} />
                 )}
               </Box>
               <Button size="small" onClick={() => navigate(`/doctor/${user?.id}/appointments`)} sx={{ textTransform: 'none', color: '#6c63ff', fontWeight: 600 }}>
-                See All
+                {t('dashboard.seeAll')}
               </Button>
             </Box>
 
@@ -1128,7 +1129,7 @@ const DoctorDashboard = ({ user }) => {
               <Box sx={{ textAlign: 'center', py: 3 }}>
                 <CheckCircleIcon sx={{ fontSize: 36, color: '#00b894', mb: 1 }} />
                 <Typography variant="body2" color="text.secondary">
-                  {searchQuery.trim() ? `No requests match "${searchQuery}"` : 'All caught up!'}
+                  {searchQuery.trim() ? `No requests match "${searchQuery}"` : t('dashboard.allCaughtUp')}
                 </Typography>
               </Box>
             ) : (
@@ -1154,7 +1155,7 @@ const DoctorDashboard = ({ user }) => {
                             {d ? format(parseISO(d), 'dd MMM, h:mm a') : 'TBD'}{req.type ? ` · ${req.type}` : ''}
                           </Typography>
                         </Box>
-                        <Tooltip title="Chat with patient">
+                        <Tooltip title={t('dashboard.tooltip.chatPatient')}>
                           <IconButton size="small" onClick={() => setChatAppt(req)} sx={{ color: unreadCounts[req.id] ? '#e17055' : '#6c63ff', flexShrink: 0 }}>
                             <Badge badgeContent={unreadCounts[req.id] || 0} color="error" max={9}
                               sx={{ '& .MuiBadge-badge': { fontSize: '0.55rem', minWidth: 14, height: 14 } }}>
@@ -1167,17 +1168,17 @@ const DoctorDashboard = ({ user }) => {
                         <Button size="small" variant="outlined" disabled={isProcessing}
                           onClick={() => handleRequest(req.id, 'reject')}
                           sx={{ flex: 1, textTransform: 'none', borderRadius: 2, borderColor: '#e0e0e0', color: '#e17055', fontSize: '0.7rem', '&:hover': { borderColor: '#e17055', bgcolor: '#fff0ed' } }}>
-                          Reject
+                          {t('dashboard.reject')}
                         </Button>
                         <Button size="small" variant="outlined" disabled={isProcessing}
                           onClick={() => { setProposeApptId(req.id); setProposeDialogOpen(true); }}
                           sx={{ flex: 1, textTransform: 'none', borderRadius: 2, borderColor: '#6c63ff', color: '#6c63ff', fontSize: '0.7rem', '&:hover': { bgcolor: '#f0eeff' } }}>
-                          Reschedule
+                          {t('dashboard.reschedule')}
                         </Button>
                         <Button size="small" variant="contained" disabled={isProcessing}
                           onClick={() => handleRequest(req.id, 'accept')}
                           sx={{ flex: 1, textTransform: 'none', borderRadius: 2, bgcolor: '#6c63ff', fontSize: '0.7rem', '&:hover': { bgcolor: '#5a52d5' } }}>
-                          {isProcessing ? <CircularProgress size={14} sx={{ color: 'white' }} /> : 'Accept'}
+                          {isProcessing ? <CircularProgress size={14} sx={{ color: 'white' }} /> : t('dashboard.accept')}
                         </Button>
                       </Box>
                     </Box>
@@ -1202,32 +1203,32 @@ const DoctorDashboard = ({ user }) => {
       <Dialog open={proposeDialogOpen} onClose={() => setProposeDialogOpen(false)} maxWidth="xs" fullWidth
         PaperProps={{ sx: { borderRadius: 3 } }}
       >
-        <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>Propose New Time</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700, pb: 0.5 }}>{t('dashboard.propose.title')}</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2, mt: 0.5 }}>
             Suggest an alternative date &amp; time to the patient.
           </Typography>
           <TextField
-            fullWidth label="Proposed Date & Time" type="datetime-local"
+            fullWidth label={t('dashboard.propose.dateTime')} type="datetime-local"
             value={proposeTime}
             onChange={(e) => setProposeTime(e.target.value)}
             InputLabelProps={{ shrink: true }}
             sx={{ mb: 2 }}
           />
           <TextField
-            fullWidth label="Note (optional)" multiline rows={2}
+            fullWidth label={t('dashboard.propose.note')} multiline rows={2}
             value={proposeNote}
             onChange={(e) => setProposeNote(e.target.value)}
-            placeholder="Reason for rescheduling…"
+            placeholder={t('dashboard.propose.ph')}
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button onClick={() => setProposeDialogOpen(false)} sx={{ textTransform: 'none' }}>Cancel</Button>
+          <Button onClick={() => setProposeDialogOpen(false)} sx={{ textTransform: 'none' }}>{t('common.cancel')}</Button>
           <Button
             variant="contained" onClick={handlePropose} disabled={!proposeTime || proposing}
             sx={{ textTransform: 'none', bgcolor: '#6c63ff', '&:hover': { bgcolor: '#5a52d5' } }}
           >
-            {proposing ? <CircularProgress size={16} sx={{ color: 'white' }} /> : 'Send Proposal'}
+            {proposing ? <CircularProgress size={16} sx={{ color: 'white' }} /> : t('dashboard.propose.send')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1256,7 +1257,7 @@ const DoctorDashboard = ({ user }) => {
                   </Box>
                   <Box>
                     <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
-                      {rec.title || rec.diagnosis || rec.record_type || 'Visit Record'}
+                      {rec.title || rec.diagnosis || rec.record_type || t('dashboard.defaultRecordTitle')}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                       {patientName}{dateStr ? ` · ${format(parseISO(dateStr), 'dd MMM yyyy')}` : ''}
@@ -1277,7 +1278,7 @@ const DoctorDashboard = ({ user }) => {
                   {/* Diagnosis */}
                   {rec.diagnosis && (
                     <Box>
-                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>Diagnosis</Typography>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{t('dashboard.rec.diagnosis')}</Typography>
                       <Typography variant="body2" sx={{ mt: 0.5, p: 1.25, bgcolor: '#faf9ff', borderRadius: 2, border: '1px solid #ede9ff' }}>
                         {rec.diagnosis}
                       </Typography>
@@ -1287,7 +1288,7 @@ const DoctorDashboard = ({ user }) => {
                   {/* Description / Notes */}
                   {rec.description && (
                     <Box>
-                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>Notes</Typography>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{t('dashboard.rec.notes')}</Typography>
                       <Typography variant="body2" sx={{ mt: 0.5, p: 1.25, bgcolor: '#f8f9fc', borderRadius: 2, border: '1px solid #f0f0f0', whiteSpace: 'pre-wrap' }}>
                         {rec.description}
                       </Typography>
@@ -1297,7 +1298,7 @@ const DoctorDashboard = ({ user }) => {
                   {/* Medications */}
                   {meds.length > 0 && (
                     <Box>
-                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>Medications</Typography>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{t('dashboard.rec.medications')}</Typography>
                       <Stack spacing={0.5} sx={{ mt: 0.5 }}>
                         {meds.map((m, i) => (
                           <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.75, bgcolor: '#e8faf5', borderRadius: 2 }}>
@@ -1314,7 +1315,7 @@ const DoctorDashboard = ({ user }) => {
                     const v = rec.vitals[0];
                     return (
                       <Box>
-                        <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>Vitals</Typography>
+                        <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{t('dashboard.rec.vitals')}</Typography>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.5 }}>
                           {v.bp    && <Chip size="small" label={`BP: ${v.bp}`}     sx={{ bgcolor: '#ffeaa7', color: '#636e72' }} />}
                           {v.hr    && <Chip size="small" label={`HR: ${v.hr}`}     sx={{ bgcolor: '#ffeaa7', color: '#636e72' }} />}
@@ -1328,13 +1329,13 @@ const DoctorDashboard = ({ user }) => {
                 </Stack>
               </DialogContent>
               <DialogActions sx={{ px: 3, pb: 2.5, borderTop: '1px solid #f0f0f0' }}>
-                <Button onClick={() => setSelectedRecord(null)} sx={{ textTransform: 'none' }}>Close</Button>
+                <Button onClick={() => setSelectedRecord(null)} sx={{ textTransform: 'none' }}>{t('common.close')}</Button>
                 <Button
                   variant="contained"
                   onClick={() => { setSelectedRecord(null); navigate('/records'); }}
                   sx={{ textTransform: 'none', bgcolor: '#6c63ff', '&:hover': { bgcolor: '#5a52d5' } }}
                 >
-                  See All Records
+                  {t('dashboard.rec.seeAll')}
                 </Button>
               </DialogActions>
             </>
@@ -1348,6 +1349,7 @@ const DoctorDashboard = ({ user }) => {
 
 // ─── Patient-only dashboard ────────────────────────────────────────────────
 const PatientDashboard = ({ user }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
@@ -1524,18 +1526,18 @@ const PatientDashboard = ({ user }) => {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
               Patient ID #{user?.id}
             </Typography>
-            <Chip label="Patient" size="small" color="primary" variant="outlined" sx={{ mb: 1.5 }} />
+            <Chip label={t('roles.patient')} size="small" color="primary" variant="outlined" sx={{ mb: 1.5 }} />
             <Divider sx={{ my: 1.5 }} />
             <Stack spacing={0.25} alignItems="stretch">
               {[
-                { icon: <EventIcon fontSize="small" />,          label: 'My Appointments', path: '/appointments'    },
-                { icon: <FavoriteBorderIcon fontSize="small" />, label: 'Favourites',    path: '/providers'       },
-                { icon: <DescriptionIcon fontSize="small" />,    label: 'Medical Records',path: '/records'         },
-                { icon: <ScienceIcon fontSize="small" />,        label: 'Lab Tests',      path: '/lab-consent'     },
-                { icon: <PaymentIcon fontSize="small" />,        label: 'Invoices',       path: '/billing'         },
-                { icon: <MonitorHeartIcon fontSize="small" />,   label: 'Vitals',         path: '/vitals'          },
-                { icon: <LocalPharmacyIcon fontSize="small" />,  label: 'Prescriptions',  path: '/prescriptions'   },
-                { icon: <CardMembershipIcon fontSize="small" />, label: 'Care Plans',     path: `/patient/${user.id}/careplan` },
+                { icon: <EventIcon fontSize="small" />,          label: t('dashboard.pt.myAppts'),     path: '/appointments'    },
+                { icon: <FavoriteBorderIcon fontSize="small" />, label: t('dashboard.pt.favourites'),  path: '/providers'       },
+                { icon: <DescriptionIcon fontSize="small" />,    label: t('dashboard.pt.medRecords'),  path: '/records'         },
+                { icon: <ScienceIcon fontSize="small" />,        label: t('dashboard.pt.labTests'),    path: '/lab-consent'     },
+                { icon: <PaymentIcon fontSize="small" />,        label: t('dashboard.pt.invoices'),    path: '/billing'         },
+                { icon: <MonitorHeartIcon fontSize="small" />,   label: t('dashboard.pt.vitals'),      path: '/vitals'          },
+                { icon: <LocalPharmacyIcon fontSize="small" />,  label: t('dashboard.pt.prescriptions'), path: '/prescriptions'   },
+                { icon: <CardMembershipIcon fontSize="small" />, label: t('dashboard.pt.carePlans'),   path: `/patient/${user.id}/careplan` },
               ].map((item) => (
                 <Button
                   key={item.label}
@@ -1563,7 +1565,7 @@ const PatientDashboard = ({ user }) => {
               onClick={() => setUploadDocOpen(true)}
               sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
             >
-              Upload Document
+              {t('dashboard.pt.uploadDoc')}
             </Button>
           </Paper>
         </Grid>
@@ -1587,7 +1589,7 @@ const PatientDashboard = ({ user }) => {
                 },
               }}
             >
-              🚨 Emergency Care
+              🚨 {t('dashboard.pt.emergency')}
             </Button>
             <Button
               variant="contained"
@@ -1595,13 +1597,13 @@ const PatientDashboard = ({ user }) => {
               onClick={() => setBookOpen(true)}
               sx={{ borderRadius: 3, fontWeight: 600, textTransform: 'none', px: 3 }}
             >
-              Book a new Appointment
+              {t('dashboard.pt.bookAppt')}
             </Button>
           </Box>
 
           {/* Health Records */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5 }}>
-            <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Health Records</Typography>
+            <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>{t('dashboard.pt.healthRecords')}</Typography>
             <Grid container spacing={1.5}>
               {vitalsMetrics.map((m) => (
                 <Grid item xs={6} sm={4} key={m.label}>
@@ -1625,7 +1627,7 @@ const PatientDashboard = ({ user }) => {
                 </Box>
               </Box>
               <Box flex={1}>
-                <Typography variant="subtitle2" fontWeight={700}>Overall Report</Typography>
+                <Typography variant="subtitle2" fontWeight={700}>{t('dashboard.pt.overallReport')}</Typography>
                 <Typography variant="caption" color="text.secondary" display="block">
                   {lastVisit ? `Last visit: ${format(parseISO(lastVisit), 'dd MMM yyyy')}` : 'No visits yet'}
                 </Typography>
@@ -1707,7 +1709,7 @@ const PatientDashboard = ({ user }) => {
           {/* Appointments */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography variant="h6" fontWeight={700}>Appointments</Typography>
+              <Typography variant="h6" fontWeight={700}>{t('appt.title')}</Typography>
               <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate('/appointments')} sx={{ textTransform: 'none' }}>
                 View All
               </Button>
@@ -1787,7 +1789,7 @@ const PatientDashboard = ({ user }) => {
 
             {/* Upcoming cards */}
             {upcomingAppts.length === 0 ? (
-              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>No upcoming appointments</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>{t('dashboard.pt.noAppts')}</Typography>
             ) : (
               <Stack spacing={1.5}>
                 {upcomingAppts.map((appt) => {
@@ -1829,7 +1831,7 @@ const PatientDashboard = ({ user }) => {
                         </Typography>
                       </Box>
                       <Stack direction="row" spacing={0.75} flexShrink={0}>
-                        <Tooltip title="Chat with doctor">
+                        <Tooltip title={t('dashboard.tooltip.chatDr')}>
                           <IconButton size="small" onClick={(e) => { e.stopPropagation(); setChatAppt(appt); }}
                             sx={{ bgcolor: unreadCounts[appt.id] ? '#fdecea' : '#e3f2fd', color: unreadCounts[appt.id] ? '#e17055' : 'primary.main', borderRadius: 2 }}>
                             <Badge badgeContent={unreadCounts[appt.id] || 0} color="error" max={9}
@@ -1838,7 +1840,7 @@ const PatientDashboard = ({ user }) => {
                             </Badge>
                           </IconButton>
                         </Tooltip>
-                        <Tooltip title="Video Attend">
+                        <Tooltip title={t('dashboard.tooltip.video')}>
                           <IconButton size="small" onClick={(e) => e.stopPropagation()} sx={{ bgcolor: '#e8f5e9', color: 'success.main', borderRadius: 2 }}>
                             <VideocamIcon fontSize="small" />
                           </IconButton>
@@ -1854,13 +1856,13 @@ const PatientDashboard = ({ user }) => {
           {/* Notifications */}
           <Paper sx={{ p: 2.5, borderRadius: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-              <Typography variant="h6" fontWeight={700}>Notifications</Typography>
+              <Typography variant="h6" fontWeight={700}>{t('dashboard.notifs.title')}</Typography>
               <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate('/appointments')} sx={{ textTransform: 'none' }}>
-                See All
+                {t('dashboard.seeAll')}
               </Button>
             </Box>
             {appointments.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">No notifications</Typography>
+              <Typography variant="body2" color="text.secondary">{t('dashboard.pt.noNotifs')}</Typography>
             ) : (
               <Stack divider={<Divider flexItem />}>
                 {[...appointments]
@@ -1907,15 +1909,15 @@ const PatientDashboard = ({ user }) => {
         <Grid item xs={12} md={3}>
           {/* Analytics */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5 }}>
-            <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>Analytics</Typography>
+            <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>{t('dashboard.pt.analytics')}</Typography>
             <Tabs
               value={analyticsTab}
               onChange={(_, v) => setAnalyticsTab(v)}
               sx={{ mb: 1.5, minHeight: 32 }}
               TabIndicatorProps={{ sx: { height: 2 } }}
             >
-              <Tab label="Heart Rate" sx={{ textTransform: 'none', minHeight: 32, py: 0.5, fontSize: '0.78rem', px: 1 }} />
-              <Tab label="Blood Pressure" sx={{ textTransform: 'none', minHeight: 32, py: 0.5, fontSize: '0.78rem', px: 1 }} />
+              <Tab label={t('dashboard.pt.heartRate')} sx={{ textTransform: 'none', minHeight: 32, py: 0.5, fontSize: '0.78rem', px: 1 }} />
+              <Tab label={t('dashboard.pt.bloodPressure')} sx={{ textTransform: 'none', minHeight: 32, py: 0.5, fontSize: '0.78rem', px: 1 }} />
             </Tabs>
             <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 0.75, height: 80 }}>
               {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, i) => (
@@ -1937,13 +1939,13 @@ const PatientDashboard = ({ user }) => {
           {/* Past Appointments */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-              <Typography variant="subtitle1" fontWeight={700}>Past Appointments</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('dashboard.pt.pastAppts')}</Typography>
               <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate('/appointments')} sx={{ textTransform: 'none' }}>
-                See All
+                {t('dashboard.seeAll')}
               </Button>
             </Box>
             {pastAppts.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">No past appointments</Typography>
+              <Typography variant="body2" color="text.secondary">{t('dashboard.pt.noPastAppts')}</Typography>
             ) : (
               <Stack spacing={1.5}>
                 {pastAppts.map((appt) => {
@@ -1994,7 +1996,7 @@ const PatientDashboard = ({ user }) => {
           {/* Dependants */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-              <Typography variant="subtitle1" fontWeight={700}>Dependants</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('dashboard.pt.dependants')}</Typography>
               <Button size="small" endIcon={<PersonAddIcon sx={{ fontSize: 14 }} />} sx={{ textTransform: 'none' }}>
                 Add New
               </Button>
@@ -2002,15 +2004,15 @@ const PatientDashboard = ({ user }) => {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1, px: 1.5, borderRadius: 2, bgcolor: 'grey.50' }}>
               <Avatar sx={{ width: 36, height: 36, bgcolor: '#e8eaf6', color: '#3f51b5', fontSize: 14 }}>F</Avatar>
               <Box>
-                <Typography variant="body2" fontWeight={600}>Family Members</Typography>
-                <Typography variant="caption" color="text.secondary">Add dependants to manage their care</Typography>
+                <Typography variant="body2" fontWeight={600}>{t('dashboard.pt.familyMembers')}</Typography>
+                <Typography variant="caption" color="text.secondary">{t('dashboard.pt.addDependants')}</Typography>
               </Box>
             </Box>
           </Paper>
 
           {/* Reports */}
           <Paper sx={{ p: 2.5, borderRadius: 3, mb: 2.5 }}>
-            <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>Reports</Typography>
+            <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>{t('dashboard.pt.reports')}</Typography>
             <Tabs
               value={reportTab}
               onChange={(_, v) => setReportTab(v)}
@@ -2019,21 +2021,21 @@ const PatientDashboard = ({ user }) => {
               sx={{ mb: 1.5, minHeight: 28, borderBottom: '1px solid', borderColor: 'divider' }}
               TabIndicatorProps={{ sx: { height: 2 } }}
             >
-              {['Appointments', 'Records', 'Invoices'].map((label) => (
+              {[t('appt.title'), t('dashboard.pt.medRecords'), t('dashboard.pt.invoices')].map((label) => (
                 <Tab key={label} label={label} sx={{ textTransform: 'none', minHeight: 28, py: 0.5, fontSize: '0.72rem', minWidth: 'unset', px: 1 }} />
               ))}
             </Tabs>
 
             {reportTab === 0 && (
               appointments.slice(0, 4).length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No appointments</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>{t('dashboard.pt.noApptList')}</Typography>
               ) : (
                 <Table size="small">
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>#</TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>Doctor</TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>Status</TableCell>
+                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>{t('roles.doctor')}</TableCell>
+                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>{t('common.status')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -2057,14 +2059,14 @@ const PatientDashboard = ({ user }) => {
 
             {reportTab === 1 && (
               records.slice(0, 4).length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No records</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>{t('dashboard.pt.noRecords')}</Typography>
               ) : (
                 <Table size="small">
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>#</TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>Type</TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>Date</TableCell>
+                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>{t('appt.col.type')}</TableCell>
+                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>{t('dashboard.col.date')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -2084,14 +2086,14 @@ const PatientDashboard = ({ user }) => {
 
             {reportTab === 2 && (
               transactions.slice(0, 4).length === 0 ? (
-                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No invoices</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>{t('dashboard.pt.noInvoices')}</Typography>
               ) : (
                 <Table size="small">
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>#</TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>Amount</TableCell>
-                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>Status</TableCell>
+                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>{t('dashboard.col.amount')}</TableCell>
+                      <TableCell sx={{ fontWeight: 700, fontSize: '0.68rem', py: 0.5, px: 0.5 }}>{t('common.status')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -2115,13 +2117,13 @@ const PatientDashboard = ({ user }) => {
           {/* Favourite Doctors */}
           <Paper sx={{ p: 2.5, borderRadius: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-              <Typography variant="subtitle1" fontWeight={700}>Favourite Doctors</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('dashboard.pt.favDoctors')}</Typography>
               <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => navigate('/providers')} sx={{ textTransform: 'none' }}>
                 View All
               </Button>
             </Box>
             {topProviders.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">No doctors found</Typography>
+              <Typography variant="body2" color="text.secondary">{t('dashboard.pt.noDoctors')}</Typography>
             ) : (
               <Stack spacing={1} divider={<Divider flexItem />}>
                 {topProviders.map((prov) => (

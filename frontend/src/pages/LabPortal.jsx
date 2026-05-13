@@ -13,6 +13,54 @@ const NEXT_STATUS = { new: 'collected', collected: 'review', review: 'completed'
 const ORDER_STEPS = ['new', 'collected', 'review', 'completed'];
 const EMPTY_RESULT = { result: '', units: '', normalRange: '', status: 'resulted', notes: '', priority: 'normal', typeData: {} };
 
+// ── inline stepper shown on each order card in the queue ─────────────────────
+const STEP_LABELS = {
+  new:       'Awaiting Sample',
+  collected: 'Sample Collected',
+  review:    'Under Review',
+  completed: 'Completed',
+};
+function MiniStepper({ status }) {
+  const stepIdx = ORDER_STEPS.indexOf(status);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 0, marginTop: 10 }}>
+      {ORDER_STEPS.map((step, i) => {
+        const done    = i < stepIdx;
+        const current = i === stepIdx;
+        const dotColor = done ? 'var(--lf-green-text)' : current ? 'var(--lf-blue-text)' : 'var(--lf-border-med)';
+        const lineColor = done ? 'var(--lf-green-text)' : 'var(--lf-border-med)';
+        return (
+          <React.Fragment key={step}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 60 }}>
+              <div style={{
+                width: 12, height: 12, borderRadius: '50%',
+                background: dotColor,
+                border: current ? '2px solid var(--lf-blue-text)' : '2px solid ' + dotColor,
+                boxShadow: current ? '0 0 0 3px var(--lf-blue-bg, #e3f0ff)' : 'none',
+                flexShrink: 0,
+              }} />
+              <div style={{
+                fontSize: 10, marginTop: 4, textAlign: 'center', lineHeight: 1.2,
+                color: done ? 'var(--lf-green-text)' : current ? 'var(--lf-blue-text)' : 'var(--lf-text-3)',
+                fontWeight: current ? 600 : 400,
+                whiteSpace: 'nowrap',
+              }}>
+                {STEP_LABELS[step]}
+              </div>
+            </div>
+            {i < ORDER_STEPS.length - 1 && (
+              <div style={{
+                flex: 1, height: 2, background: lineColor,
+                marginBottom: 16, minWidth: 8,
+              }} />
+            )}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── category icons & colours for test catalogue ───────────────────────────────
 const CATEGORY_META = {
   Hematology:       { icon: '🩸', bg: '#fdecea', color: '#c62828' },
@@ -827,6 +875,7 @@ export default function LabPortal() {
                           )}
                         </div>
                       </div>
+                      <MiniStepper status={order.status} />
                       {order.notes && (
                         <div className="lf-text-xs lf-muted" style={{ marginTop: 6 }}>{order.notes}</div>
                       )}

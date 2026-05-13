@@ -195,6 +195,12 @@ class ProviderModel {
       work_schedule: 'work_schedule',
       healthTips: 'health_tips',
       health_tips: 'health_tips',
+      hprId: 'hpr_id',
+      hpr_id: 'hpr_id',
+      hfrId: 'hfr_id',
+      hfr_id: 'hfr_id',
+      abdmRegistered: 'abdm_registered',
+      abdm_registered: 'abdm_registered',
     };
 
     Object.keys(providerData).forEach((key) => {

@@ -23,6 +23,7 @@ import { useQuery, useMutation, useQueryClient } from 'react-query';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import AbhaLinkCard from '../components/AbhaLinkCard';
 
 const defaultFormState = {
   firstName: '',
@@ -463,6 +464,10 @@ const PatientProfile = () => {
                   </Grid>
                 </Grid>
               </Paper>
+
+              {/* ABHA Health Account Linking */}
+              <AbhaLinkCard onLinked={() => queryClient.invalidateQueries(['patient-profile'])} />
+
             </Stack>
           </Grid>
         </Grid>

@@ -134,6 +134,7 @@ export default function HospitalPartner() {
     phone: '',
     address: '',
     registration_number: '',
+    hfr_id: '',
     years_of_service: '',
     services: [],
     password: '',
@@ -218,6 +219,7 @@ export default function HospitalPartner() {
         phone: form.phone,
         address: form.address,
         registrationNumber: form.registration_number,
+        hfrId: form.hfr_id || undefined,
         yearsOfService: form.years_of_service,
         services: form.services,
         subscriptionTier: 'silver',
@@ -842,6 +844,20 @@ export default function HospitalPartner() {
                       onChange={handleChange}
                       size="small"
                       placeholder="e.g. NABH-2021-XXXX"
+                    />
+                  </Grid>
+
+                  {/* HFR ID (ABDM Health Facility Registry) */}
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      fullWidth
+                      label="HFR ID (ABDM Health Facility Registry)"
+                      name="hfr_id"
+                      value={form.hfr_id}
+                      onChange={handleChange}
+                      size="small"
+                      placeholder="e.g. HFR-IN-MH-12345"
+                      helperText="Register at facility.abdm.gov.in — required for ABDM M1 certification"
                     />
                   </Grid>
 

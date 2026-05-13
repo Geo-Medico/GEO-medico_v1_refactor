@@ -309,10 +309,14 @@ const inferCategoryFromText = (text) => {
 
     // Go offline on unmount
     useEffect(() => {
+      // Capture token now so cleanup still works after logout clears localStorage
+      const token = localStorage.getItem('token');
       return () => {
         clearInterval(heartbeatRef.current);
-        if (isOnlineForVideo && doctorProviderId) {
-          api.post(`/providers/${doctorProviderId}/go-offline`).catch(() => {});
+        if (isOnlineForVideo && doctorProviderId && token) {
+          api.post(`/providers/${doctorProviderId}/go-offline`, {}, {
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
         }
       };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -541,6 +545,8 @@ const inferCategoryFromText = (text) => {
     // ── Auto go-online when doctor's provider ID is resolved ─────────────────
     useEffect(() => {
       if (!isDoctor || !doctorProviderId) return;
+      // Capture token now so cleanup still works after logout clears localStorage
+      const token = localStorage.getItem('token');
       api.post(`/providers/${doctorProviderId}/go-online`)
         .then(() => {
           setIsOnlineForVideo(true);
@@ -551,7 +557,11 @@ const inferCategoryFromText = (text) => {
         .catch(() => {});
       return () => {
         clearInterval(heartbeatRef.current);
-        api.post(`/providers/${doctorProviderId}/go-offline`).catch(() => {});
+        if (token) {
+          api.post(`/providers/${doctorProviderId}/go-offline`, {}, {
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => {});
+        }
       };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [doctorProviderId]);

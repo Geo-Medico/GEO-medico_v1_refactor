@@ -1,0 +1,2 @@
+#!/bin/bash
+sudo docker inspect healthcare-api-gateway-1 --format '{{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}}' 2>/dev/null\nsudo docker network ls\nsudo docker inspect healthcare-provider-service-1 --format '{{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}}' 2>/dev/null\n

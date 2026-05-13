@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABHA / ABDM Compliance — GeoMedico Platform v2.0</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 13px;
+      color: #1a1a2e;
+      background: #fff;
+      padding: 30px 40px;
+      line-height: 1.6;
+    }
+    @media print {
+      body { padding: 10px 20px; font-size: 11px; }
+      .no-print { display: none; }
+      h2 { page-break-before: always; }
+      h2:first-of-type { page-break-before: avoid; }
+      .cover { page-break-after: always; }
+    }
+
+    /* Cover */
+    .cover {
+      text-align: center;
+      padding: 60px 20px 50px;
+      border-bottom: 3px solid #0d6efd;
+      margin-bottom: 40px;
+    }
+    .cover .logo { font-size: 36px; font-weight: 800; color: #0d6efd; letter-spacing: 1px; }
+    .cover .sub  { font-size: 14px; color: #555; margin-top: 4px; }
+    .cover h1    { font-size: 26px; font-weight: 700; margin: 30px 0 10px; color: #0d6efd; }
+    .cover .meta { font-size: 12px; color: #777; margin-top: 8px; }
+    .cover .badges { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .cover .badge {
+      display: inline-block;
+      background: #e8f4ff;
+      color: #0d6efd;
+      border: 1px solid #b6d4fe;
+      border-radius: 4px;
+      padding: 5px 16px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .cover .badge.green { background: #d1e7dd; color: #0f5132; border-color: #a3cfbb; }
+    .cover .badge.yellow { background: #fff3cd; color: #664d03; border-color: #ffe69c; }
+    .cover .badge.red { background: #f8d7da; color: #842029; border-color: #f5c2c7; }
+
+    /* Headings */
+    h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0d6efd;
+      border-left: 4px solid #0d6efd;
+      padding-left: 10px;
+      margin: 32px 0 14px;
+    }
+    h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1a1a2e;
+      margin: 20px 0 8px;
+    }
+    p { margin-bottom: 8px; }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 20px;
+      font-size: 12px;
+    }
+    th {
+      background: #0d6efd;
+      color: #fff;
+      text-align: left;
+      padding: 7px 10px;
+      font-weight: 600;
+    }
+    td { padding: 6px 10px; border-bottom: 1px solid #dee2e6; vertical-align: top; }
+    tr:nth-child(even) td { background: #f8f9fa; }
+
+    /* Status badges */
+    .badge-ok   { background:#d1e7dd; color:#0f5132; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-warn { background:#fff3cd; color:#664d03; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-fail { background:#f8d7da; color:#842029; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-na   { background:#e2e3e5; color:#41464b; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-done { background:#cff4fc; color:#055160; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-pending { background:#fff3cd; color:#856404; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+
+    /* Code blocks */
+    pre {
+      background: #1e1e2e;
+      color: #cdd6f4;
+      padding: 14px 16px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      overflow-x: auto;
+      margin: 10px 0 16px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      line-height: 1.5;
+    }
+    code { font-family: 'Consolas', 'Courier New', monospace; background: #eef; padding: 1px 5px; border-radius: 3px; font-size: 11.5px; }
+
+    /* Alert boxes */
+    .alert {
+      border-left: 4px solid;
+      padding: 10px 14px;
+      margin: 12px 0;
+      border-radius: 0 4px 4px 0;
+      font-size: 12px;
+    }
+    .alert-danger  { border-color: #dc3545; background: #fff5f5; color: #842029; }
+    .alert-warning { border-color: #ffc107; background: #fffbf0; color: #664d03; }
+    .alert-success { border-color: #198754; background: #f0fff4; color: #0f5132; }
+    .alert-info    { border-color: #0d6efd; background: #f0f7ff; color: #084298; }
+
+    /* Milestone cards */
+    .milestone-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin: 16px 0; }
+    .milestone-card {
+      border: 2px solid #dee2e6;
+      border-radius: 8px;
+      padding: 16px;
+      position: relative;
+    }
+    .milestone-card.done  { border-color: #198754; background: #f0fff4; }
+    .milestone-card.active { border-color: #0d6efd; background: #f0f7ff; }
+    .milestone-card.future { border-color: #dee2e6; background: #fafafa; }
+    .milestone-card h4 { font-size: 14px; font-weight: 800; margin-bottom: 6px; }
+    .milestone-card.done h4   { color: #198754; }
+    .milestone-card.active h4 { color: #0d6efd; }
+    .milestone-card.future h4 { color: #888; }
+    .milestone-card .m-tag {
+      font-size: 10px; font-weight: 700;
+      padding: 2px 8px; border-radius: 10px;
+      position: absolute; top: 12px; right: 12px;
+    }
+    .milestone-card.done .m-tag   { background: #198754; color: #fff; }
+    .milestone-card.active .m-tag { background: #0d6efd; color: #fff; }
+    .milestone-card.future .m-tag { background: #6c757d; color: #fff; }
+    .milestone-card ul { padding-left: 16px; margin-top: 8px; font-size: 11.5px; line-height: 1.9; }
+
+    /* Timeline */
+    .timeline { border-left: 3px solid #0d6efd; margin: 16px 0 16px 10px; padding-left: 20px; }
+    .timeline-item { margin-bottom: 20px; position: relative; }
+    .timeline-item::before {
+      content: '';
+      width: 12px; height: 12px;
+      background: #0d6efd;
+      border-radius: 50%;
+      position: absolute;
+      left: -27px; top: 3px;
+    }
+    .timeline-item.done::before   { background: #198754; }
+    .timeline-item.warn::before   { background: #ffc107; }
+    .timeline-item.active::before { background: #0d6efd; box-shadow: 0 0 0 3px #b6d4fe; }
+    .timeline-label { font-weight: 700; font-size: 12px; color: #0d6efd; }
+    .timeline-item.done .timeline-label   { color: #198754; }
+    .timeline-item.warn .timeline-label   { color: #856404; }
+
+    /* Checklist */
+    .checklist { list-style: none; padding: 0; }
+    .checklist li { padding: 4px 0 4px 24px; position: relative; font-size: 12px; }
+    .checklist li::before { position: absolute; left: 0; }
+    .checklist li.done::before   { content: '✅'; }
+    .checklist li.todo::before   { content: '🔲'; }
+    .checklist li.warn::before   { content: '⚠️'; }
+    .checklist li.crit::before   { content: '🔴'; }
+    .checklist li.pending::before { content: '⏳'; }
+
+    /* Two col */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 12px 0; }
+    .box {
+      border: 1px solid #dee2e6;
+      border-radius: 6px;
+      padding: 12px 14px;
+      font-size: 12px;
+    }
+    .box.green { border-color: #a3cfbb; background: #f0fff4; }
+    .box.blue  { border-color: #b6d4fe; background: #f0f7ff; }
+    .box.yellow { border-color: #ffe69c; background: #fffbf0; }
+    .box h4 { font-size: 12px; font-weight: 700; margin-bottom: 8px; color: #0d6efd; }
+    .box.green h4 { color: #198754; }
+    .box.yellow h4 { color: #856404; }
+
+    /* Print button */
+    .print-btn {
+      position: fixed; bottom: 30px; right: 30px;
+      background: #0d6efd; color: #fff;
+      border: none; border-radius: 8px;
+      padding: 12px 24px; font-size: 14px; font-weight: 600;
+      cursor: pointer; box-shadow: 0 4px 14px rgba(13,110,253,0.4);
+    }
+    .print-btn:hover { background: #0b5ed7; }
+
+    /* Footer */
+    .footer {
+      margin-top: 50px;
+      padding-top: 16px;
+      border-top: 1px solid #dee2e6;
+      font-size: 11px;
+      color: #888;
+      text-align: center;
+    }
+
+    /* Progress bar */
+    .progress-wrap { background: #e9ecef; border-radius: 6px; height: 10px; margin: 6px 0 12px; }
+    .progress-bar  { height: 10px; border-radius: 6px; background: #198754; }
+    .progress-bar.blue { background: #0d6efd; }
+    .progress-bar.yellow { background: #ffc107; }
+
+    /* Change log */
+    .change-row td:first-child { font-weight: 600; white-space: nowrap; }
+  </style>
+</head>
+<body>
+
+<button class="print-btn no-print" onclick="window.print()">🖨 Save as PDF</button>
+
+<!-- ======================================================= COVER -->
+<div class="cover">
+  <div class="logo">GeoMedico</div>
+  <div class="sub">Healthcare Platform — geomedico.com &nbsp;|&nbsp; asia-south1-b (Mumbai)</div>
+  <h1>ABHA / ABDM Technical Compliance Report</h1>
+  <p style="color:#555;font-size:13px;margin-top:8px;">
+    Ayushman Bharat Digital Mission — M1 / M2 / M3 Implementation Status &amp; Roadmap
+  </p>
+  <div class="meta">
+    Document Version: <strong>2.0</strong> &nbsp;|&nbsp;
+    Date: <strong>May 2026</strong> &nbsp;|&nbsp;
+    VM: <strong>geomedico-vm-mumbai (34.93.234.135)</strong> &nbsp;|&nbsp;
+    Classification: <strong>Internal / Confidential</strong>
+  </div>
+  <div class="badges">
+    <span class="badge green">✅ VM Migrated → Mumbai</span>
+    <span class="badge green">✅ ABHA Routes Implemented</span>
+    <span class="badge green">✅ SSL Active (valid 2026-08-03)</span>
+    <span class="badge yellow">⏳ M1 Certification — In Progress</span>
+    <span class="badge red">⏳ NHA IP Whitelist Pending</span>
+  </div>
+</div>
+
+<!-- ======================================================= CHANGE LOG v1 → v2 -->
+<h2>0. What Changed Since Version 1.0</h2>
+<table>
+  <tr>
+    <th>V1 Requirement</th>
+    <th>V1 Status</th>
+    <th>V2 Status (May 2026)</th>
+  </tr>
+  <tr>
+    <td>Migrate VM to India (asia-south1)</td>
+    <td><span class="badge-fail">CRITICAL — Pending</span></td>
+    <td><span class="badge-ok">✅ DONE — geomedico-vm-mumbai, asia-south1-b</span></td>
+  </tr>
+  <tr>
+    <td>Data residency in India</td>
+    <td><span class="badge-fail">Non-Compliant (us-east4, USA)</span></td>
+    <td><span class="badge-ok">✅ Compliant — Mumbai, India</span></td>
+  </tr>
+  <tr>
+    <td>Build ABHA mobile OTP routes (abha.js)</td>
+    <td><span class="badge-fail">Not built</span></td>
+    <td><span class="badge-ok">✅ BUILT — generate-otp, verify-otp, link, search, status</span></td>
+  </tr>
+  <tr>
+    <td>Frontend ABHA onboarding component</td>
+    <td><span class="badge-fail">Not built</span></td>
+    <td><span class="badge-ok">✅ BUILT — AbhaLinkCard.jsx with 3-step flow</span></td>
+  </tr>
+  <tr>
+    <td>NHA access token caching</td>
+    <td><span class="badge-fail">Not built</span></td>
+    <td><span class="badge-ok">✅ BUILT — 30-min cached token, auto-refresh</span></td>
+  </tr>
+  <tr>
+    <td>OTP rate limiting (abuse prevention)</td>
+    <td><span class="badge-fail">Not built</span></td>
+    <td><span class="badge-ok">✅ BUILT — 5 attempts per 10 min per IP</span></td>
+  </tr>
+  <tr>
+    <td>Network error handling (NHA timeouts)</td>
+    <td><span class="badge-fail">500 crash on timeout</span></td>
+    <td><span class="badge-ok">✅ FIXED — 503 with user-friendly message, 12s timeout</span></td>
+  </tr>
+  <tr>
+    <td>DB schema migration (abha_address, abha_verified, HPR/HFR, audit_log)</td>
+    <td><span class="badge-fail">Not written</span></td>
+    <td><span class="badge-warn">⚠️ SQL WRITTEN — migrations/m1_abdm_compliance.sql (not yet run on prod DB)</span></td>
+  </tr>
+  <tr>
+    <td>SSL / HTTPS</td>
+    <td><span class="badge-ok">OK (old VM)</span></td>
+    <td><span class="badge-ok">✅ Let's Encrypt cert, valid until 2026-08-03</span></td>
+  </tr>
+  <tr>
+    <td>Aadhaar masking SQL</td>
+    <td><span class="badge-warn">SQL Written — not run</span></td>
+    <td><span class="badge-warn">⚠️ Included in m1_abdm_compliance.sql — still needs to run on prod DB</span></td>
+  </tr>
+  <tr>
+    <td>NHA sandbox connectivity</td>
+    <td><span class="badge-fail">Not tested (US IP)</span></td>
+    <td><span class="badge-warn">⚠️ dev.abdm.gov.in reachable ✅ — healthidsbx.abdm.gov.in TCP-blocked by NHA for GCP IPs (IP whitelist email sent)</span></td>
+  </tr>
+  <tr>
+    <td>Audit logging middleware</td>
+    <td><span class="badge-fail">Not built</span></td>
+    <td><span class="badge-fail">🔲 Still pending</span></td>
+  </tr>
+</table>
+
+<!-- ======================================================= 1. PLATFORM OVERVIEW -->
+<h2>1. Current Platform Architecture (May 2026)</h2>
+<div class="two-col">
+  <div class="box green">
+    <h4>✅ Production Environment (Mumbai)</h4>
+    <ul style="padding-left:16px;line-height:2;">
+      <li>VM: <code>geomedico-vm-mumbai</code>, <code>asia-south1-b</code></li>
+      <li>External IP: <code>34.93.234.135</code></li>
+      <li>Machine: e2-custom-4-23808 (4 vCPU, 23 GB RAM)</li>
+      <li>OS: Ubuntu 22.04 LTS, Docker 29.4.2</li>
+      <li>Database: PostgreSQL (<code>healthcaredb</code>) + MongoDB</li>
+      <li>Nginx + Let's Encrypt TLS (2026-08-03)</li>
+      <li>DNS: GCP Cloud DNS → 34.93.234.135, TTL=60</li>
+    </ul>
+  </div>
+  <div class="box blue">
+    <h4>Running Containers (18 total)</h4>
+    <ul style="padding-left:16px;line-height:1.9;font-size:11.5px;">
+      <li>healthcare-frontend-1 (React SPA, port 3000)</li>
+      <li>healthcare-api-gateway-1 (port 8080)</li>
+      <li>healthcare-user-service-1 (port 3001) ← ABHA</li>
+      <li>healthcare-appointment-service-1</li>
+      <li>healthcare-medical-records-service-1</li>
+      <li>healthcare-billing-service-1</li>
+      <li>healthcare-provider-service-1</li>
+      <li>healthcare-analytics-service-1</li>
+      <li>healthcare-consent-service-1</li>
+      <li>healthcare-voice-transcriber-1</li>
+      <li>healthcare-peerjs-server-1</li>
+      <li>healthcare-postgres-1 + healthcare-mongodb-1</li>
+      <li>asha-backend-1 ✅ healthy &nbsp;|&nbsp; asha-frontend-1 ✅ healthy</li>
+      <li>ambulance-backend-1, ambulance-frontend-1, ambulance-redis-1</li>
+    </ul>
+  </div>
+</div>
+<div class="two-col">
+  <div class="box blue">
+    <h4>ABDM Credentials in user-service</h4>
+    <ul style="padding-left:16px;line-height:2;">
+      <li>Client ID: <code>SBXID_033504</code></li>
+      <li>Sandbox Gateway: <code>dev.abdm.gov.in/gateway/v0.5/sessions</code></li>
+      <li>ABHA Base: <code>healthidsbx.abdm.gov.in</code></li>
+      <li>Token: cached 30 min, auto-refreshed</li>
+      <li>Timeout: 12 seconds per NHA call</li>
+    </ul>
+  </div>
+  <div class="box yellow">
+    <h4>⚠️ Known Blockers</h4>
+    <ul style="padding-left:16px;line-height:2;">
+      <li><code>healthidsbx.abdm.gov.in</code> TCP-blocked for GCP IPs by NHA</li>
+      <li>IP whitelist request sent to <code>support@abdm.gov.in</code></li>
+      <li><code>m1_abdm_compliance.sql</code> not yet run on prod DB</li>
+      <li>HPR/HFR IDs not in provider onboarding UI</li>
+      <li>Audit logging middleware not deployed</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ======================================================= 2. MILESTONES -->
+<h2>2. ABDM Milestone Overview — M1 / M2 / M3</h2>
+<div class="milestone-row">
+  <div class="milestone-card active">
+    <span class="m-tag">IN PROGRESS</span>
+    <h4>M1 — ABHA at Point of Care</h4>
+    <p style="font-size:11.5px;color:#555;margin-bottom:4px;">NHA Certification Target: Q3 2026</p>
+    <ul>
+      <li>ABHA creation via mobile OTP</li>
+      <li>ABHA linking to patient record</li>
+      <li>ABHA number as patient identifier</li>
+      <li>Patient consent at registration</li>
+      <li>HPR/HFR registration for providers</li>
+      <li>Data stored in India ✅ (Mumbai)</li>
+      <li>No raw Aadhaar storage</li>
+    </ul>
+  </div>
+  <div class="milestone-card future">
+    <span class="m-tag">DEFERRED</span>
+    <h4>M2 — Health Record Exchange</h4>
+    <p style="font-size:11.5px;color:#888;margin-bottom:4px;">Target: Q4 2026 — Q1 2027</p>
+    <ul>
+      <li>FHIR R4 record serialization</li>
+      <li>ABDM consent artefact storage</li>
+      <li>HIE-CM consent flow</li>
+      <li>Health record push (HIP role)</li>
+      <li>Health record pull (HIU role)</li>
+      <li>Cross-hospital sharing with consent</li>
+    </ul>
+  </div>
+  <div class="milestone-card future">
+    <span class="m-tag">FUTURE</span>
+    <h4>M3 — Full Interoperability</h4>
+    <p style="font-size:11.5px;color:#888;margin-bottom:4px;">Target: 2027+</p>
+    <ul>
+      <li>ABHA QR scan at reception</li>
+      <li>Doctor Digital Signature (DSC)</li>
+      <li>NHA-approved LOCKER integration</li>
+      <li>Telemedicine with e-prescription push</li>
+      <li>Lab result auto-push to ABHA</li>
+      <li>ABHA UHI (Unified Health Interface)</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ======================================================= 3. M1 DETAILED STATUS -->
+<h2>3. M1 Detailed Implementation Status</h2>
+
+<h3>3.1 ABHA Routes — user-service/src/routes/abha.js</h3>
+<div class="alert alert-success">
+  <strong>✅ Implemented and deployed</strong> — All 5 ABHA API endpoints are live on Mumbai VM inside <code>healthcare-user-service-1</code>.
+</div>
+
+<table>
+  <tr>
+    <th>Endpoint</th>
+    <th>Method</th>
+    <th>NHA API Called</th>
+    <th>Status</th>
+    <th>Notes</th>
+  </tr>
+  <tr>
+    <td><code>/api/abha/generate-otp</code></td>
+    <td>POST</td>
+    <td><code>/api/v1/registration/mobile/generateOtp</code></td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+    <td>Mobile OTP to patient; rate-limited 5/10min per IP; returns txnId only</td>
+  </tr>
+  <tr>
+    <td><code>/api/abha/verify-otp</code></td>
+    <td>POST</td>
+    <td><code>/api/v1/registration/mobile/verifyOtp</code></td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+    <td>Verifies OTP; auto-links ABHA if single account; handles multi-account selection</td>
+  </tr>
+  <tr>
+    <td><code>/api/abha/link</code></td>
+    <td>POST</td>
+    <td>—</td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+    <td>Links chosen ABHA account from multi-account selection to patient DB record</td>
+  </tr>
+  <tr>
+    <td><code>/api/abha/search</code></td>
+    <td>GET</td>
+    <td><code>/api/v1/search/14digitHID</code></td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+    <td>Verify existing 14-digit ABHA before linking; returns name/gender/year only</td>
+  </tr>
+  <tr>
+    <td><code>/api/abha/status</code></td>
+    <td>GET</td>
+    <td>—</td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+    <td>Returns current ABHA link status for authenticated patient</td>
+  </tr>
+</table>
+
+<h3>3.2 Security Features in abha.js</h3>
+<table>
+  <tr><th>Feature</th><th>Implementation</th><th>Status</th></tr>
+  <tr>
+    <td>NHA credentials in env vars only</td>
+    <td><code>ABDM_CLIENT_ID</code>, <code>ABDM_CLIENT_SECRET</code> — never in source</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>Access token caching</td>
+    <td>30-min cached token, auto-refreshes before expiry, stored in memory only</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>OTP rate limiting</td>
+    <td>5 attempts per 10 minutes per IP address (in-process Map)</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>Request timeout</td>
+    <td><code>AbortSignal.timeout(12000)</code> on all NHA fetch calls</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>Network error handling</td>
+    <td><code>isNetworkError()</code> catches <code>UND_ERR_CONNECT_TIMEOUT</code>, <code>ECONNREFUSED</code>, <code>ENOTFOUND</code> → 503</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>Input validation</td>
+    <td><code>express-validator</code>: mobile regex <code>/^[6-9]\d{9}$/</code>, ABHA format <code>/^\d{2}-\d{4}-\d{4}-\d{4}$/</code>, 6-digit OTP</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>Mobile number not logged or returned</td>
+    <td>Only <code>txnId</code> is returned from generate-otp — mobile never echoed back</td>
+    <td><span class="badge-ok">✅</span></td>
+  </tr>
+  <tr>
+    <td>ABHA fields saved to DB</td>
+    <td><code>saveAbhaToPatient()</code> updates: <code>abha_number</code>, <code>abha_address</code>, <code>abha_verified=true</code>, <code>abha_linked_at</code>, <code>abha_txn_id</code></td>
+    <td><span class="badge-warn">⚠️ Requires DB migration to run first</span></td>
+  </tr>
+  <tr>
+    <td>Rate limit — production upgrade</td>
+    <td>Current: in-process Map (resets on container restart). For production: migrate to Redis</td>
+    <td><span class="badge-warn">⚠️ Adequate for M1; upgrade before heavy traffic</span></td>
+  </tr>
+</table>
+
+<h3>3.3 Frontend ABHA Component — AbhaLinkCard.jsx</h3>
+<div class="alert alert-success">
+  <strong>✅ Implemented</strong> — <code>frontend/src/components/AbhaLinkCard.jsx</code> provides the full 3-step ABHA onboarding UI.
+</div>
+<table>
+  <tr><th>Step</th><th>User Action</th><th>Component State</th><th>Status</th></tr>
+  <tr>
+    <td>Step 0 — Enter mobile</td>
+    <td>Enter 10-digit Indian mobile, click Send OTP</td>
+    <td>Calls <code>POST /api/abha/generate-otp</code>, stores <code>txnId</code></td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+  </tr>
+  <tr>
+    <td>Step 1 — Verify OTP</td>
+    <td>Enter 6-digit OTP received on mobile</td>
+    <td>Calls <code>POST /api/abha/verify-otp</code>; handles single vs multi-account</td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+  </tr>
+  <tr>
+    <td>Step 2 — Select account (if multiple)</td>
+    <td>Choose ABHA from list of accounts linked to mobile</td>
+    <td>Calls <code>POST /api/abha/link</code> with chosen <code>healthIdNumber</code></td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+  </tr>
+  <tr>
+    <td>Error display</td>
+    <td>Shows NHA message (e.g. "ABHA service temporarily unavailable")</td>
+    <td><code>e.response?.data?.error</code> — shows 503 message gracefully</td>
+    <td><span class="badge-done">BUILT ✅</span></td>
+  </tr>
+</table>
+
+<!-- ======================================================= 4. NHA CONNECTIVITY -->
+<h2>4. NHA Connectivity Status</h2>
+
+<table>
+  <tr>
+    <th>Endpoint</th>
+    <th>IP</th>
+    <th>TCP Reach from Mumbai</th>
+    <th>HTTP Result</th>
+    <th>Action Required</th>
+  </tr>
+  <tr>
+    <td><code>dev.abdm.gov.in/gateway/v0.5/sessions</code></td>
+    <td>CloudFront CDN</td>
+    <td><span class="badge-ok">✅ Reachable</span></td>
+    <td>HTTP 400 (missing body) = API is live</td>
+    <td>None — token fetch will work</td>
+  </tr>
+  <tr>
+    <td><code>healthidsbx.abdm.gov.in</code></td>
+    <td>121.242.73.82</td>
+    <td><span class="badge-fail">❌ TCP TIMEOUT</span></td>
+    <td>Connection times out on port 443</td>
+    <td>⏳ NHA IP whitelist for 34.93.234.135 requested via email</td>
+  </tr>
+  <tr>
+    <td><code>abha.abdm.gov.in</code></td>
+    <td>CloudFront</td>
+    <td><span class="badge-ok">✅ Reachable</span></td>
+    <td>HTTP 403 (auth required)</td>
+    <td>Will work with valid access token</td>
+  </tr>
+</table>
+
+<div class="alert alert-warning">
+  <strong>⏳ NHA IP Whitelist Pending:</strong> Email sent to <code>support@abdm.gov.in</code> requesting that GCP IP <code>34.93.234.135</code> (Mumbai, india-south1-b) be whitelisted for access to <code>healthidsbx.abdm.gov.in:443</code>. Until approved, all ABHA OTP calls will return <code>503 "ABHA service is temporarily unavailable. Please try again later."</code> — a user-friendly error that does not crash the app.
+</div>
+
+<!-- ======================================================= 5. DB MIGRATION -->
+<h2>5. Database Migration — m1_abdm_compliance.sql</h2>
+<div class="alert alert-warning">
+  <strong>⚠️ Written but not yet run on production database.</strong> File: <code>migrations/m1_abdm_compliance.sql</code>. This migration is idempotent (safe to re-run).
+</div>
+
+<h3>5.1 What the Migration Does</h3>
+<table>
+  <tr><th>Step</th><th>SQL Change</th><th>Purpose</th><th>Legal Basis</th></tr>
+  <tr>
+    <td>1</td>
+    <td>Backup <code>patients.aadhar_number</code> → mask to last 4 digits → rename to <code>aadhar_last4</code></td>
+    <td>Stop storing full Aadhaar numbers</td>
+    <td>Aadhaar Act 2016 §29</td>
+  </tr>
+  <tr>
+    <td>2</td>
+    <td>Add <code>abha_address</code>, <code>abha_verified</code>, <code>abha_linked_at</code>, <code>abha_txn_id</code> to <code>patients</code></td>
+    <td>Store ABHA identity fields per NHA spec</td>
+    <td>ABDM M1 requirement</td>
+  </tr>
+  <tr>
+    <td>3</td>
+    <td>Add <code>hpr_id</code>, <code>hfr_id</code>, <code>abdm_registered</code>, <code>abdm_registered_at</code> to <code>providers</code></td>
+    <td>Link doctors/hospitals to national registries</td>
+    <td>ABDM M1 requirement</td>
+  </tr>
+  <tr>
+    <td>4</td>
+    <td>Add <code>hip_id</code>, <code>fhir_resource_id</code>, <code>pushed_to_abdm</code> to <code>medical_records</code>, <code>prescriptions</code>, <code>labs</code></td>
+    <td>Prepare health records for FHIR push (M2 prep)</td>
+    <td>ABDM M2 requirement (deferred)</td>
+  </tr>
+  <tr>
+    <td>5</td>
+    <td>Create <code>audit_log</code> table with actor, action, resource, patient, IP, timestamp, JSONB details</td>
+    <td>PHI access audit trail</td>
+    <td>DPDP Act 2023 + ABDM compliance</td>
+  </tr>
+</table>
+
+<h3>5.2 How to Run the Migration</h3>
+<pre># Run from local machine (requires gcloud + psql)
+gcloud compute ssh geomedico-vm-mumbai --zone=asia-south1-b --project=ent-geomedico-dev \
+  --command="sudo docker exec -i healthcare-postgres-1 psql -U healthcare -d healthcaredb" \
+  &lt; migrations/m1_abdm_compliance.sql
+
+# Verify
+gcloud compute ssh geomedico-vm-mumbai --zone=asia-south1-b --project=ent-geomedico-dev \
+  --command="sudo docker exec healthcare-postgres-1 psql -U healthcare -d healthcaredb \
+  -c '\d patients' -c '\d providers' -c '\d audit_log'"</pre>
+
+<!-- ======================================================= 6. REMAINING M1 TASKS -->
+<h2>6. Remaining M1 Tasks (Before Certification)</h2>
+
+<div class="three-col">
+  <div class="box yellow">
+    <h4>⚠️ Technical — Do Soon</h4>
+    <ul style="padding-left:16px;line-height:1.9;font-size:11.5px;">
+      <li>Run <code>m1_abdm_compliance.sql</code> on prod DB</li>
+      <li>Upgrade OTP rate-limiter to Redis</li>
+      <li>Build audit logging middleware</li>
+      <li>Add HPR/HFR fields to provider onboarding UI</li>
+      <li>Audit medical-records queries for hospital isolation</li>
+      <li>Test ABHA flow end-to-end after NHA whitelist</li>
+    </ul>
+  </div>
+  <div class="box yellow">
+    <h4>⏳ Waiting on NHA</h4>
+    <ul style="padding-left:16px;line-height:1.9;font-size:11.5px;">
+      <li>IP whitelist for <code>34.93.234.135</code> on <code>healthidsbx.abdm.gov.in</code></li>
+      <li>NHA M1 certification application (after sandbox tests pass)</li>
+      <li>HFR registration for each partner hospital</li>
+      <li>HPR self-registration for each doctor</li>
+    </ul>
+  </div>
+  <div class="box blue">
+    <h4>📋 Process / Legal</h4>
+    <ul style="padding-left:16px;line-height:1.9;font-size:11.5px;">
+      <li>Patient consent UI for data sharing (DPDP Act)</li>
+      <li>Privacy policy update to mention ABDM</li>
+      <li>Update terms: Aadhaar not stored, ABHA optional</li>
+      <li>Inform existing patients of ABHA linking option</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ======================================================= 7. M2 DESIGN -->
+<h2>7. M2 — Health Record Exchange (Design)</h2>
+<p>M2 requires GeoMedico to act as both HIP (Health Information Provider) and HIU (Health Information User) on the ABDM network. The infrastructure for M2 is partially prepared (hip_id columns in migration, consent table exists).</p>
+
+<h3>7.1 FHIR R4 Record Types to Implement</h3>
+<table>
+  <tr><th>GeoMedico Record</th><th>FHIR R4 Resource</th><th>Trigger</th><th>M2 Priority</th></tr>
+  <tr><td>OPD Consultation</td><td><code>Composition</code> (OPConsultRecord)</td><td>Doctor completes consultation</td><td>High</td></tr>
+  <tr><td>Prescription</td><td><code>MedicationRequest</code> bundle</td><td>Prescription saved</td><td>High</td></tr>
+  <tr><td>Lab Report</td><td><code>DiagnosticReport</code> + <code>Observation</code></td><td>Lab uploads result</td><td>High</td></tr>
+  <tr><td>Discharge Summary</td><td><code>Composition</code> (DischargeSummary)</td><td>Patient discharged</td><td>Medium</td></tr>
+  <tr><td>Immunization</td><td><code>Immunization</code></td><td>Vaccine administered</td><td>Low</td></tr>
+  <tr><td>Health Document</td><td><code>DocumentReference</code></td><td>File upload</td><td>Low</td></tr>
+</table>
+
+<h3>7.2 M2 Architecture Changes Required</h3>
+<pre>
+New services to add for M2:
+┌─────────────────────────────────────────────────────────────────┐
+│  healthcare-fhir-service      │  Serialize DB records → FHIR R4 │
+│  healthcare-hie-cm-service    │  HIE-CM consent flow with NHA   │
+│  healthcare-hip-service       │  Push FHIR bundles to ABDM      │
+│  healthcare-hiu-service       │  Pull FHIR bundles from ABDM    │
+└─────────────────────────────────────────────────────────────────┘
+
+New DB tables for M2:
+  consent_artefacts    — ABDM signed consent artefact (JSON)
+  fhir_bundles         — serialized FHIR R4 JSON (cache)
+  abdm_subscriptions   — HIE-CM health data notification subscriptions
+
+Existing FHIR prep (already in migration):
+  medical_records.fhir_resource_id  ✅
+  prescriptions.fhir_resource_id    ✅
+  labs.fhir_resource_id             ✅
+  medical_records.pushed_to_abdm    ✅
+  prescriptions.pushed_to_abdm      ✅
+  labs.pushed_to_abdm               ✅</pre>
+
+<!-- ======================================================= 8. M3 DESIGN -->
+<h2>8. M3 — Full Interoperability (Roadmap)</h2>
+<p>M3 is the highest NHA certification tier. It requires the platform to be a full participant in the Unified Health Interface (UHI) network.</p>
+
+<h3>8.1 M3 Feature Requirements</h3>
+<table>
+  <tr><th>Feature</th><th>Description</th><th>Technology</th><th>Effort</th></tr>
+  <tr>
+    <td>ABHA QR Scan at Reception</td>
+    <td>Patient presents ABHA QR code → instantly fetch verified ABHA profile</td>
+    <td>QR library + NHA scan API</td>
+    <td>Medium (2 weeks)</td>
+  </tr>
+  <tr>
+    <td>Doctor Digital Signature</td>
+    <td>Prescriptions signed with doctor's DSC linked to HPR</td>
+    <td>PKI / NHA DSC integration</td>
+    <td>High (4–6 weeks)</td>
+  </tr>
+  <tr>
+    <td>ABHA Health Locker</td>
+    <td>Patient can store/share records in NHA-approved LOCKER app</td>
+    <td>HIE-CM + LOCKER API</td>
+    <td>High (4–8 weeks)</td>
+  </tr>
+  <tr>
+    <td>Telemedicine e-Prescription Push</td>
+    <td>After video consult, prescription auto-pushed to patient ABHA</td>
+    <td>FHIR push + M2 infra</td>
+    <td>Medium (needs M2 first)</td>
+  </tr>
+  <tr>
+    <td>Lab Result Auto-Push</td>
+    <td>Lab uploads result → auto-pushed as DiagnosticReport to ABHA</td>
+    <td>FHIR push + M2 infra</td>
+    <td>Medium (needs M2 first)</td>
+  </tr>
+  <tr>
+    <td>UHI Discovery (Appointment Booking)</td>
+    <td>Patient books from any UHI app; GeoMedico confirms via UHI gateway</td>
+    <td>UHI EUA/HSP integration</td>
+    <td>Very High (8–12 weeks)</td>
+  </tr>
+  <tr>
+    <td>Consent Manager Integration</td>
+    <td>Full NHA HIE-CM consent delegation — patient can grant/revoke from any app</td>
+    <td>ABDM consent artefact flow</td>
+    <td>High (needs M2 first)</td>
+  </tr>
+</table>
+
+<!-- ======================================================= 9. COMPLIANCE CHECKLIST -->
+<h2>9. Master Compliance Checklist</h2>
+
+<h3>M1 — Pre-Certification</h3>
+<ul class="checklist">
+  <li class="done">VM migrated to India — GCP asia-south1-b (Mumbai) ✅</li>
+  <li class="done">HTTPS enforced with valid Let's Encrypt certificate ✅</li>
+  <li class="done">ABDM credentials in environment variables only (never in source) ✅</li>
+  <li class="done">ABHA generate-otp route built with rate-limiting ✅</li>
+  <li class="done">ABHA verify-otp route built with multi-account support ✅</li>
+  <li class="done">ABHA link, search, status routes built ✅</li>
+  <li class="done">Frontend AbhaLinkCard.jsx with 3-step OTP flow ✅</li>
+  <li class="done">NHA access token caching (30 min, auto-refresh) ✅</li>
+  <li class="done">Network error handling — 503 instead of 500 on NHA timeout ✅</li>
+  <li class="done">Input validation on all ABHA endpoints (express-validator) ✅</li>
+  <li class="done">dev.abdm.gov.in token gateway reachable from Mumbai ✅</li>
+  <li class="done">m1_abdm_compliance.sql written (Aadhaar masking + ABHA columns + HPR/HFR + audit_log) ✅</li>
+  <li class="done">Consent table with pending/active/rejected lifecycle ✅</li>
+  <li class="done">GCP disk encryption at rest ✅</li>
+  <li class="pending">Run m1_abdm_compliance.sql on production database ⏳</li>
+  <li class="pending">NHA IP whitelist for healthidsbx.abdm.gov.in — email sent ⏳</li>
+  <li class="pending">End-to-end ABHA OTP test after NHA whitelist approved ⏳</li>
+  <li class="todo">Upgrade OTP rate-limiter from in-process Map → Redis 🔲</li>
+  <li class="todo">Add PHI audit logging middleware to medical-records-service 🔲</li>
+  <li class="todo">Add HPR/HFR ID fields to provider onboarding UI 🔲</li>
+  <li class="todo">Audit medical-records queries for hospital isolation 🔲</li>
+  <li class="todo">Patient consent UI for ABDM data sharing disclosure 🔲</li>
+  <li class="todo">Apply for NHA M1 certification via sandbox portal 🔲</li>
+  <li class="todo">Register each partner hospital on HFR 🔲</li>
+  <li class="todo">Doctors self-register on HPR 🔲</li>
+  <li class="warn">Aadhaar masking SQL written — must run before any new patient intake ⚠️</li>
+</ul>
+
+<h3>M2 — Health Record Exchange (Deferred)</h3>
+<ul class="checklist">
+  <li class="done">hip_id, fhir_resource_id, pushed_to_abdm columns added to migration (ready to run) ✅</li>
+  <li class="todo">FHIR R4 serialization for OPD consultations, prescriptions, lab reports 🔲</li>
+  <li class="todo">ABDM consent artefact table 🔲</li>
+  <li class="todo">HIE-CM consent flow integration 🔲</li>
+  <li class="todo">HIP service — push FHIR bundles to ABDM 🔲</li>
+  <li class="todo">HIU service — pull FHIR bundles from ABDM 🔲</li>
+  <li class="todo">Register GeoMedico as HIU with NHA 🔲</li>
+</ul>
+
+<h3>M3 — Full Interoperability (Future)</h3>
+<ul class="checklist">
+  <li class="todo">ABHA QR scan at reception desk 🔲</li>
+  <li class="todo">Doctor Digital Signature (DSC) on prescriptions 🔲</li>
+  <li class="todo">NHA LOCKER integration 🔲</li>
+  <li class="todo">Telemedicine e-prescription auto-push 🔲</li>
+  <li class="todo">UHI Unified Health Interface — EUA/HSP 🔲</li>
+  <li class="todo">Full consent manager delegation 🔲</li>
+</ul>
+
+<!-- ======================================================= 10. ROADMAP -->
+<h2>10. Revised Implementation Roadmap</h2>
+<div class="timeline">
+  <div class="timeline-item done">
+    <div class="timeline-label">✅ Completed (Apr–May 2026)</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>VM migrated to Mumbai (asia-south1-b) — data residency compliant</li>
+      <li>All 18 containers running (healthcare + ASHA + ambulance)</li>
+      <li>SSL certificate issued (Let's Encrypt, valid 2026-08-03)</li>
+      <li>DNS cutover — geomedico.com → 34.93.234.135</li>
+      <li>ABHA routes built and deployed (abha.js — 5 endpoints)</li>
+      <li>Frontend AbhaLinkCard.jsx built</li>
+      <li>Network error handling fixed — 503 instead of crash</li>
+      <li>m1_abdm_compliance.sql written</li>
+      <li>NHA IP whitelist email sent to support@abdm.gov.in</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item active">
+    <div class="timeline-label">⏳ NOW — Week of May 5, 2026</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Run <code>m1_abdm_compliance.sql</code> on production healthcaredb</li>
+      <li>Follow up with NHA on IP whitelist (healthidsbx.abdm.gov.in)</li>
+      <li>Begin audit logging middleware in medical-records-service</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item warn">
+    <div class="timeline-label">⏳ Week 2–3 (May 2026) — After NHA Whitelist</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Test ABHA end-to-end: generate-otp → verify-otp → link → status on NHA sandbox</li>
+      <li>Add HPR/HFR ID fields to provider onboarding UI</li>
+      <li>Upgrade OTP rate-limiter to Redis (ambulance-redis is already running)</li>
+      <li>Audit medical-records hospital isolation queries</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Month 2 (June 2026) — Pre-Certification</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Complete NHA sandbox integration test checklist</li>
+      <li>Partner hospitals complete HFR registration</li>
+      <li>Doctors complete HPR self-registration</li>
+      <li>Patient consent UI for data sharing (DPDP Act compliance)</li>
+      <li>Apply for NHA M1 certification</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Month 3–4 (Jul–Aug 2026) — NHA Review + M2 Design</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>NHA M1 certification review (~4–6 weeks after application)</li>
+      <li>Decommission old geomedico-vm (us-east4-c)</li>
+      <li>Begin FHIR R4 serialization design for M2</li>
+      <li>Renew Let's Encrypt certificate (before 2026-08-03)</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Q4 2026 — M2 Health Record Exchange</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>FHIR R4 serialization: consultations, prescriptions, lab reports</li>
+      <li>ABDM consent artefact storage and verification</li>
+      <li>HIP service — health record push to ABDM network</li>
+      <li>HIU service — health record pull from ABDM network</li>
+      <li>Register GeoMedico as HIU with NHA</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">2027+ — M3 Full Interoperability</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>ABHA QR scan, Doctor DSC, NHA LOCKER, UHI, Telemedicine push</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ======================================================= 11. IMMEDIATE ACTION -->
+<h2>11. Immediate Action Items</h2>
+<table>
+  <tr>
+    <th>#</th>
+    <th>Action</th>
+    <th>Command / Resource</th>
+    <th>Owner</th>
+    <th>Priority</th>
+  </tr>
+  <tr>
+    <td>1</td>
+    <td>Run DB migration on production</td>
+    <td><code>migrations/m1_abdm_compliance.sql</code> via docker exec psql</td>
+    <td>Dev</td>
+    <td><span class="badge-fail">CRITICAL</span></td>
+  </tr>
+  <tr>
+    <td>2</td>
+    <td>Follow up on NHA IP whitelist</td>
+    <td>Email support@abdm.gov.in (IP: 34.93.234.135)</td>
+    <td>Admin</td>
+    <td><span class="badge-fail">CRITICAL</span></td>
+  </tr>
+  <tr>
+    <td>3</td>
+    <td>Test ABHA e2e after whitelist</td>
+    <td><code>test-abha-e2e.sh</code> in project root</td>
+    <td>Dev</td>
+    <td><span class="badge-warn">HIGH</span></td>
+  </tr>
+  <tr>
+    <td>4</td>
+    <td>Build audit log middleware</td>
+    <td><code>services/medical-records-service/src/middleware/auditLog.js</code></td>
+    <td>Dev</td>
+    <td><span class="badge-warn">HIGH</span></td>
+  </tr>
+  <tr>
+    <td>5</td>
+    <td>Add HPR/HFR fields to provider UI</td>
+    <td>Provider onboarding form in frontend</td>
+    <td>Dev</td>
+    <td><span class="badge-warn">HIGH</span></td>
+  </tr>
+  <tr>
+    <td>6</td>
+    <td>Stop old US VM</td>
+    <td><code>gcloud compute instances stop geomedico-vm --zone=us-east4-c</code></td>
+    <td>Ops</td>
+    <td><span class="badge-na">WHEN STABLE</span></td>
+  </tr>
+  <tr>
+    <td>7</td>
+    <td>Restore DNS TTL to 300</td>
+    <td>GCP Cloud DNS → geomedico-zone → TTL=300</td>
+    <td>Ops</td>
+    <td><span class="badge-na">WHEN STABLE</span></td>
+  </tr>
+</table>
+
+<!-- ======================================================= FOOTER -->
+<div class="footer">
+  GeoMedico Healthcare Platform &nbsp;|&nbsp; ABHA / ABDM Compliance Report v2.0 &nbsp;|&nbsp; May 2026 &nbsp;|&nbsp;
+  VM: geomedico-vm-mumbai (34.93.234.135, asia-south1-b) &nbsp;|&nbsp; Internal / Confidential<br/>
+  For NHA enquiries: support@abdm.gov.in &nbsp;|&nbsp; ABDM Sandbox: sandbox.abdm.gov.in
+</div>
+
+</body>
+</html>

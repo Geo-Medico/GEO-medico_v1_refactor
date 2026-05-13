@@ -351,8 +351,11 @@ const createProxy = (target, pathRewrite = {}) => {
     onProxyReq: (proxyReq, req) => {
       console.log(`Proxying ${req.method} ${req.path} -> ${target}${req.path}`);
 
-      // Forward JSON bodies when express.json() has already parsed them
-      if (req.body && Object.keys(req.body).length) {
+      // Re-stream body that express.json() has already consumed.
+      // Must handle empty objects ({}) too — Content-Length:2 is set by the
+      // client but express consumed the stream, so provider-service would hang
+      // waiting for bytes that never arrive if we skip the rewrite.
+      if (req.body !== undefined && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
         const bodyData = JSON.stringify(req.body);
         proxyReq.setHeader('Content-Type', 'application/json');
         proxyReq.setHeader('Content-Length', Buffer.byteLength(bodyData));
@@ -389,6 +392,9 @@ app.use('/api/labs', createProxy(services['medical-records'], { '^/api/labs': '/
 app.use('/api/lab-requests', createProxy(services['medical-records'], { '^/api/lab-requests': '/api/lab-requests' }));
 app.use('/api/lab-consent', createProxy(services['medical-records'], { '^/api/lab-consent': '/api/lab-consent' }));
 app.use('/api/lab-ratings', createProxy(services['medical-records'], { '^/api/lab-ratings': '/api/lab-ratings' }));
+app.use('/api/lab-orders', createProxy(services['medical-records'], { '^/api/lab-orders': '/api/lab-orders' }));
+app.use('/api/lab-test-master', createProxy(services['medical-records'], { '^/api/lab-test-master': '/api/lab-test-master' }));
+app.use('/api/lab-packages', createProxy(services['medical-records'], { '^/api/lab-packages': '/api/lab-packages' }));
 app.use('/api/vitals', createProxy(services['medical-records'], { '^/api/vitals': '/api/vitals' }));
 app.use('/api/dicom-analysis', createProxy(services['medical-records'], { '^/api/dicom-analysis': '/api/dicom-analysis' }));
 app.use('/api/consents', createProxy(services.consent));
@@ -399,6 +405,7 @@ app.use('/api/notifications', createProxy(services.user));
 app.use('/api/messages', createProxy(services.user));
 app.use('/api/demo-requests', createProxy(services.user));
 app.use('/api/sync', createProxy(services.user));
+app.use('/api/abha', createProxy(services.user));
 // ASHA Didi — all routes namespaced under /api/asha/* to avoid collision
 app.use('/api/asha', createProxy(services.asha, { '^/api/asha': '' }));
 

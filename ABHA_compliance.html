@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABHA / ABDM Compliance Plan — GeoMedico Platform</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 13px;
+      color: #1a1a2e;
+      background: #fff;
+      padding: 30px 40px;
+      line-height: 1.6;
+    }
+    @media print {
+      body { padding: 10px 20px; font-size: 11px; }
+      .no-print { display: none; }
+      h2 { page-break-before: always; }
+      h2:first-of-type { page-break-before: avoid; }
+    }
+
+    /* Cover */
+    .cover {
+      text-align: center;
+      padding: 60px 20px 50px;
+      border-bottom: 3px solid #0d6efd;
+      margin-bottom: 40px;
+    }
+    .cover .logo { font-size: 32px; font-weight: 800; color: #0d6efd; letter-spacing: 1px; }
+    .cover .sub  { font-size: 14px; color: #555; margin-top: 4px; }
+    .cover h1    { font-size: 24px; font-weight: 700; margin: 30px 0 10px; color: #0d6efd; }
+    .cover .meta { font-size: 12px; color: #777; margin-top: 8px; }
+    .cover .badge {
+      display: inline-block;
+      background: #e8f4ff;
+      color: #0d6efd;
+      border: 1px solid #b6d4fe;
+      border-radius: 4px;
+      padding: 4px 14px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-top: 12px;
+    }
+
+    /* Section headings */
+    h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0d6efd;
+      border-left: 4px solid #0d6efd;
+      padding-left: 10px;
+      margin: 32px 0 14px;
+    }
+    h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1a1a2e;
+      margin: 20px 0 8px;
+    }
+    p { margin-bottom: 8px; }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 20px;
+      font-size: 12px;
+    }
+    th {
+      background: #0d6efd;
+      color: #fff;
+      text-align: left;
+      padding: 7px 10px;
+      font-weight: 600;
+    }
+    td { padding: 6px 10px; border-bottom: 1px solid #dee2e6; vertical-align: top; }
+    tr:nth-child(even) td { background: #f8f9fa; }
+
+    /* Status badges */
+    .badge-ok   { background:#d1e7dd; color:#0f5132; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-warn { background:#fff3cd; color:#664d03; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-fail { background:#f8d7da; color:#842029; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+    .badge-na   { background:#e2e3e5; color:#41464b; padding:2px 8px; border-radius:3px; font-size:11px; font-weight:600; white-space:nowrap; }
+
+    /* Code blocks */
+    pre {
+      background: #1e1e2e;
+      color: #cdd6f4;
+      padding: 14px 16px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      overflow-x: auto;
+      margin: 10px 0 16px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      line-height: 1.5;
+    }
+    code { font-family: 'Consolas', 'Courier New', monospace; background: #eef; padding: 1px 5px; border-radius: 3px; font-size: 11.5px; }
+
+    /* Alert boxes */
+    .alert {
+      border-left: 4px solid;
+      padding: 10px 14px;
+      margin: 12px 0;
+      border-radius: 0 4px 4px 0;
+      font-size: 12px;
+    }
+    .alert-danger  { border-color: #dc3545; background: #fff5f5; color: #842029; }
+    .alert-warning { border-color: #ffc107; background: #fffbf0; color: #664d03; }
+    .alert-success { border-color: #198754; background: #f0fff4; color: #0f5132; }
+    .alert-info    { border-color: #0d6efd; background: #f0f7ff; color: #084298; }
+
+    /* Roadmap timeline */
+    .timeline { border-left: 3px solid #0d6efd; margin: 16px 0 16px 10px; padding-left: 20px; }
+    .timeline-item { margin-bottom: 20px; position: relative; }
+    .timeline-item::before {
+      content: '';
+      width: 12px; height: 12px;
+      background: #0d6efd;
+      border-radius: 50%;
+      position: absolute;
+      left: -27px; top: 3px;
+    }
+    .timeline-item.done::before { background: #198754; }
+    .timeline-item.warn::before { background: #ffc107; }
+    .timeline-label { font-weight: 700; font-size: 12px; color: #0d6efd; }
+    .timeline-item.done .timeline-label { color: #198754; }
+    .timeline-item.warn .timeline-label { color: #856404; }
+
+    /* Checklist */
+    .checklist { list-style: none; padding: 0; }
+    .checklist li { padding: 4px 0 4px 24px; position: relative; font-size: 12px; }
+    .checklist li::before { position: absolute; left: 0; }
+    .checklist li.done::before  { content: '✅'; }
+    .checklist li.todo::before  { content: '🔲'; }
+    .checklist li.warn::before  { content: '⚠️'; }
+    .checklist li.crit::before  { content: '🔴'; }
+
+    /* Footer */
+    .footer {
+      margin-top: 50px;
+      padding-top: 16px;
+      border-top: 1px solid #dee2e6;
+      font-size: 11px;
+      color: #888;
+      text-align: center;
+    }
+
+    .print-btn {
+      position: fixed; bottom: 30px; right: 30px;
+      background: #0d6efd; color: #fff;
+      border: none; border-radius: 8px;
+      padding: 12px 24px; font-size: 14px; font-weight: 600;
+      cursor: pointer; box-shadow: 0 4px 14px rgba(13,110,253,0.4);
+    }
+    .print-btn:hover { background: #0b5ed7; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+    .box {
+      border: 1px solid #dee2e6;
+      border-radius: 6px;
+      padding: 12px 14px;
+      font-size: 12px;
+    }
+    .box h4 { font-size: 12px; font-weight: 700; margin-bottom: 8px; color: #0d6efd; }
+  </style>
+</head>
+<body>
+
+<!-- PRINT BUTTON (hidden in print) -->
+<button class="print-btn no-print" onclick="window.print()">🖨 Save as PDF</button>
+
+<!-- ============================================================ COVER -->
+<div class="cover">
+  <div class="logo">GeoMedico</div>
+  <div class="sub">Healthcare Platform — geomedico.com</div>
+  <h1>ABHA / ABDM Compliance Plan</h1>
+  <p style="color:#555;font-size:13px;">Ayushman Bharat Digital Mission — Technical Readiness Assessment &amp; Remediation Roadmap</p>
+  <div class="meta">Document Version: 1.0 &nbsp;|&nbsp; Prepared: May 2026 &nbsp;|&nbsp; Classification: Internal / Confidential</div>
+  <div class="badge">Milestone Target: M1 Certification</div>
+</div>
+
+<!-- ============================================================ 1. SCOPE -->
+<h2>1. Document Scope &amp; Purpose</h2>
+<p>
+  This document maps the current GeoMedico platform state against <strong>ABDM (Ayushman Bharat Digital Mission)</strong> technical and legal norms and provides a step-by-step remediation plan to achieve <strong>M1 certification</strong> (ABHA creation &amp; linking at point of care) and lay groundwork for M2 (health record exchange).
+</p>
+<div class="alert alert-info">
+  <strong>Regulatory basis:</strong> Aadhaar Act 2016 · Digital Information Security in Healthcare Act (DISHA) draft · ABDM HIE-CM specification v0.7 · NHA Sandbox integration guide v2.0 · NHA HPR/HFR Registry guidelines.
+</div>
+
+<!-- ============================================================ 2. PLATFORM OVERVIEW -->
+<h2>2. Platform Architecture Overview</h2>
+<div class="two-col">
+  <div class="box">
+    <h4>Production Environment</h4>
+    <ul style="padding-left:16px;line-height:2;">
+      <li>GCP VM: <code>geomedico-vm</code> (us-east4-c)</li>
+      <li>Database: PostgreSQL (<code>healthcaredb</code>)</li>
+      <li>API Gateway: Node.js / Express (port 8080)</li>
+      <li>Frontend: React + Vite SPA</li>
+      <li>ASHA Frontend: Separate Vite app (port 5001)</li>
+      <li>Auth: JWT + bcrypt</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h4>Key Microservices</h4>
+    <ul style="padding-left:16px;line-height:2;">
+      <li>user-service (patients, users)</li>
+      <li>provider-service (doctors, hospitals, labs)</li>
+      <li>appointment-service</li>
+      <li>medical-records-service</li>
+      <li>prescription-service</li>
+      <li>consent-service</li>
+      <li>asha-backend (ASHA Didi program)</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============================================================ 3. CURRENT STATE ASSESSMENT -->
+<h2>3. Current State Assessment Against ABDM Norms</h2>
+
+<table>
+  <tr>
+    <th>Area</th>
+    <th>ABDM Requirement</th>
+    <th>Current State</th>
+    <th>Status</th>
+  </tr>
+  <tr>
+    <td><strong>Patient Identity</strong></td>
+    <td>ABHA number as universal patient identifier</td>
+    <td><code>abha_number</code> column exists in <code>patients</code> table — nullable, not yet enforced</td>
+    <td><span class="badge-warn">PARTIAL</span></td>
+  </tr>
+  <tr>
+    <td><strong>ABHA Address</strong></td>
+    <td>Store <code>name@abdm</code> address separately from 14-digit number</td>
+    <td><code>abdm_id</code> column exists but is informal — no <code>abha_address</code> column</td>
+    <td><span class="badge-warn">PARTIAL</span></td>
+  </tr>
+  <tr>
+    <td><strong>Aadhaar Storage</strong></td>
+    <td>Aadhaar Act 2016 §29 — unlicensed entities cannot store raw Aadhaar numbers</td>
+    <td><code>aadhar_number</code> column stores full 12-digit Aadhaar — <strong>illegal for non-AUA</strong></td>
+    <td><span class="badge-fail">CRITICAL VIOLATION</span></td>
+  </tr>
+  <tr>
+    <td><strong>ABHA Verification Flag</strong></td>
+    <td>Must track whether ABHA has been OTP-verified vs. self-declared</td>
+    <td>No <code>abha_verified</code> column exists</td>
+    <td><span class="badge-fail">MISSING</span></td>
+  </tr>
+  <tr>
+    <td><strong>Provider HPR ID</strong></td>
+    <td>Doctors must be registered in Health Professional Registry (HPR)</td>
+    <td>No <code>hpr_id</code> column in <code>providers</code> table</td>
+    <td><span class="badge-fail">MISSING</span></td>
+  </tr>
+  <tr>
+    <td><strong>Facility HFR ID</strong></td>
+    <td>Hospitals &amp; labs must be registered in Health Facility Registry (HFR)</td>
+    <td>No <code>hfr_id</code> column in <code>providers</code> table</td>
+    <td><span class="badge-fail">MISSING</span></td>
+  </tr>
+  <tr>
+    <td><strong>Consent Model</strong></td>
+    <td>Internal consent for record access (M1 level)</td>
+    <td><code>consents</code> table with pending/active/rejected states — adequate for M1</td>
+    <td><span class="badge-ok">OK for M1</span></td>
+  </tr>
+  <tr>
+    <td><strong>ABDM Consent Artefact</strong></td>
+    <td>Signed consent artefact from NHA Consent Manager (M2)</td>
+    <td>No <code>consent_artefact</code> JSONB column or ABDM-specific consent table</td>
+    <td><span class="badge-na">M2 DEFERRED</span></td>
+  </tr>
+  <tr>
+    <td><strong>Data Residency</strong></td>
+    <td>NHA mandates patient health data stored in India (DPDP Act 2023)</td>
+    <td>GCP VM in <code>us-east4-c</code> (Virginia, USA) — non-compliant for ABDM go-live</td>
+    <td><span class="badge-fail">NON-COMPLIANT</span></td>
+  </tr>
+  <tr>
+    <td><strong>Hospital Isolation</strong></td>
+    <td>Doctor at Hospital A should not read Hospital B patient records without consent</td>
+    <td>Some medical-record queries filter only by <code>patient_id</code> — needs audit</td>
+    <td><span class="badge-warn">NEEDS AUDIT</span></td>
+  </tr>
+  <tr>
+    <td><strong>FHIR R4 Records</strong></td>
+    <td>Health records shared as FHIR R4 bundles (M2)</td>
+    <td>Records stored as relational rows — FHIR serialization not implemented</td>
+    <td><span class="badge-na">M2 DEFERRED</span></td>
+  </tr>
+  <tr>
+    <td><strong>Encryption at Rest</strong></td>
+    <td>PII &amp; PHI encrypted at rest</td>
+    <td>GCP disk encryption enabled by default (Google-managed keys) — adequate baseline</td>
+    <td><span class="badge-ok">BASELINE OK</span></td>
+  </tr>
+  <tr>
+    <td><strong>Audit Logging</strong></td>
+    <td>All PHI access must be logged with timestamp, user, action</td>
+    <td>No dedicated audit log table — some console logs only</td>
+    <td><span class="badge-warn">PARTIAL</span></td>
+  </tr>
+</table>
+
+<!-- ============================================================ 4. CRITICAL ISSUES -->
+<h2>4. Critical Issues — Must Fix Immediately</h2>
+
+<h3>4.1 Raw Aadhaar Number Storage (ILLEGAL)</h3>
+<div class="alert alert-danger">
+  <strong>Violation:</strong> Aadhaar Act 2016 §29 prohibits any entity that is not a licensed AUA (Authentication User Agency) from digitally storing a 12-digit Aadhaar number. GeoMedico is not an AUA. The <code>patients.aadhar_number</code> column storing full Aadhaar numbers is a legal violation.
+</div>
+<p><strong>Affected file:</strong> <code>services/user-service/src/models/Patient.js</code> (line 45 — <code>aadhar_number: row.aadhar_number</code>)</p>
+<p><strong>Fix — Step 1:</strong> Mask existing data to last 4 digits only (safe, reversible)</p>
+<pre>-- Run on production database: healthcaredb
+-- Step 1: Backup first
+CREATE TABLE patients_aadhar_backup AS
+  SELECT patient_id, aadhar_number, created_at
+  FROM patients WHERE aadhar_number IS NOT NULL;
+
+-- Step 2: Mask to last 4 digits
+UPDATE patients
+SET aadhar_number = 'XXXX-XXXX-' || RIGHT(REPLACE(REPLACE(aadhar_number, ' ', ''), '-', ''), 4)
+WHERE aadhar_number IS NOT NULL
+  AND LENGTH(REPLACE(REPLACE(aadhar_number, ' ', ''), '-', '')) >= 4;
+
+-- Step 3: Rename column to prevent future misuse
+ALTER TABLE patients RENAME COLUMN aadhar_number TO aadhar_last4;</pre>
+
+<p><strong>Fix — Step 2:</strong> Update Patient.js to reflect renamed column</p>
+<pre>// services/user-service/src/models/Patient.js
+// Change:
+aadharNumber: row.aadhar_number,
+// To:
+aadharLast4: row.aadhar_last4,   // only last 4 digits — safe to display</pre>
+
+<p><strong>Going forward:</strong> Never collect full Aadhaar. Use ABDM sandbox for ABHA creation — Aadhaar OTP goes directly to NHA, your platform only receives the ABHA number back.</p>
+
+<h3>4.2 Data Residency (Non-Compliant for ABDM Go-Live)</h3>
+<div class="alert alert-danger">
+  <strong>Issue:</strong> Current GCP VM is in <code>us-east4-c</code> (Virginia, USA). DPDP Act 2023 and NHA guidelines require patient health data to be stored in India for ABDM certification.
+</div>
+<p><strong>Required action before ABDM M1 certification:</strong> Migrate VM and database to <code>asia-south1</code> (Mumbai) or <code>asia-south2</code> (Delhi).</p>
+<p><strong>Migration plan:</strong></p>
+<pre>1. Create new VM in asia-south1 (e2-standard-8)
+2. pg_dump healthcaredb → transfer → pg_restore on new VM
+3. Update DNS: geomedico.com → new VM external IP
+4. Decommission us-east4-c VM after verification
+   (Estimated downtime: 15-30 min with DNS TTL management)</pre>
+
+<!-- ============================================================ 5. SCHEMA CHANGES -->
+<h2>5. Required Database Schema Changes</h2>
+
+<h3>5.1 Patients Table — ABHA Fields</h3>
+<pre>-- Migration: add ABHA compliance columns to patients
+ALTER TABLE patients
+  ADD COLUMN IF NOT EXISTS abha_address    VARCHAR(100),   -- e.g. ravi@abdm
+  ADD COLUMN IF NOT EXISTS abha_verified   BOOLEAN DEFAULT false,
+  ADD COLUMN IF NOT EXISTS abha_linked_at  TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS abha_txn_id     VARCHAR(100);   -- NHA transaction ID for audit
+
+-- Add index for fast ABHA lookup
+CREATE INDEX IF NOT EXISTS idx_patients_abha_number  ON patients(abha_number)  WHERE abha_number IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_patients_abha_address ON patients(abha_address) WHERE abha_address IS NOT NULL;
+
+-- Rename aadhar column (after masking — see section 4.1)
+ALTER TABLE patients RENAME COLUMN aadhar_number TO aadhar_last4;</pre>
+
+<h3>5.2 Providers Table — HPR / HFR Registry IDs</h3>
+<pre>-- Migration: add HPR/HFR IDs to providers
+ALTER TABLE providers
+  ADD COLUMN IF NOT EXISTS hpr_id          VARCHAR(50),    -- Health Professional Registry ID (doctors)
+  ADD COLUMN IF NOT EXISTS hfr_id          VARCHAR(50),    -- Health Facility Registry ID (hospitals/labs)
+  ADD COLUMN IF NOT EXISTS abdm_registered BOOLEAN DEFAULT false,
+  ADD COLUMN IF NOT EXISTS abdm_registered_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_providers_hpr_id ON providers(hpr_id) WHERE hpr_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_providers_hfr_id ON providers(hfr_id) WHERE hfr_id IS NOT NULL;</pre>
+
+<h3>5.3 Audit Log Table (New)</h3>
+<pre>-- New table: PHI access audit log (required for ABDM)
+CREATE TABLE IF NOT EXISTS audit_log (
+  id            BIGSERIAL PRIMARY KEY,
+  event_time    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  actor_user_id INTEGER,                     -- who performed the action
+  actor_role    VARCHAR(50),
+  action        VARCHAR(100) NOT NULL,        -- e.g. 'VIEW_MEDICAL_RECORD', 'CREATE_PRESCRIPTION'
+  resource_type VARCHAR(50),                  -- e.g. 'medical_record', 'prescription'
+  resource_id   INTEGER,
+  patient_id    INTEGER,                      -- affected patient
+  ip_address    INET,
+  details       JSONB                         -- additional context
+);
+
+CREATE INDEX idx_audit_log_patient  ON audit_log(patient_id, event_time DESC);
+CREATE INDEX idx_audit_log_actor    ON audit_log(actor_user_id, event_time DESC);</pre>
+
+<h3>5.4 Medical Records — HIP Tagging (for M2 prep)</h3>
+<pre>-- Add HIP tracking fields (needed when pushing records to ABDM network)
+ALTER TABLE medical_records
+  ADD COLUMN IF NOT EXISTS hip_id           VARCHAR(100),   -- HFR ID of facility that created record
+  ADD COLUMN IF NOT EXISTS fhir_resource_id UUID,           -- FHIR resource ID after M2 push
+  ADD COLUMN IF NOT EXISTS pushed_to_abdm   BOOLEAN DEFAULT false;
+
+ALTER TABLE prescriptions
+  ADD COLUMN IF NOT EXISTS hip_id           VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS fhir_resource_id UUID,
+  ADD COLUMN IF NOT EXISTS pushed_to_abdm   BOOLEAN DEFAULT false;
+
+ALTER TABLE labs
+  ADD COLUMN IF NOT EXISTS hip_id           VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS fhir_resource_id UUID,
+  ADD COLUMN IF NOT EXISTS pushed_to_abdm   BOOLEAN DEFAULT false;</pre>
+
+<!-- ============================================================ 6. APPLICATION CHANGES -->
+<h2>6. Required Application Code Changes</h2>
+
+<h3>6.1 Patient Registration — ABHA Onboarding Flow</h3>
+<p>Add ABHA linking to the patient registration flow in the frontend (<code>frontend/src/pages/</code>). Three paths must be supported:</p>
+
+<table>
+  <tr><th>Path</th><th>User Action</th><th>API Call</th><th>What to Store</th></tr>
+  <tr>
+    <td>Has ABHA number</td>
+    <td>Enters 14-digit ABHA or scans QR</td>
+    <td><code>GET /api/abha/verify?id={abha_number}</code></td>
+    <td><code>abha_number</code>, <code>abha_verified=true</code>, <code>abha_linked_at</code></td>
+  </tr>
+  <tr>
+    <td>Create ABHA (mobile OTP)</td>
+    <td>Clicks "Create ABHA" → enters mobile → OTP</td>
+    <td><code>POST /api/abha/create/mobile</code> (NHA Sandbox)</td>
+    <td>Same as above + <code>abha_address</code></td>
+  </tr>
+  <tr>
+    <td>No ABHA (skip)</td>
+    <td>Clicks "Skip for now"</td>
+    <td>None</td>
+    <td>Local patient record only — prompt again on next visit</td>
+  </tr>
+</table>
+
+<h3>6.2 New ABHA Service (user-service addition)</h3>
+<p>Add a new route group to <code>services/user-service/src/routes/</code>:</p>
+<pre>// services/user-service/src/routes/abha.js  (NEW FILE)
+
+// POST /api/abha/generate-otp
+// Calls NHA: POST https://healthidsbx.abdm.gov.in/api/v1/registration/mobile/generateOtp
+// Body: { mobile: "9876543210" }
+// Returns: { txnId: "..." }  — DO NOT log txnId in plain text
+
+// POST /api/abha/verify-otp
+// Calls NHA: POST https://healthidsbx.abdm.gov.in/api/v1/registration/mobile/verifyOtp
+// Body: { txnId: "...", otp: "123456" }
+// Returns: { healthIdNumber: "12-3456-...", healthId: "name@abdm", name, dob, gender }
+// Store: abha_number, abha_address, abha_verified=true, abha_linked_at=NOW()
+
+// GET /api/abha/search?id=12-3456-7890-1234
+// Calls NHA: GET https://healthidsbx.abdm.gov.in/api/v1/search/14digitHID
+// Returns basic ABHA profile for linking to existing patient</pre>
+
+<div class="alert alert-warning">
+  <strong>Security:</strong> NHA API keys must be stored in environment variables only — never in source code. Add <code>ABDM_CLIENT_ID</code> and <code>ABDM_CLIENT_SECRET</code> to your <code>.env</code> and Docker secrets.
+</div>
+
+<h3>6.3 Hospital Isolation — Consent Enforcement Audit</h3>
+<p>Audit all queries in <code>services/medical-records-service/src/</code> to ensure Hospital B doctors cannot read Hospital A records without an active consent. The correct query pattern:</p>
+<pre>-- CORRECT: Enforce hospital isolation with consent check
+SELECT mr.*
+FROM medical_records mr
+JOIN providers p ON p.id = mr.doctor_id
+WHERE mr.patient_id = $patientId
+  AND (
+    -- Doctor's own records
+    mr.doctor_id = $requestingDoctorId
+    OR
+    -- Cross-hospital access: active consent required
+    EXISTS (
+      SELECT 1 FROM consents c
+      WHERE c.patient_id = mr.patient_id
+        AND c.doctor_id   = $requestingDoctorId
+        AND c.status      = 'active'
+        AND c.expires_at  > NOW()
+    )
+  );</pre>
+
+<h3>6.4 Audit Logging Middleware</h3>
+<p>Add a lightweight middleware to log all PHI access to the <code>audit_log</code> table:</p>
+<pre>// services/medical-records-service/src/middleware/auditLog.js  (NEW)
+const { pool } = require('../config/database');
+
+async function logAudit(req, action, resourceType, resourceId, patientId) {
+  await pool.query(
+    `INSERT INTO audit_log (actor_user_id, actor_role, action, resource_type, resource_id, patient_id, ip_address)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::inet)`,
+    [req.user?.id, req.user?.role, action, resourceType, resourceId, patientId,
+     req.ip || req.headers['x-forwarded-for']]
+  ).catch(() => {}); // Non-blocking — never fail the main request
+}
+
+module.exports = { logAudit };
+
+// Usage in routes:
+// After fetching a medical record:
+// await logAudit(req, 'VIEW_MEDICAL_RECORD', 'medical_record', record.id, record.patient_id);</pre>
+
+<!-- ============================================================ 7. PATIENT IDENTITY FLOWS -->
+<h2>7. Patient Identity — Cross-Hospital Lookup Logic</h2>
+
+<table>
+  <tr><th>Patient Situation</th><th>Lookup Strategy</th><th>Can Access National Records?</th></tr>
+  <tr>
+    <td>Has verified ABHA</td>
+    <td>Lookup by <code>abha_number</code> → find <code>patient_id</code></td>
+    <td>Yes (with consent, via M2)</td>
+  </tr>
+  <tr>
+    <td>Has unverified ABHA (self-declared)</td>
+    <td>Lookup by <code>abha_number</code> but prompt re-verification</td>
+    <td>No — must verify first</td>
+  </tr>
+  <tr>
+    <td>No ABHA — has phone</td>
+    <td>Lookup by <code>phone + date_of_birth</code></td>
+    <td>No — local records only</td>
+  </tr>
+  <tr>
+    <td>Walk-in — driving licence</td>
+    <td>Lookup by <code>driving_licence</code> field</td>
+    <td>No — local records only</td>
+  </tr>
+  <tr>
+    <td>Walk-in — voter ID</td>
+    <td>Store in <code>driving_licence</code> field with prefix (e.g. <code>VOTERID:ABC1234</code>)</td>
+    <td>No — local records only</td>
+  </tr>
+</table>
+
+<div class="alert alert-info">
+  <strong>Key principle:</strong> A patient without ABHA can still fully use GeoMedico — book appointments, get prescriptions, view lab results. ABHA only adds cross-hospital national record sharing. Never block a patient from care because they lack ABHA.
+</div>
+
+<!-- ============================================================ 8. REGISTRATION STEPS -->
+<h2>8. ABDM Sandbox Registration Steps (Non-Technical)</h2>
+<p>These are NHA process steps — not code tasks:</p>
+
+<table>
+  <tr><th>#</th><th>Step</th><th>Who Does It</th><th>Time Required</th></tr>
+  <tr>
+    <td>1</td>
+    <td>Register on NHA Sandbox: <a href="https://sandbox.abdm.gov.in">sandbox.abdm.gov.in</a></td>
+    <td>Admin / Business Owner</td>
+    <td>1 day</td>
+  </tr>
+  <tr>
+    <td>2</td>
+    <td>Obtain <code>ABDM_CLIENT_ID</code> and <code>ABDM_CLIENT_SECRET</code></td>
+    <td>Admin</td>
+    <td>Same day as step 1</td>
+  </tr>
+  <tr>
+    <td>3</td>
+    <td>Register GeoMedico as HIU (Health Information User) for M2</td>
+    <td>Admin + NHA review</td>
+    <td>2–4 weeks</td>
+  </tr>
+  <tr>
+    <td>4</td>
+    <td>Register each hospital as HFR (Health Facility Registry)</td>
+    <td>Hospital admin</td>
+    <td>1–2 days each</td>
+  </tr>
+  <tr>
+    <td>5</td>
+    <td>Doctors register on HPR (Health Professional Registry)</td>
+    <td>Each doctor</td>
+    <td>Self-service, 30 min each</td>
+  </tr>
+  <tr>
+    <td>6</td>
+    <td>Integration testing on sandbox</td>
+    <td>Dev team</td>
+    <td>2–3 weeks</td>
+  </tr>
+  <tr>
+    <td>7</td>
+    <td>Apply for M1 certification via NHA portal</td>
+    <td>Admin</td>
+    <td>4–6 weeks review by NHA</td>
+  </tr>
+</table>
+
+<!-- ============================================================ 9. ROADMAP -->
+<h2>9. Implementation Roadmap</h2>
+
+<div class="timeline">
+  <div class="timeline-item crit">
+    <div class="timeline-label">Week 1 — Critical Legal Fix (Do Now)</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Run Aadhaar masking SQL on production DB (Section 4.1)</li>
+      <li>Rename <code>aadhar_number</code> → <code>aadhar_last4</code> column</li>
+      <li>Update Patient.js serializer</li>
+      <li>Register on NHA Sandbox portal</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item warn">
+    <div class="timeline-label">Week 2–3 — Schema &amp; Infrastructure</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Run all schema migrations (Sections 5.1–5.4)</li>
+      <li>Plan VM migration to <code>asia-south1</code> (Mumbai)</li>
+      <li>Add HPR/HFR ID fields to provider onboarding UI</li>
+      <li>Add ABHA number field to patient registration UI</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Week 4–6 — ABHA Integration (Sandbox)</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Build <code>abha.js</code> route in user-service (mobile OTP flow)</li>
+      <li>Build ABHA onboarding UI component in frontend</li>
+      <li>Implement audit logging middleware</li>
+      <li>Audit &amp; fix hospital isolation in medical-records queries</li>
+      <li>Test end-to-end on NHA sandbox</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Week 7–8 — VM Migration + Pre-Certification</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>Migrate VM to asia-south1 (Mumbai)</li>
+      <li>Complete NHA sandbox test checklist</li>
+      <li>Submit M1 certification application to NHA</li>
+      <li>Coordinate HPR/HFR registration for partner hospitals</li>
+    </ul>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Month 3+ — M2 Preparation (Deferred)</div>
+    <ul style="padding-left:16px;margin-top:6px;line-height:1.9;font-size:12px;">
+      <li>FHIR R4 serialization for prescriptions, lab reports, OPD consultations</li>
+      <li>ABDM consent artefact storage and verification</li>
+      <li>HIE-CM consent flow integration</li>
+      <li>Health record push (HIP role)</li>
+      <li>Health record pull (HIU role)</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============================================================ 10. CHECKLIST -->
+<h2>10. Compliance Checklist Summary</h2>
+
+<ul class="checklist">
+  <li class="crit">Mask / remove raw Aadhaar from <code>patients.aadhar_number</code></li>
+  <li class="crit">Plan VM migration from us-east4 (USA) to asia-south1 (India)</li>
+  <li class="todo">Add <code>abha_address</code>, <code>abha_verified</code>, <code>abha_linked_at</code> columns to <code>patients</code></li>
+  <li class="todo">Add <code>hpr_id</code>, <code>hfr_id</code>, <code>abdm_registered</code> columns to <code>providers</code></li>
+  <li class="todo">Add <code>hip_id</code>, <code>fhir_resource_id</code>, <code>pushed_to_abdm</code> to <code>medical_records</code>, <code>prescriptions</code>, <code>labs</code></li>
+  <li class="todo">Create <code>audit_log</code> table</li>
+  <li class="todo">Register on NHA Sandbox — obtain client credentials</li>
+  <li class="todo">Build ABHA mobile OTP creation flow in user-service</li>
+  <li class="todo">Add ABHA onboarding step to patient registration UI</li>
+  <li class="todo">Add HPR/HFR ID fields to provider/hospital onboarding UI</li>
+  <li class="todo">Implement audit logging middleware for PHI access</li>
+  <li class="todo">Audit medical-records queries for hospital isolation with consent check</li>
+  <li class="todo">Add ABDM credentials to environment variables / Docker secrets</li>
+  <li class="todo">Sandbox integration testing — ABHA create, verify, link</li>
+  <li class="todo">VM migration to asia-south1 (Mumbai)</li>
+  <li class="todo">Apply for NHA M1 certification</li>
+  <li class="todo">Partner hospitals complete HFR registration</li>
+  <li class="todo">Doctors complete HPR self-registration</li>
+  <li class="done">ABHA number field (<code>abha_number</code>) exists in patients table</li>
+  <li class="done">ABDM ID field (<code>abdm_id</code>) exists in patients table</li>
+  <li class="done">Consent table with pending/active/rejected lifecycle exists</li>
+  <li class="done">Driving licence field for non-ABHA patient KYC exists</li>
+  <li class="done">JWT-based authentication implemented</li>
+  <li class="done">Passwords hashed with bcrypt (not plain text)</li>
+  <li class="done">HTTPS enforced via nginx (TLS termination)</li>
+  <li class="done">GCP disk encryption at rest (Google-managed keys)</li>
+</ul>
+
+<!-- ============================================================ 11. NON-ABDM PATIENTS -->
+<h2>11. Handling Non-ABHA Patients (Policy)</h2>
+<div class="alert alert-success">
+  <strong>Policy decision:</strong> Non-ABHA patients must never be denied care or platform access. ABHA is optional at point of care and should be offered, not mandated.
+</div>
+
+<table>
+  <tr><th>Patient Type</th><th>Platform Access</th><th>Cross-Hospital Records</th><th>National Network</th></tr>
+  <tr>
+    <td>Has verified ABHA</td>
+    <td>Full</td>
+    <td>With consent ✅</td>
+    <td>M2 ✅</td>
+  </tr>
+  <tr>
+    <td>Has ABHA (unverified)</td>
+    <td>Full</td>
+    <td>GeoMedico only ⚠️</td>
+    <td>After verification</td>
+  </tr>
+  <tr>
+    <td>No ABHA — has phone</td>
+    <td>Full</td>
+    <td>GeoMedico only ✅</td>
+    <td>❌ until ABHA created</td>
+  </tr>
+  <tr>
+    <td>Walk-in — driving licence</td>
+    <td>Full</td>
+    <td>GeoMedico only ✅</td>
+    <td>❌ until ABHA created</td>
+  </tr>
+  <tr>
+    <td>Walk-in — no ID</td>
+    <td>Emergency care only</td>
+    <td>Record stored locally</td>
+    <td>❌</td>
+  </tr>
+</table>
+
+<!-- ============================================================ 12. SECURITY -->
+<h2>12. Security Requirements for ABDM</h2>
+
+<table>
+  <tr><th>Requirement</th><th>Status</th><th>Action</th></tr>
+  <tr>
+    <td>HTTPS / TLS everywhere</td>
+    <td><span class="badge-ok">DONE</span></td>
+    <td>nginx enforces HTTPS — no action needed</td>
+  </tr>
+  <tr>
+    <td>Password hashing</td>
+    <td><span class="badge-ok">DONE</span></td>
+    <td>bcrypt with salt rounds=10</td>
+  </tr>
+  <tr>
+    <td>JWT token expiry</td>
+    <td><span class="badge-warn">VERIFY</span></td>
+    <td>Ensure tokens expire in ≤24h; refresh token rotation recommended</td>
+  </tr>
+  <tr>
+    <td>ABDM API secrets in env vars</td>
+    <td><span class="badge-fail">TODO</span></td>
+    <td>Add <code>ABDM_CLIENT_ID</code>, <code>ABDM_CLIENT_SECRET</code> to <code>.env</code> and Docker secrets</td>
+  </tr>
+  <tr>
+    <td>Rate limiting on auth endpoints</td>
+    <td><span class="badge-warn">VERIFY</span></td>
+    <td>Add express-rate-limit to login, OTP, ABHA routes</td>
+  </tr>
+  <tr>
+    <td>PHI access audit log</td>
+    <td><span class="badge-fail">TODO</span></td>
+    <td>Create audit_log table + middleware (Section 6.4)</td>
+  </tr>
+  <tr>
+    <td>Input validation on all routes</td>
+    <td><span class="badge-warn">PARTIAL</span></td>
+    <td>Add joi/zod validation on ABHA, patient, provider routes</td>
+  </tr>
+</table>
+
+<!-- ============================================================ 13. GLOSSARY -->
+<h2>13. Glossary</h2>
+
+<table>
+  <tr><th>Term</th><th>Full Form</th><th>Meaning</th></tr>
+  <tr><td>ABDM</td><td>Ayushman Bharat Digital Mission</td><td>India's national digital health initiative</td></tr>
+  <tr><td>ABHA</td><td>Ayushman Bharat Health Account</td><td>14-digit universal patient health ID</td></tr>
+  <tr><td>HPR</td><td>Health Professional Registry</td><td>National registry for doctors, nurses, pharmacists</td></tr>
+  <tr><td>HFR</td><td>Health Facility Registry</td><td>National registry for hospitals, clinics, labs</td></tr>
+  <tr><td>HIU</td><td>Health Information User</td><td>Entity that requests patient health records (e.g. GeoMedico)</td></tr>
+  <tr><td>HIP</td><td>Health Information Provider</td><td>Entity that stores and shares health records (e.g. hospital)</td></tr>
+  <tr><td>HIE-CM</td><td>Health Info Exchange - Consent Manager</td><td>ABDM's consent management layer (NDHM)</td></tr>
+  <tr><td>FHIR</td><td>Fast Healthcare Interoperability Resources</td><td>International standard for health record format (HL7)</td></tr>
+  <tr><td>AUA</td><td>Authentication User Agency</td><td>UIDAI-licensed entity allowed to use Aadhaar for auth</td></tr>
+  <tr><td>NHA</td><td>National Health Authority</td><td>Govt body running ABDM</td></tr>
+  <tr><td>M1 / M2 / M3</td><td>Milestones</td><td>ABDM certification stages for increasing integration depth</td></tr>
+  <tr><td>PHI</td><td>Protected Health Information</td><td>Any patient data linked to identity</td></tr>
+  <tr><td>DPDP</td><td>Digital Personal Data Protection Act 2023</td><td>India's data protection law — mandates data residency</td></tr>
+</table>
+
+<!-- ============================================================ 14. THIRD PARTY vs SELF -->
+<h2>14. Do We Need a Third-Party Authorized Company for M1 / M2 / M3?</h2>
+
+<div class="alert alert-success">
+  <strong>Short answer: No mandatory third-party certifier exists.</strong> NHA (National Health Authority) certifies you <em>directly</em> through their own sandbox review process. However, optional certified middleware partners can significantly reduce development time for M2 and M3.
+</div>
+
+<h3>14.1 Who Certifies You — The Direct Path</h3>
+<p>
+  ABDM certification is issued directly by <strong>NHA (National Health Authority)</strong> — the government body running the program. There is no mandatory private auditor or accreditation agency. The process is:
+</p>
+
+<table>
+  <tr><th>Milestone</th><th>Certifying Body</th><th>How it Works</th><th>Cost</th></tr>
+  <tr>
+    <td><strong>M1</strong><br/>ABHA Creation &amp; Linking</td>
+    <td>NHA directly</td>
+    <td>Register on sandbox → integrate APIs → pass NHA's self-test checklist → NHA reviews → production credentials issued</td>
+    <td>Free</td>
+  </tr>
+  <tr>
+    <td><strong>M2</strong><br/>Health Record Sharing</td>
+    <td>NHA directly</td>
+    <td>HIU/HIP registration → FHIR R4 implementation → HIE-CM consent flow → NHA sandbox test suite → NHA technical review → production go-live</td>
+    <td>Free (NHA review)</td>
+  </tr>
+  <tr>
+    <td><strong>M3</strong><br/>Full Interoperability</td>
+    <td>NHA directly</td>
+    <td>Complete HIU+HIP functionality + telehealth + FHIR document types → NHA extended test suite</td>
+    <td>Free (NHA review)</td>
+  </tr>
+</table>
+
+<div class="alert alert-info">
+  <strong>NHA Portal:</strong> All registration, testing, and certification happens at <a href="https://sandbox.abdm.gov.in">sandbox.abdm.gov.in</a> and <a href="https://developer.abdm.gov.in">developer.abdm.gov.in</a>. These are free government portals.
+</div>
+
+<h3>14.2 What NHA Checks at Each Milestone</h3>
+
+<table>
+  <tr><th>Milestone</th><th>NHA Test Checklist Items</th><th>Can GeoMedico Do It Alone?</th></tr>
+  <tr>
+    <td><strong>M1</strong></td>
+    <td>
+      ✔ ABHA creation via mobile OTP<br/>
+      ✔ ABHA creation via Aadhaar OTP (via AUA partner, not self)<br/>
+      ✔ ABHA verification / search by 14-digit ID<br/>
+      ✔ ABHA QR code scan &amp; link at registration<br/>
+      ✔ Patient consent for linking records<br/>
+      ✔ ABHA profile display in patient dashboard
+    </td>
+    <td><span class="badge-ok">YES — Build yourself</span></td>
+  </tr>
+  <tr>
+    <td><strong>M2</strong></td>
+    <td>
+      ✔ HFR ID for each facility<br/>
+      ✔ HPR ID for each doctor<br/>
+      ✔ FHIR R4 OPD consultation bundle<br/>
+      ✔ FHIR R4 prescription bundle<br/>
+      ✔ FHIR R4 diagnostic report (lab)<br/>
+      ✔ HIE-CM consent artefact generation<br/>
+      ✔ Consent grant / revoke flow<br/>
+      ✔ Health record push (HIP role)<br/>
+      ✔ Health record pull (HIU role)
+    </td>
+    <td><span class="badge-warn">COMPLEX — 3–4 months dev work</span></td>
+  </tr>
+  <tr>
+    <td><strong>M3</strong></td>
+    <td>
+      All M2 items plus:<br/>
+      ✔ Teleconsultation records<br/>
+      ✔ Immunisation records<br/>
+      ✔ Discharge summary (FHIR)<br/>
+      ✔ Wellness records<br/>
+      ✔ Cross-facility subscription &amp; notification
+    </td>
+    <td><span class="badge-warn">VERY COMPLEX — recommended with partner</span></td>
+  </tr>
+</table>
+
+<h3>14.3 Optional: ABDM-Certified Middleware Partners</h3>
+<p>
+  While NHA does not <em>require</em> a third party, several NHA-approved technology partners offer pre-built ABDM middleware — meaning you call <em>their</em> APIs instead of building FHIR bundles and HIE-CM flows yourself. This can cut M2/M3 development from 4 months to 4 weeks.
+</p>
+
+<table>
+  <tr><th>Partner / Product</th><th>What They Handle</th><th>Suitable For</th><th>Model</th></tr>
+  <tr>
+    <td><strong>Eka Care (eka.care)</strong></td>
+    <td>ABHA creation, FHIR record push/pull, consent flows, PHR app SDK</td>
+    <td>M1 + M2 fast-track</td>
+    <td>SaaS API — pay per call</td>
+  </tr>
+  <tr>
+    <td><strong>Clinicspectrum</strong></td>
+    <td>HIS integration, FHIR adapters, HIE-CM consent</td>
+    <td>Hospitals with existing HIS</td>
+    <td>Integration partner</td>
+  </tr>
+  <tr>
+    <td><strong>Ayu Health / Ndhm.gov SDK</strong></td>
+    <td>ABDM wrapper SDKs (Node.js, Java)</td>
+    <td>Dev teams building from scratch</td>
+    <td>Open source + support</td>
+  </tr>
+  <tr>
+    <td><strong>Practo / 1mg APIs</strong></td>
+    <td>Not ABDM middleware — own ecosystem</td>
+    <td>N/A</td>
+    <td>Competitor, not a partner</td>
+  </tr>
+  <tr>
+    <td><strong>NDHM Wrapper (open source)</strong></td>
+    <td>Community-built Node.js / Java wrappers around NHA APIs</td>
+    <td>Dev teams comfortable with open source</td>
+    <td>Free / GitHub</td>
+  </tr>
+</table>
+
+<div class="alert alert-warning">
+  <strong>Important:</strong> Using a middleware partner does NOT transfer your legal responsibility. You are still the data controller. The partner is a data processor. You must have a Data Processing Agreement (DPA) with any third party that touches patient PHI.
+</div>
+
+<h3>14.4 Decision Tree — Build vs. Partner</h3>
+
+<table>
+  <tr><th>Situation</th><th>Recommendation</th><th>Reason</th></tr>
+  <tr>
+    <td>M1 only (ABHA creation + linking)</td>
+    <td><strong>Build it yourself</strong></td>
+    <td>Only 3 NHA API calls. Simple. No FHIR needed. 2–3 weeks of dev work.</td>
+  </tr>
+  <tr>
+    <td>M2 — want to go live fast (&lt;2 months)</td>
+    <td><strong>Use Eka Care or similar partner</strong></td>
+    <td>FHIR R4 + HIE-CM consent is complex. Partner saves 3+ months.</td>
+  </tr>
+  <tr>
+    <td>M2 — have 3–4 months dev time</td>
+    <td><strong>Build yourself using NHA ABDM APIs</strong></td>
+    <td>Full control, no per-call cost, no vendor lock-in.</td>
+  </tr>
+  <tr>
+    <td>M3 — full interoperability</td>
+    <td><strong>Partner recommended</strong></td>
+    <td>Scope is very large. Unless you have a dedicated ABDM team, partnership is practical.</td>
+  </tr>
+  <tr>
+    <td>Govt scheme empanelment (PMJAY, CGHS)</td>
+    <td><strong>NHA empanelment is separate</strong></td>
+    <td>Requires M2 + NHA empanelment application — no private certifier involved.</td>
+  </tr>
+</table>
+
+<h3>14.5 M1 — Exact Steps GeoMedico Can Do Independently</h3>
+
+<div class="timeline">
+  <div class="timeline-item">
+    <div class="timeline-label">Step 1 — Register on NHA Developer Portal (Day 1)</div>
+    <p style="font-size:12px;margin-top:4px;">Go to <strong>developer.abdm.gov.in</strong> → Create account → Apply for sandbox access → Receive <code>CLIENT_ID</code> + <code>CLIENT_SECRET</code> within 1–2 business days.</p>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Step 2 — Get Sandbox Access Token (Day 2)</div>
+    <pre style="margin:6px 0;">POST https://dev.abdm.gov.in/gateway/v0.5/sessions
+Body: { "clientId": "your-CLIENT_ID", "clientSecret": "your-CLIENT_SECRET" }
+Response: { "accessToken": "eyJ...", "expiresIn": 1800 }
+// Use this token as Bearer in all subsequent NHA API calls</pre>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Step 3 — Implement ABHA Creation via Mobile OTP (Week 1–2)</div>
+    <pre style="margin:6px 0;">// 3a. Generate OTP to patient's mobile
+POST https://healthidsbx.abdm.gov.in/api/v1/registration/mobile/generateOtp
+Headers: { Authorization: "Bearer &lt;token&gt;", "X-CM-ID": "sbx" }
+Body: { "mobile": "9876543210" }
+Response: { "txnId": "uuid" }  ← store temporarily in session/redis
+
+// 3b. Verify OTP + create ABHA
+POST https://healthidsbx.abdm.gov.in/api/v1/registration/mobile/verifyOtp
+Body: { "txnId": "uuid", "otp": "123456" }
+Response: {
+  "txnId": "uuid",
+  "mobileLinkedHid": [{ "healthIdNumber": "12-3456-7890-1234", "healthId": "ravi@abdm", ... }]
+}
+// Store: patients.abha_number, patients.abha_address, abha_verified=true</pre>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Step 4 — Implement ABHA Verification / Search (Week 2)</div>
+    <pre style="margin:6px 0;">// For patients who already have ABHA and want to link it
+POST https://healthidsbx.abdm.gov.in/api/v1/search/14digitHID
+Body: { "healthId": "12-3456-7890-1234" }
+Response: { "healthIdNumber": "...", "name": "Ravi Kumar", "gender": "M", "dob": "1990-05-12" }
+// Show confirmation card → patient approves → store in patients table</pre>
+  </div>
+
+  <div class="timeline-item">
+    <div class="timeline-label">Step 5 — Pass NHA Sandbox Test Suite (Week 3)</div>
+    <p style="font-size:12px;margin-top:4px;">NHA provides a test checklist in the sandbox portal. Run all test cases using sandbox credentials. Document each test pass with screenshots. Submit via NHA portal.</p>
+  </div>
+
+  <div class="timeline-item done">
+    <div class="timeline-label">Step 6 — NHA Reviews &amp; Issues Production Credentials (Week 4–6)</div>
+    <p style="font-size:12px;margin-top:4px;">NHA team reviews your sandbox test results. On approval, they issue production <code>CLIENT_ID</code> + <code>CLIENT_SECRET</code> pointing to <code>abdm.gov.in</code> (not sandbox). Replace credentials in your Docker secrets. <strong>M1 Certified.</strong></p>
+  </div>
+</div>
+
+<h3>14.6 Aadhaar OTP Path — Mandatory Third Party</h3>
+<div class="alert alert-warning">
+  <strong>Exception:</strong> If you want ABHA creation via <strong>Aadhaar OTP</strong> (faster for patients who have Aadhaar), you <em>cannot</em> call UIDAI directly — you must use a licensed AUA partner. Options:
+  <ul style="margin-top:8px;padding-left:20px;line-height:2;">
+    <li><strong>DigiLocker</strong> — Free government AUA, OAuth-based Aadhaar verification</li>
+    <li><strong>eMudhra / CDAC / NSDL</strong> — Licensed AUAs, commercial pricing</li>
+    <li><strong>Aadhaar paperless offline KYC via DigiLocker</strong> — No raw Aadhaar exchanged, fully compliant</li>
+  </ul>
+  In all cases, Aadhaar never touches your database. You receive a verified token / ABHA number back.
+</div>
+
+<h3>14.7 Summary — Third Party Requirement by Milestone</h3>
+<table>
+  <tr><th>Milestone</th><th>Mandatory Third Party?</th><th>Optional Partner?</th><th>Recommendation for GeoMedico</th></tr>
+  <tr>
+    <td>M1 — Mobile OTP path</td>
+    <td><span class="badge-ok">NO</span> — Build yourself</td>
+    <td>Optional</td>
+    <td><strong>Build yourself</strong> — 3 NHA API calls, 2–3 weeks</td>
+  </tr>
+  <tr>
+    <td>M1 — Aadhaar OTP path</td>
+    <td><span class="badge-warn">YES</span> — Need AUA partner for Aadhaar OTP</td>
+    <td>DigiLocker (free)</td>
+    <td><strong>Use DigiLocker</strong> — free, govt-backed, no raw Aadhaar</td>
+  </tr>
+  <tr>
+    <td>M2 — FHIR + HIE-CM</td>
+    <td><span class="badge-ok">NO</span> — NHA certifies directly</td>
+    <td>Eka Care, NDHM wrappers</td>
+    <td><strong>Use Eka Care</strong> if timeline &lt; 3 months, else build</td>
+  </tr>
+  <tr>
+    <td>M3 — Full interoperability</td>
+    <td><span class="badge-ok">NO</span> — NHA certifies directly</td>
+    <td>Strongly recommended</td>
+    <td><strong>Partner recommended</strong> — scope too large to build alone quickly</td>
+  </tr>
+  <tr>
+    <td>PMJAY / CGHS empanelment</td>
+    <td><span class="badge-ok">NO</span> — Direct NHA application</td>
+    <td>Consultant helps with paperwork</td>
+    <td>Needs M2 certification first</td>
+  </tr>
+</table>
+
+<!-- ============================================================ 15. LAUNCH STRATEGY -->
+<h2>15. Launch Strategy — Go Live with M1, Build M2/M3 in Parallel</h2>
+
+<div class="alert alert-success">
+  <strong>Yes — this is the correct and recommended approach.</strong> NHA does not require M2 or M3 to go live. You can launch GeoMedico commercially with M1 certification, serve real patients, and build M2/M3 + run penetration testing in parallel without disrupting production.
+</div>
+
+<h3>15.1 Why Launch at M1 First</h3>
+<table>
+  <tr><th>Reason</th><th>Detail</th></tr>
+  <tr>
+    <td>M1 is independently certifiable</td>
+    <td>NHA issues M1 certification on its own — no dependency on M2 or M3</td>
+  </tr>
+  <tr>
+    <td>Real users, real feedback</td>
+    <td>M1 gives you live ABHA-linked patients. Their usage data shapes M2 FHIR record priorities</td>
+  </tr>
+  <tr>
+    <td>Revenue starts immediately</td>
+    <td>You can onboard hospitals, doctors, patients and charge from day 1 with M1</td>
+  </tr>
+  <tr>
+    <td>M2/M3 development takes months</td>
+    <td>FHIR R4 + HIE-CM consent is complex. Doing it pre-launch delays you unnecessarily</td>
+  </tr>
+  <tr>
+    <td>Pentest is independent</td>
+    <td>Penetration testing does not require any ABDM milestone — run it anytime against staging</td>
+  </tr>
+</table>
+
+<h3>15.2 Parallel Track Master Plan</h3>
+<p>Three workstreams run simultaneously after M1 go-live:</p>
+
+<div style="overflow-x:auto;">
+<table style="min-width:700px;">
+  <tr>
+    <th style="width:12%">Timeline</th>
+    <th style="width:29%">Track A — Production (M1 Live)</th>
+    <th style="width:29%">Track B — M2/M3 Development</th>
+    <th style="width:29%">Track C — Pentest &amp; Security</th>
+  </tr>
+  <tr>
+    <td><strong>Now<br/>Weeks 1–2</strong></td>
+    <td>
+      Fix Aadhaar masking (legal critical)<br/>
+      Run schema migrations (§5.1–5.4)<br/>
+      Register on NHA Sandbox
+    </td>
+    <td>
+      Research FHIR R4 spec for OPD Consultation<br/>
+      Evaluate Eka Care vs. build decision
+    </td>
+    <td>
+      Define pentest scope &amp; threat model<br/>
+      Set up staging environment mirror
+    </td>
+  </tr>
+  <tr>
+    <td><strong>Weeks 3–5</strong></td>
+    <td>
+      Build ABHA mobile OTP flow (§6.2)<br/>
+      Add ABHA UI to patient registration<br/>
+      Hospital isolation query audit (§6.3)<br/>
+      Audit logging middleware (§6.4)
+    </td>
+    <td>
+      Implement FHIR R4 OPD bundle serializer<br/>
+      Design HIE-CM consent artefact table<br/>
+      HFR/HPR ID collection from partners
+    </td>
+    <td>
+      Automated OWASP ZAP scan on staging<br/>
+      Auth &amp; JWT token security review<br/>
+      SQL injection / input validation audit
+    </td>
+  </tr>
+  <tr>
+    <td><strong>Weeks 6–8</strong></td>
+    <td>
+      NHA sandbox test suite — M1<br/>
+      Plan VM migration to asia-south1<br/>
+      Submit M1 certification application
+    </td>
+    <td>
+      FHIR R4 prescription + lab report bundles<br/>
+      HIE-CM consent request / grant / revoke<br/>
+      HIP health record push (sandbox test)
+    </td>
+    <td>
+      Manual pentest: API endpoints, auth bypass<br/>
+      PHI data leakage checks<br/>
+      Report findings → fix critical issues
+    </td>
+  </tr>
+  <tr>
+    <td><strong>Month 3</strong></td>
+    <td>
+      🟢 <strong>M1 CERTIFIED — GO LIVE</strong><br/>
+      VM migrated to Mumbai (asia-south1)<br/>
+      Real patients onboarding with ABHA
+    </td>
+    <td>
+      HIU health record pull (consent-based)<br/>
+      NHA M2 sandbox test suite<br/>
+      Partner hospitals HFR registration
+    </td>
+    <td>
+      Retest after fixes<br/>
+      Pentest sign-off report<br/>
+      Implement rate limiting + WAF rules
+    </td>
+  </tr>
+  <tr>
+    <td><strong>Month 4–5</strong></td>
+    <td>
+      Production scaling<br/>
+      ASHA program expansion<br/>
+      Hospital partner onboarding
+    </td>
+    <td>
+      Submit M2 certification application<br/>
+      FHIR discharge summary + immunisation
+    </td>
+    <td>
+      Quarterly pentest schedule established<br/>
+      ISO 27001 / SOC2 gap analysis (optional)
+    </td>
+  </tr>
+  <tr>
+    <td><strong>Month 6+</strong></td>
+    <td>
+      Govt scheme empanelment (PMJAY prep)<br/>
+      Tier-2 city expansion
+    </td>
+    <td>
+      🟢 <strong>M2 CERTIFIED</strong><br/>
+      Begin M3 planning (teleconsult records, wellness)
+    </td>
+    <td>
+      Annual pentest + continuous DAST scanning
+    </td>
+  </tr>
+</table>
+</div>
+
+<h3>15.3 What "Pentest" Covers for Healthcare</h3>
+<p>A healthcare platform pentest goes beyond standard web app testing. Scope should include:</p>
+
+<table>
+  <tr><th>Area</th><th>What to Test</th><th>Tool / Method</th></tr>
+  <tr>
+    <td>API Authentication</td>
+    <td>JWT forgery, token replay, expired token acceptance, role escalation (patient accessing doctor routes)</td>
+    <td>Burp Suite, manual testing</td>
+  </tr>
+  <tr>
+    <td>PHI Access Control</td>
+    <td>Can Patient A access Patient B's records? Can Hospital A doctor see Hospital B records without consent?</td>
+    <td>Manual API calls with different tokens</td>
+  </tr>
+  <tr>
+    <td>Consent Bypass</td>
+    <td>Can a doctor pull records when consent is expired or rejected?</td>
+    <td>Manual + automated</td>
+  </tr>
+  <tr>
+    <td>Injection Attacks</td>
+    <td>SQL injection in patient search, prescription fields, lab notes</td>
+    <td>SQLMap, OWASP ZAP</td>
+  </tr>
+  <tr>
+    <td>Insecure Direct Object Reference</td>
+    <td>Can user change <code>patient_id=101</code> to <code>102</code> in API request and get another patient's data?</td>
+    <td>Manual Burp intercept</td>
+  </tr>
+  <tr>
+    <td>File Upload Security</td>
+    <td>Medical record file uploads — malicious file bypass, path traversal</td>
+    <td>Manual + automated</td>
+  </tr>
+  <tr>
+    <td>ABDM API Key Exposure</td>
+    <td>Are <code>ABDM_CLIENT_ID</code> / <code>CLIENT_SECRET</code> ever exposed in logs, responses, or frontend JS?</td>
+    <td>Log review + browser JS scan</td>
+  </tr>
+  <tr>
+    <td>OTP Brute Force</td>
+    <td>ABHA OTP endpoint — can attacker brute-force 6-digit OTP without lockout?</td>
+    <td>Rate limit test</td>
+  </tr>
+  <tr>
+    <td>Data in Transit</td>
+    <td>All PHI transmitted over TLS only, no HTTP fallback</td>
+    <td>SSL Labs, Wireshark</td>
+  </tr>
+  <tr>
+    <td>Infrastructure</td>
+    <td>Open ports, SSH access, Docker socket exposure, nginx misconfig</td>
+    <td>Nmap, Nessus / Trivy</td>
+  </tr>
+</table>
+
+<h3>15.4 Do You Need a CERT-In Empanelled Auditor for Pentest?</h3>
+<div class="alert alert-warning">
+  <strong>For ABDM M1/M2 certification:</strong> NHA does NOT require a formal pentest report from a CERT-In auditor. Internal or any credible security testing is sufficient.<br/><br/>
+  <strong>For DPDP Act 2023 compliance</strong> (as a significant data fiduciary once you scale): A CERT-In empanelled auditor's report may be required by MEITY. This applies at scale — not at launch.<br/><br/>
+  <strong>Recommended at launch:</strong> Run your own OWASP ZAP + Burp Suite tests on staging. Fix all critical/high findings before go-live. Get a formal CERT-In pentest once you cross ~50,000 patient records or before govt scheme empanelment.
+</div>
+
+<p>List of CERT-In empanelled auditors (for future reference when needed):</p>
+<table>
+  <tr><th>Auditor</th><th>Type</th><th>Approx. Cost</th></tr>
+  <tr><td>KPMG India / EY India</td><td>Big4 — comprehensive</td><td>₹8–20L for full audit</td></tr>
+  <tr><td>Deloitte India</td><td>Big4 — comprehensive</td><td>₹8–20L for full audit</td></tr>
+  <tr><td>Cyberops / Pristine InfoSolutions</td><td>Specialist pentest firms</td><td>₹1.5–4L for web app pentest</td></tr>
+  <tr><td>Aujas / Lucideus (Safe Security)</td><td>Healthcare-experienced</td><td>₹2–6L</td></tr>
+  <tr><td>Internal team (self-pentest)</td><td>Pre-launch hygiene</td><td>Tool costs only</td></tr>
+</table>
+
+<h3>15.5 M1 Launch — Minimum Security Checklist Before Go-Live</h3>
+<ul class="checklist">
+  <li class="todo">Aadhaar masking complete — no raw 12-digit Aadhaar in DB</li>
+  <li class="todo">ABDM credentials in Docker secrets / env vars — NOT in source code</li>
+  <li class="todo">ABHA OTP endpoint has rate limiting (max 5 attempts / 10 min per IP)</li>
+  <li class="todo">All API routes enforce JWT auth — no unauthenticated PHI access</li>
+  <li class="todo">Hospital isolation verified — doctor cannot access other hospital's records without consent</li>
+  <li class="todo">Patient IDOR check — <code>patient_id</code> validated against authenticated user, not just URL param</li>
+  <li class="todo">HTTPS enforced — nginx redirects all HTTP → HTTPS (already done ✅)</li>
+  <li class="todo">Audit log table live — all PHI reads/writes logged</li>
+  <li class="todo">VM migrated to India region (asia-south1) before ABDM production credentials used</li>
+  <li class="todo">OWASP ZAP baseline scan on staging — zero critical findings</li>
+  <li class="todo">Nginx security headers: <code>X-Frame-Options</code>, <code>X-Content-Type-Options</code>, <code>Content-Security-Policy</code></li>
+</ul>
+
+<h3>15.6 One-Page Go-Live Decision Gate</h3>
+<table>
+  <tr><th>Gate Check</th><th>Required for M1 Launch</th><th>Required for M2 Launch</th></tr>
+  <tr><td>Aadhaar masking done</td><td>✅ YES — legal requirement</td><td>✅ YES</td></tr>
+  <tr><td>VM in India region</td><td>✅ YES — ABDM production requires it</td><td>✅ YES</td></tr>
+  <tr><td>NHA M1 sandbox test passed</td><td>✅ YES</td><td>✅ YES</td></tr>
+  <tr><td>ABHA mobile OTP create + verify working</td><td>✅ YES</td><td>✅ YES</td></tr>
+  <tr><td>Hospital isolation + consent enforced</td><td>✅ YES</td><td>✅ YES</td></tr>
+  <tr><td>Audit logging active</td><td>✅ YES</td><td>✅ YES</td></tr>
+  <tr><td>FHIR R4 records implemented</td><td>❌ Not needed</td><td>✅ YES</td></tr>
+  <tr><td>HIE-CM consent artefact</td><td>❌ Not needed</td><td>✅ YES</td></tr>
+  <tr><td>HPR/HFR IDs collected</td><td>⚠️ Collect but not enforced</td><td>✅ YES — enforced</td></tr>
+  <tr><td>Formal CERT-In pentest</td><td>❌ Not required</td><td>❌ Not required (optional)</td></tr>
+  <tr><td>Internal pentest + OWASP scan clean</td><td>✅ Strongly recommended</td><td>✅ YES</td></tr>
+</table>
+
+<!-- ============================================================ FOOTER -->
+<div class="footer">
+  <p>GeoMedico Platform — ABHA/ABDM Compliance Plan v1.2 — May 2026</p>
+  <p>This document is for internal use only. Consult a legal advisor before filing for ABDM certification.</p>
+  <p style="margin-top:6px;">To save as PDF: Click the <strong>Save as PDF</strong> button (bottom-right) or press <strong>Ctrl+P → Save as PDF</strong></p>
+</div>
+
+</body>
+</html>

@@ -1,4 +1,4 @@
-import i18n from 'i18next';
+﻿import i18n from 'i18next';
 
 import { initReactI18next } from 'react-i18next';
 
@@ -110,6 +110,11 @@ const resources = {
 
       'auth.register.loginCta': 'Already have an account? Sign In',
 
+      'auth.register.dateOfBirth': 'Date of Birth',
+      'auth.register.gender': 'Gender',
+      'auth.register.bloodGroup': 'Blood Group',
+      'auth.register.abhaNumber': 'ABHA Number',
+
       'roles.patient': 'Patient',
 
       'roles.doctor': 'Doctor',
@@ -217,6 +222,9 @@ const resources = {
       'landing.sections.rehab.desc': 'Placeholder for patient transport logistics, rehabilitation planning, and recovery progress tracking.',
 
       'landing.sections.rehab.chips': ['Transport', 'Therapy Plans', 'Recovery Tracking'],
+
+      'landing.sections.medTransport.title': 'Medical Transportation',
+      'landing.sections.medTransport.chips': ['Dispatch', 'Live Tracking', 'Emergency', 'Fleet'],
 
       'persona.bot.title': 'Abhi',
 
@@ -331,6 +339,16 @@ const resources = {
       'landing.audience.virtualcare.cta': 'Join Virtual Care',
 
       'landing.audience.virtualcare.chips': ['Virtual Care', 'Home Monitoring', 'Teleconsultation', 'Referrals'],
+
+      'landing.audience.medtransport.title': 'Medical Transportation',
+      'landing.audience.medtransport.desc': 'Real-time ambulance dispatch, live driver tracking, fleet management and emergency coordination \u2014 all in one platform.',
+      'landing.audience.medtransport.cta': 'Access Transport Portal',
+      'landing.audience.medtransport.chips': ['Dispatch', 'Live Tracking', 'Emergency', 'Fleet'],
+
+      'landing.audience.ashadidi.title': 'ASHA Didi Remote Program',
+      'landing.audience.ashadidi.desc': 'Digital platform for ASHA health workers \u2014 register patients, log home visits, track referrals and claim performance-based incentives from the field.',
+      'landing.audience.ashadidi.cta': 'Open ASHA Portal',
+      'landing.audience.ashadidi.chips': ['Home Visits', 'Referrals', 'Incentives', 'Village Health'],
 
       'landing.feature.triage.title': 'AI-Powered Triage',
 
@@ -605,6 +623,90 @@ const resources = {
 
       'dashboard.symptomBot': 'AI Symptom Checker',
 
+      // ── Dashboard sub-component strings ──────────────────────────────────
+      'dashboard.notifs.title': 'Notifications',
+      'dashboard.notifs.markRead': 'Mark all read',
+      'dashboard.notifs.empty': 'No notifications yet',
+      'dashboard.viewSchedule': 'View Schedule',
+      'dashboard.next.patient': 'Next Patient',
+      'dashboard.next.datetime': 'Date & Time',
+      'dashboard.next.type': 'Type',
+      'dashboard.next.booking': 'Booking',
+      'dashboard.dr.myPatients': 'My Patients',
+      'dashboard.dr.myQueue': 'My Queue',
+      'dashboard.dr.schedule': 'Schedule',
+      'dashboard.dr.more': 'More',
+      'dashboard.tips.title': 'Health Tips',
+      'dashboard.recentRecords': 'Recent Records',
+      'dashboard.seeAll': 'See all',
+      'dashboard.noRecords': 'No records yet',
+      'dashboard.dr.stat.totalAppts': 'Total Appointments',
+      'dashboard.dr.stat.totalPatients': 'Total Patients',
+      'dashboard.dr.stat.newAppts': 'New Appointments',
+      'dashboard.dr.stat.today': 'Today',
+      'dashboard.upcomingAppts': 'Upcoming Appointments',
+      'dashboard.scheduleList': 'Schedule List',
+      'dashboard.addNew': 'Add New',
+      'dashboard.col.apptType': 'Appointment Type',
+      'dashboard.col.booking': 'Booking',
+      'dashboard.bookingType.individual': 'Individual/Clinical',
+      'dashboard.tooltip.completed': 'Appointment completed',
+      'dashboard.tooltip.chatPatient': 'Chat with patient',
+      'dashboard.searchPatients': 'Search Patients',
+      'dashboard.searchPh': 'Search by name or ID\u2026',
+      'dashboard.quickServices': 'Quick Services',
+      'dashboard.apptRequests': 'Appt Requests',
+      'dashboard.allCaughtUp': 'All caught up!',
+      'dashboard.reject': 'Reject',
+      'dashboard.reschedule': 'Reschedule',
+      'dashboard.accept': 'Accept',
+      'dashboard.propose.title': 'Propose New Time',
+      'dashboard.propose.dateTime': 'Proposed Date & Time',
+      'dashboard.propose.note': 'Note (optional)',
+      'dashboard.propose.ph': 'Reason for rescheduling\u2026',
+      'dashboard.propose.send': 'Send Proposal',
+      'dashboard.rec.diagnosis': 'Diagnosis',
+      'dashboard.rec.notes': 'Notes',
+      'dashboard.rec.medications': 'Medications',
+      'dashboard.rec.vitals': 'Vitals',
+      'dashboard.rec.seeAll': 'See All Records',
+      'dashboard.defaultType': 'Consultation',
+      'dashboard.defaultRecordTitle': 'Visit Record',
+      'dashboard.pt.healthRecords': 'Health Records',
+      'dashboard.pt.overallReport': 'Overall Report',
+      'dashboard.pt.noAppts': 'No upcoming appointments',
+      'dashboard.tooltip.chatDr': 'Chat with doctor',
+      'dashboard.tooltip.video': 'Video Attend',
+      'dashboard.pt.noNotifs': 'No notifications',
+      'dashboard.pt.analytics': 'Analytics',
+      'dashboard.pt.heartRate': 'Heart Rate',
+      'dashboard.pt.bloodPressure': 'Blood Pressure',
+      'dashboard.pt.pastAppts': 'Past Appointments',
+      'dashboard.pt.noPastAppts': 'No past appointments',
+      'dashboard.pt.dependants': 'Dependants',
+      'dashboard.pt.familyMembers': 'Family Members',
+      'dashboard.pt.addDependants': 'Add dependants to manage their care',
+      'dashboard.pt.reports': 'Reports',
+      'dashboard.pt.noApptList': 'No appointments',
+      'dashboard.col.doctor': 'Doctor',
+      'dashboard.col.date': 'Date',
+      'dashboard.pt.noRecords': 'No records',
+      'dashboard.col.amount': 'Amount',
+      'dashboard.pt.noInvoices': 'No invoices',
+      'dashboard.pt.favDoctors': 'Favourite Doctors',
+      'dashboard.pt.noDoctors': 'No doctors found',
+      'dashboard.pt.myAppts': 'My Appointments',
+      'dashboard.pt.favourites': 'Favourites',
+      'dashboard.pt.medRecords': 'Medical Records',
+      'dashboard.pt.labTests': 'Lab Tests',
+      'dashboard.pt.invoices': 'Invoices',
+      'dashboard.pt.vitals': 'Vitals',
+      'dashboard.pt.prescriptions': 'Prescriptions',
+      'dashboard.pt.carePlans': 'Care Plans',
+      'dashboard.pt.uploadDoc': 'Upload Document',
+      'dashboard.pt.emergency': 'Emergency Care',
+      'dashboard.pt.bookAppt': 'Book a new Appointment',
+
       // ── PatientProfile page ───────────────────────────────────────────────
 
       'profile.title': 'My Profile',
@@ -682,6 +784,48 @@ const resources = {
       'providers.col.status': 'Status',
 
       'providers.required': 'Name and type are required.',
+      'providers.filter.type': 'Filter by Type',
+      'providers.filter.all': 'All',
+      'providers.type.hospital': 'Hospital',
+      'providers.type.doctor': 'Doctor',
+      'providers.type.lab': 'Lab',
+      'providers.type.pharmacy': 'Pharmacy',
+      'providers.nearMe': 'Near Me',
+      'providers.nearMe.active': 'Near Me ✓',
+      'providers.nearMe.tooltip.show': 'Show all providers',
+      'providers.nearMe.tooltip.sort': 'Sort by distance from your location',
+      'providers.nearMe.showing': 'Showing {{count}} providers sorted by distance from your location.',
+      'providers.card.specialization': 'Specialization',
+      'providers.card.phone': 'Phone',
+      'providers.card.rating': 'Rating',
+      'providers.card.verified': 'Verified',
+      'providers.card.kmAway': 'km away',
+      'providers.card.rate': 'Rate',
+      'providers.card.submitRating': 'Submit',
+      'providers.empty.nearMe': 'No providers found near your location.',
+      'providers.empty.all': 'No providers found.',
+      'providers.form.fullName': 'Full Name *',
+      'providers.form.typeLabel': 'Type *',
+      'providers.form.specialization': 'Specialization',
+      'providers.form.licenseNumber': 'License Number',
+      'providers.form.experienceYears': 'Years of Experience',
+      'providers.form.consultationFee': 'Consultation Fee',
+      'providers.form.phone': 'Phone',
+      'providers.form.email': 'Email',
+      'providers.form.address': 'Address',
+      'providers.form.bio': 'Bio',
+      'providers.form.creating': 'Creating\u2026',
+      'providers.form.createProfile': 'Create Profile',
+      'providers.msg.ratingRange': 'Please select a rating between 1 and 5.',
+      'providers.msg.ratingThanks': 'Thanks for your rating.',
+      'providers.msg.createSuccess': 'Provider profile created successfully!',
+      'providers.msg.createFailed': 'Failed to create provider profile.',
+      'providers.msg.pending': 'Your provider profile has been submitted and is awaiting admin approval. You will be notified once approved.',
+      'providers.msg.pendingAlert': 'Your provider profile has been submitted and is awaiting admin approval. You will be able to see your profile once an admin approves it.',
+      'providers.alert.unmappedTitle': 'Not Linked to Any Department',
+      'providers.alert.unmappedSpec': 'This specialty',
+      'providers.alert.unmappedDesc': 'is not linked to any hospital or department in your current assignments. Contact your administrator to update your department assignments.',
+      'providers.alert.locationDenied': 'Location access denied. Please allow location to use Near Me.',
 
       // ── NurseDashboard page ───────────────────────────────────────────────
 
@@ -822,6 +966,13 @@ const resources = {
       'records.filter.patientName': 'Patient name',
 
       'records.noRecords': 'No records found.',
+      'records.subtitle': 'View and manage patient medical records',
+      'records.filter.patientId': 'Patient ID',
+      'records.filter.patientIdPh': 'Enter patient ID…',
+      'records.filter.patientNamePh': 'Enter patient name…',
+      'records.loadBtn': 'Load Records',
+      'records.csv': 'Export CSV',
+      'records.print': 'Print',
 
       // ── Appointments page ─────────────────────────────────────────────────
 
@@ -948,6 +1099,17 @@ const resources = {
       'geoAdmin.edit.reset': 'Reset',
 
       'geoAdmin.edit.pwdMin8': 'Password must be at least 8 characters',
+
+      // ── Chatbot Widget ──────────────────────────────────────────────────────
+      'chatbot.title': 'GeoMedico AI',
+      'chatbot.subtitle': 'Your health assistant',
+      'chatbot.tooltip': 'AI Health Assistant',
+      'chatbot.placeholder': 'Ask a health question…',
+      'chatbot.loginRequired': 'Please log in to use the AI assistant.',
+      'chatbot.error': 'Something went wrong. Please try again.',
+      'chatbot.quick.online': 'Who is online?',
+      'chatbot.quick.book': 'Book video consult',
+      'chatbot.quick.appts': 'My appointments',
 
       'hospitalAdmin.title': 'Hospital Administration',
 
@@ -1412,8 +1574,27 @@ const resources = {
       'dr.form.success.title': 'Application Submitted!',
       'dr.form.success.sub': 'Your doctor account is under review. You will receive an email once your credentials are verified and the account is activated.',
       'dr.form.backHome': 'Go back to Home',
-
-      // ── Patient Partner — hero ────────────────────────────────────────────
+      'dr.form.hprId': 'HPR ID (ABDM Health Professional Registry)',
+      'dr.form.hprIdPlaceholder': 'e.g. HPR-IN-12345678',
+      'dr.form.hprIdHint': 'Register at hpr.abdm.gov.in — required for ABDM M1 certification',
+      'dr.mfa.title': 'Enter Verification Code',
+      'dr.mfa.sent': 'A 6-digit code was sent to your email. Enter it below to complete sign-in.',
+      'dr.mfa.code': '6-digit code',
+      'dr.mfa.verify': 'Verify & Sign In',
+      'dr.mfa.back': 'Back to Login',
+      'dr.err.loginFailed': 'Login failed. Please try again.',
+      'dr.err.googleFailed': 'Google login failed.',
+      'dr.err.regFailed': 'Registration failed. Please try again.',
+      'dr.val.firstName': 'First name is required.',
+      'dr.val.lastName': 'Last name is required.',
+      'dr.val.email': 'Email is required.',
+      'dr.val.emailInvalid': 'Enter a valid email.',
+      'dr.val.phone': 'Phone is required.',
+      'dr.val.specialization': 'Specialization is required.',
+      'dr.val.license': 'License number is required.',
+      'dr.val.password': 'Password is required.',
+      'dr.val.passwordLen': 'Password must be at least 8 characters.',
+      'dr.val.passwordMatch': 'Passwords do not match.',
       'pt.hero.tag': 'For Patients & Families',
       'pt.hero.title': 'Your Health, In Your Hands',
       'pt.hero.sub': 'Book appointments with top doctors, receive digital prescriptions, access your lab results the moment they are ready, and carry your full medical history — all in one secure patient portal.',
@@ -4452,6 +4633,11 @@ const resources = {
 
       'auth.register.loginCta': 'ପୂର୍ବରୁ ଖାତା ଅଛି? ସାଇନ୍ ଇନ୍ କରନ୍ତୁ',
 
+      'auth.register.dateOfBirth': 'ଜନ୍ମ ତାରିଖ',
+      'auth.register.gender': 'ଲିଙ୍ଗ',
+      'auth.register.bloodGroup': 'ରକ୍ତ ଗୋଷ୍ଠୀ',
+      'auth.register.abhaNumber': 'ABHA ସଂଖ୍ୟା',
+
       'roles.patient': 'ରୋଗୀ',
 
       'roles.doctor': 'ଡାକ୍ତର',
@@ -4559,6 +4745,9 @@ const resources = {
       'landing.sections.rehab.desc': 'ରୋଗୀ ପରିବହନ, ରିହାବ୍ ପ୍ଲାନିଂ ଏବଂ ରିକଭରି ଟ୍ରାକିଂ ପାଇଁ ପ୍ଲେସହୋଲ୍ଡର।',
 
       'landing.sections.rehab.chips': ['ଟ୍ରାନ୍ସପୋର୍ଟ', 'ଥେରାପି ପ୍ଲାନ୍', 'ରିକଭରି ଟ୍ରାକିଂ'],
+
+      'landing.sections.medTransport.title': 'ମେଡିକାଲ ପରିବହନ',
+      'landing.sections.medTransport.chips': ['ଡିସପାଚ୍', 'ଲାଇଭ ଟ୍ରାକିଂ', 'ଜରୁରୀ', 'ଫ୍ଲୀଟ'],
 
       'persona.bot.title': 'ଅଭି',
 
@@ -4673,6 +4862,16 @@ const resources = {
       'landing.audience.virtualcare.cta': 'ଭର୍ଚୁଆଲ କେୟାରେ ଯୋଗ ଦିଅନ୍ତୁ',
 
       'landing.audience.virtualcare.chips': ['ଭର୍ଚୁଆଲ କେୟାର', 'ଘର ନଜର', 'ଟେଲି ପରାମର୍ଶ', 'ରେଫ‌ରଲ'],
+
+      'landing.audience.medtransport.title': 'ମେଡିକାଲ ପରିବହନ',
+      'landing.audience.medtransport.desc': 'ରିୟାଲ-ଟାଇମ ଆମ୍ବୁଲେନ୍ସ ଡିସପାଚ୍, ଲାଇଭ ଡ୍ରାଇଭର ଟ୍ରାକିଂ, ଫ୍ଲୀଟ ପରିଚାଳନା ଓ ଜରୁରୀ ସମନ୍ୱୟ — ଏକ ପ୍ଲାଟଫର୍ମରେ।',
+      'landing.audience.medtransport.cta': 'ଟ୍ରାନ୍ସପୋର୍ଟ ପୋର୍ଟାଲ ପ୍ରବେଶ କରନ୍ତୁ',
+      'landing.audience.medtransport.chips': ['ଡିସପାଚ୍', 'ଲାଇଭ ଟ୍ରାକିଂ', 'ଜରୁରୀ', 'ଫ୍ଲୀଟ'],
+
+      'landing.audience.ashadidi.title': 'ଆଶା ଦିଦି ରିମୋଟ ପ୍ରୋଗ୍ରାମ',
+      'landing.audience.ashadidi.desc': 'ଆଶା ସ୍ୱାସ୍ଥ୍ୟକର୍ମୀଙ୍କ ପାଇଁ ଡିଜିଟାଲ ପ୍ଲାଟଫର୍ମ — ରୋଗୀ ନାମଭୁକ୍ତି, ଘର ପରିଦର୍ଶନ ଲଗ, ରେଫରାଲ ଟ୍ରାକ ଓ ପ୍ରୋତ୍ସାହନ ଦାବି।',
+      'landing.audience.ashadidi.cta': 'ଆଶା ପୋର୍ଟାଲ ଖୋଲନ୍ତୁ',
+      'landing.audience.ashadidi.chips': ['ଘର ପରିଦର୍ଶନ', 'ରେଫରାଲ', 'ପ୍ରୋତ୍ସାହନ', 'ଗ୍ରାମ ସ୍ୱାସ୍ଥ୍ୟ'],
 
       'landing.feature.triage.title': 'AI-ଚାଳିତ ଟ୍ରାଏଜ୍',
 
@@ -4795,6 +4994,8 @@ const resources = {
       'demo.whatToExpect': 'କ\'ଣ ଆଶା କରିବ',
 
       'demo.benefit.0': 'ଆପଣଙ୍କ ଉପଯୋଗ ଅନୁଯାୟୀ ସଂପୂର୍ଣ ପ୍ଲାଟଫର୍ ୱାକ୍‌ଥ୍ରୁ',
+
+      'demo.benefit.1': 'ଦଳ ସହ ଲାଇଭ ପ୍ରଶ୍ନ ପଚାରନ୍ତୁ',
 
       'demo.benefit.2': '\u0B32\u0B1A\u0B4D\u0B1B \u0B38\u0B2E\u0B5F \u2014 30 \u0B2C\u0B3E 60 \u0B2E\u0B3F\u0B28',
 
@@ -4927,6 +5128,89 @@ const resources = {
       'dashboard.appt.completed': '\u0B38\u0B2E\u0B4D\u0B2A\u0B42\u0B30\u0B4D\u0B23',
 
       'dashboard.symptomBot': '\u0B32\u0B15\u0B4D\u0B37\u0B23 \u0B2A\u0B30\u0B40\u0B15\u0B4D\u0B37\u0B15 \u0B16\u0B4B\u0B32\u0B28\u0B4D\u0B24\u0B41',
+      // -- Dashboard sub-component strings --
+      'dashboard.notifs.title': '\u0B38\u0B42\u0B1A\u0B28\u0B3E',
+      'dashboard.notifs.markRead': '\u0B38\u0B2C\u0B41 \u0B2A\u0B22\u0B3C\u0B3E \u0B1A\u0B3F\u0B39\u0B4D\u0B28 \u0B32\u0B17\u0B3E\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.notifs.empty': '\u0B0F \u0B2A\u0B30\u0B4D\u0B2F\u0B4D\u0B2F\u0B28\u0B4D\u0B24 \u0B38\u0B42\u0B1A\u0B28\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.viewSchedule': '\u0B38\u0B2E\u0B2F \u0B24\u0B3E\u0B32\u0B3F\u0B15\u0B3E \u0B26\u0B47\u0B16\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.next.patient': '\u0B2A\u0B30\u0B2C\u0B30\u0B4D\u0B24\u0B4D\u0B24\u0B40 \u0B30\u0B4B\u0B17\u0B40',
+      'dashboard.next.datetime': '\u0B24\u0B3E\u0B30\u0B3F\u0B16 \u0B13 \u0B38\u0B2E\u0B2F',
+      'dashboard.next.type': '\u0B2A\u0B4D\u0B30\u0B15\u0B3E\u0B30',
+      'dashboard.next.booking': '\u0B2C\u0B41\u0B15\u0B3F\u0B02',
+      'dashboard.dr.myPatients': '\u0B2E\u0B4B \u0B30\u0B4B\u0B17\u0B40\u0B2E\u0B3E\u0B28\u0B47',
+      'dashboard.dr.myQueue': '\u0B2E\u0B4B \u0B2C\u0B3E\u0B30\u0B3F',
+      'dashboard.dr.schedule': '\u0B38\u0B2E\u0B2F \u0B38\u0B42\u0B1A\u0B40',
+      'dashboard.dr.more': '\u0B06\u0B39\u0B41\u0B30\u0B3F',
+      'dashboard.tips.title': '\u0B38\u0B4D\u0B35\u0B3E\u0B38\u0B4D\u0B25\u0B4D\u0B5F \u0B1F\u0B3F\u0B2A\u0B4D\u0B38',
+      'dashboard.recentRecords': '\u0B38\u0B3E\u0B2E\u0B2F\u0B3F\u0B15 \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21',
+      'dashboard.seeAll': '\u0B38\u0B2C\u0B41 \u0B26\u0B47\u0B16\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.noRecords': '\u0B0F \u0B2A\u0B30\u0B4D\u0B2F\u0B4D\u0B2F\u0B28\u0B4D\u0B24 \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21 \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.dr.stat.totalAppts': '\u0B2E\u0B4B\u0B1F \u0B28\u0B3F\u0B5F\u0B4B\u0B17',
+      'dashboard.dr.stat.totalPatients': '\u0B2E\u0B4B\u0B1F \u0B30\u0B4B\u0B17\u0B40',
+      'dashboard.dr.stat.newAppts': '\u0B28\u0B42\u0B06 \u0B28\u0B3F\u0B5F\u0B4B\u0B17',
+      'dashboard.dr.stat.today': '\u0B06\u0B1C\u0B3F',
+      'dashboard.upcomingAppts': '\u0B06\u0B38\u0B28\u0B4D\u0B24\u0B3E \u0B28\u0B3F\u0B5F\u0B4B\u0B17',
+      'dashboard.scheduleList': '\u0B38\u0B2E\u0B2F \u0B38\u0B42\u0B1A\u0B40 \u0B24\u0B3E\u0B32\u0B3F\u0B15\u0B3E',
+      'dashboard.addNew': '\u0B28\u0B42\u0B06 \u0B5F\u0B4B\u0B21\u0B3C\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.col.apptType': '\u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B2A\u0B4D\u0B30\u0B15\u0B3E\u0B30',
+      'dashboard.col.booking': '\u0B2C\u0B41\u0B15\u0B3F\u0B02',
+      'dashboard.bookingType.individual': '\u0B2C\u0B4D\u0B5F\u0B15\u0B4D\u0B24\u0B3F\u0B17\u0B24/\u0B1A\u0B3F\u0B15\u0B3F\u0B24\u0B4D\u0B38\u0B3E',
+      'dashboard.tooltip.completed': '\u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B38\u0B2E\u0B4D\u0B2A\u0B42\u0B30\u0B4D\u0B23 \u0B39\u0B47\u0B32\u0B3E',
+      'dashboard.tooltip.chatPatient': '\u0B30\u0B4B\u0B17\u0B40 \u0B38\u0B39 \u0B1A\u0B4D\u0B5F\u0B3E\u0B1F \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.searchPatients': '\u0B30\u0B4B\u0B17\u0B40 \u0B16\u0B4B\u0B1C\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.searchPh': '\u0B28\u0B3E\u0B2E \u0B2C\u0B3E ID \u0B26\u0B4D\u0B35\u0B3E\u0B30\u0B3E \u0B16\u0B4B\u0B1C\u0B28\u0B4D\u0B24\u0B41...',
+      'dashboard.quickServices': '\u0B24\u0B4D\u0B35\u0B30\u0B3F\u0B24 \u0B38\u0B47\u0B35\u0B3E',
+      'dashboard.apptRequests': '\u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B05\u0B28\u0B41\u0B30\u0B4B\u0B27',
+      'dashboard.allCaughtUp': '\u0B38\u0B2C\u0B41 \u0B09\u0B1A\u0B3F\u0B24!',
+      'dashboard.reject': '\u0B2A\u0B4D\u0B30\u0B24\u0B4D\u0B5F\u0B3E\u0B16\u0B4D\u0B5F\u0B3E\u0B28',
+      'dashboard.reschedule': '\u0B38\u0B4D\u0B25\u0B17\u0B3F\u0B24',
+      'dashboard.accept': '\u0B17\u0B4D\u0B30\u0B39\u0B23',
+      'dashboard.propose.title': '\u0B28\u0B42\u0B06 \u0B38\u0B2E\u0B2F \u0B2A\u0B4D\u0B30\u0B38\u0B4D\u0B24\u0B3E\u0B2C',
+      'dashboard.propose.dateTime': '\u0B2A\u0B4D\u0B30\u0B38\u0B4D\u0B24\u0B3E\u0B2C\u0B3F\u0B24 \u0B24\u0B3E\u0B30\u0B3F\u0B16 \u0B13 \u0B38\u0B2E\u0B2F',
+      'dashboard.propose.note': '\u0B1F\u0B3F\u0B2A\u0B4D\u0B2A\u0B23\u0B40 (\u0B10\u0B1A\u0B4D\u0B1B\u0B3F\u0B15)',
+      'dashboard.propose.ph': '\u0B38\u0B4D\u0B25\u0B17\u0B3F\u0B24 \u0B15\u0B3E\u0B30\u0B23 \u0B32\u0B3F\u0B16\u0B28\u0B4D\u0B24\u0B41...',
+      'dashboard.propose.send': '\u0B2A\u0B4D\u0B30\u0B38\u0B4D\u0B24\u0B3E\u0B2C \u0B2A\u0B20\u0B3E\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.rec.diagnosis': '\u0B30\u0B4B\u0B17 \u0B28\u0B3F\u0B30\u0B4D\u0B23\u0B4D\u0B23\u0B5F',
+      'dashboard.rec.notes': '\u0B1F\u0B3F\u0B2A\u0B4D\u0B2A\u0B23\u0B40',
+      'dashboard.rec.medications': '\u0B14\u0B37\u0B27',
+      'dashboard.rec.vitals': '\u0B1C\u0B40\u0B2C\u0B28 \u0B32\u0B15\u0B4D\u0B37\u0B23',
+      'dashboard.rec.seeAll': '\u0B38\u0B2E\u0B38\u0B4D\u0B24 \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21 \u0B26\u0B47\u0B16\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.defaultType': '\u0B2A\u0B4D\u0B30\u0B3E\u0B25\u0B2E\u0B3F\u0B15 \u0B28\u0B3F\u0B5F\u0B4B\u0B17',
+      'dashboard.defaultRecordTitle': '\u0B2A\u0B30\u0B3F\u0B26\u0B30\u0B4D\u0B36\u0B28 \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21',
+      'dashboard.pt.healthRecords': '\u0B38\u0B4D\u0B35\u0B3E\u0B38\u0B4D\u0B25\u0B4D\u0B5F \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21',
+      'dashboard.pt.overallReport': '\u0B38\u0B3E\u0B2E\u0B17\u0B4D\u0B30\u0B3F\u0B15 \u0B30\u0B3F\u0B2A\u0B4B\u0B30\u0B4D\u0B1F',
+      'dashboard.pt.noAppts': '\u0B06\u0B38\u0B28\u0B4D\u0B24\u0B3E \u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.tooltip.chatDr': '\u0B21\u0B3E\u0B15\u0B4D\u0B24\u0B30 \u0B38\u0B39 \u0B1A\u0B4D\u0B5F\u0B3E\u0B1F',
+      'dashboard.tooltip.video': '\u0B2D\u0B3F\u0B21\u0B3C\u0B3F\u0B13 \u0B2F\u0B4B\u0B17 \u0B26\u0B3F\u0B05',
+      'dashboard.pt.noNotifs': '\u0B38\u0B42\u0B1A\u0B28\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.pt.analytics': '\u0B2C\u0B3F\u0B36\u0B4D\u0B33\u0B47\u0B37\u0B23',
+      'dashboard.pt.heartRate': '\u0B39\u0B43\u0B26\u0B2F \u0B17\u0B24\u0B3F',
+      'dashboard.pt.bloodPressure': '\u0B30\u0B15\u0B4D\u0B24 \u0B1A\u0B3E\u0B2A',
+      'dashboard.pt.pastAppts': '\u0B17\u0B24 \u0B28\u0B3F\u0B5F\u0B4B\u0B17',
+      'dashboard.pt.noPastAppts': '\u0B17\u0B24 \u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.pt.dependants': '\u0B06\u0B36\u0B4D\u0B30\u0B3F\u0B24',
+      'dashboard.pt.familyMembers': '\u0B2A\u0B30\u0B3F\u0B2C\u0B3E\u0B30 \u0B38\u0B26\u0B38\u0B4D\u0B5F',
+      'dashboard.pt.addDependants': '\u0B06\u0B36\u0B4D\u0B30\u0B3F\u0B24 \u0B5F\u0B4B\u0B21\u0B3C\u0B28\u0B4D\u0B24\u0B41',
+      'dashboard.pt.reports': '\u0B30\u0B3F\u0B2A\u0B4B\u0B30\u0B4D\u0B1F',
+      'dashboard.pt.noApptList': '\u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.col.doctor': '\u0B21\u0B3E\u0B15\u0B4D\u0B24\u0B30',
+      'dashboard.col.date': '\u0B24\u0B3E\u0B30\u0B3F\u0B16',
+      'dashboard.pt.noRecords': '\u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21 \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.col.amount': '\u0B2A\u0B4D\u0B30\u0B26\u0B47\u0B5F',
+      'dashboard.pt.noInvoices': '\u0B07\u0B28\u0B2D\u0B07\u0B38 \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.pt.favDoctors': '\u0B2A\u0B4D\u0B30\u0B3F\u0B5F \u0B21\u0B3E\u0B15\u0B4D\u0B24\u0B30',
+      'dashboard.pt.noDoctors': '\u0B21\u0B3E\u0B15\u0B4D\u0B24\u0B30 \u0B2E\u0B3F\u0B33\u0B3F\u0B32\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01',
+      'dashboard.pt.myAppts': '\u0B2E\u0B4B \u0B28\u0B3F\u0B5F\u0B4B\u0B17',
+      'dashboard.pt.favourites': '\u0B2A\u0B4D\u0B30\u0B3F\u0B5F \u0B24\u0B3E\u0B32\u0B3F\u0B15\u0B3E',
+      'dashboard.pt.medRecords': '\u0B1A\u0B3F\u0B15\u0B3F\u0B24\u0B4D\u0B38\u0B3E \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21',
+      'dashboard.pt.labTests': '\u0B32\u0B4D\u0B5F\u0B3E\u0B2C \u0B2A\u0B30\u0B40\u0B15\u0B4D\u0B37\u0B3E',
+      'dashboard.pt.invoices': '\u0B1A\u0B3E\u0B32\u0B3E\u0B23',
+      'dashboard.pt.vitals': '\u0B1C\u0B40\u0B2C\u0B28 \u0B32\u0B15\u0B4D\u0B37\u0B23',
+      'dashboard.pt.prescriptions': '\u0B14\u0B37\u0B27 \u0B32\u0B47\u0B16',
+      'dashboard.pt.carePlans': '\u0B5F\u0B24\u0B4D\u0B28 \u0B5F\u0B4B\u0B1C\u0B28\u0B3E',
+      'dashboard.pt.uploadDoc': '\u0B21\u0B15\u0B4D\u0B5F\u0B41\u0B2E\u0B47\u0B23\u0B4D\u0B1F \u0B05\u0B2A\u0B32\u0B4B\u0B21',
+      'dashboard.pt.emergency': '\u0B1C\u0B30\u0B41\u0B30\u0B40 \u0B1A\u0B3F\u0B15\u0B3F\u0B24\u0B4D\u0B38\u0B3E',
+      'dashboard.pt.bookAppt': '\u0B28\u0B42\u0B06 \u0B28\u0B3F\u0B5F\u0B4B\u0B17 \u0B2C\u0B41\u0B15 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41',
 
       // \u2500\u2500 Profile \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -5005,8 +5289,50 @@ const resources = {
       'providers.col.status': '\u0B38\u0B4D\u0B25\u0B3F\u0B24\u0B3F',
 
       'providers.required': '\u0B38\u0B2C\u0B41 \u0B15\u0B4D\u0B37\u0B47\u0B24\u0B4D\u0B30 \u0B06\u0B2C\u0B36\u0B4D\u0B5F\u0B15\u0964',
+      'providers.filter.type': '\u0B2A\u0B4D\u0B30\u0B15\u0B3E\u0B30 \u0B05\u0B28\u0B41\u0B5F\u0B3E\u0B5F\u0B40 \u0B1B\u0B23',
+      'providers.filter.all': '\u0B38\u0B2C\u0B41',
+      'providers.type.hospital': '\u0B39\u0B38\u0B4D\u0B2A\u0B3F\u0B1F\u0B3E\u0B32',
+      'providers.type.doctor': '\u0B21\u0B3E\u0B15\u0B4D\u0B24\u0B30',
+      'providers.type.lab': '\u0B32\u0B4D\u0B5F\u0B3E\u0B2C',
+      'providers.type.pharmacy': '\u0B14\u0B37\u0B27 \u0B2D\u0B23\u0B4D\u0B21\u0B3E\u0B30',
+      'providers.nearMe': '\u0B28\u0B3F\u0B15\u0B1F \u0B38\u0B4D\u0B25\u0B3E\u0B28',
+      'providers.nearMe.active': '\u0B28\u0B3F\u0B15\u0B1F \u0B38\u0B4D\u0B25\u0B3E\u0B28 \u2713',
+      'providers.nearMe.tooltip.show': '\u0B38\u0B2E\u0B38\u0B4D\u0B24 \u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B26\u0B47\u0B16\u0B3E\u0B28\u0B4D\u0B24\u0B41',
+      'providers.nearMe.tooltip.sort': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B05\u0B2C\u0B38\u0B4D\u0B25\u0B3E\u0B28 \u0B05\u0B28\u0B41\u0B5F\u0B3E\u0B5F\u0B40 \u0B26\u0B42\u0B30\u0B24\u0B4D\u0B35 \u0B05\u0B28\u0B41\u0B38\u0B3E\u0B30\u0B47 \u0B38\u0B1C\u0B4D\u0B1C\u0B3F\u0B24 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41',
+      'providers.nearMe.showing': '{{count}} \u0B1C\u0B23 \u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B05\u0B2C\u0B38\u0B4D\u0B25\u0B3E\u0B28 \u0B28\u0B3F\u0B15\u0B1F\u0B30\u0B47 \u0B26\u0B30\u0B4D\u0B36\u0B3E\u0B5F\u0B3E\u0B09\u0B1B\u0B3F\u0964',
+      'providers.card.specialization': '\u0B2C\u0B3F\u0B36\u0B47\u0B37\u0B1C\u0B4D\u0B1E\u0B24\u0B3E',
+      'providers.card.phone': '\u0B2B\u0B4B\u0B28',
+      'providers.card.rating': '\u0B30\u0B47\u0B1F\u0B3F\u0B02',
+      'providers.card.verified': '\u0B5F\u0B3E\u0B1E\u0B4D\u0B1A \u0B39\u0B4B\u0B07\u0B1B\u0B3F',
+      'providers.card.kmAway': '\u0B15\u0B3F.\u0B2E\u0B3F. \u0B26\u0B42\u0B30\u0B30\u0B47',
+      'providers.card.rate': '\u0B30\u0B47\u0B1F \u0B26\u0B3F\u0B05\u0B28\u0B4D\u0B24\u0B41',
+      'providers.card.submitRating': '\u0B26\u0B3E\u0B16\u0B32 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41',
+      'providers.empty.nearMe': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B28\u0B3F\u0B15\u0B1F\u0B30\u0B47 \u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B2E\u0B3F\u0B33\u0B3F\u0B32\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01\u0964',
+      'providers.empty.all': '\u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B2E\u0B3F\u0B33\u0B3F\u0B32\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01\u0964',
+      'providers.form.fullName': '\u0B2A\u0B42\u0B30\u0B4D\u0B23 \u0B28\u0B3E\u0B2E *',
+      'providers.form.typeLabel': '\u0B2A\u0B4D\u0B30\u0B15\u0B3E\u0B30 *',
+      'providers.form.specialization': '\u0B2C\u0B3F\u0B36\u0B47\u0B37\u0B1C\u0B4D\u0B1E\u0B24\u0B3E',
+      'providers.form.licenseNumber': '\u0B32\u0B3E\u0B07\u0B38\u0B47\u0B28\u0B4D\u0B38 \u0B28\u0B2E\u0B4D\u0B2C\u0B30',
+      'providers.form.experienceYears': '\u0B05\u0B2D\u0B3F\u0B1C\u0B4D\u0B1E\u0B24\u0B3E\u0B30 \u0B2C\u0B30\u0B4D\u0B37',
+      'providers.form.consultationFee': '\u0B2A\u0B30\u0B3E\u0B2E\u0B30\u0B4D\u0B36 \u0B36\u0B41\u0B33\u0B4D\u0B15',
+      'providers.form.phone': '\u0B2B\u0B4B\u0B28',
+      'providers.form.email': '\u0B07\u0B2E\u0B47\u0B32',
+      'providers.form.address': '\u0B20\u0B3F\u0B15\u0B23\u0B3E',
+      'providers.form.bio': '\u0B2C\u0B3F\u0B2C\u0B30\u0B23\u0B40',
+      'providers.form.creating': '\u0B24\u0B3F\u0B06\u0B30\u0B3F \u0B39\u0B47\u0B09\u0B1B\u0B3F\u2026',
+      'providers.form.createProfile': '\u0B2A\u0B4D\u0B30\u0B4B\u0B2B\u0B3E\u0B07\u0B32 \u0B24\u0B3F\u0B06\u0B30 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41',
+      'providers.msg.ratingRange': '1 \u0B30\u0B41 5 \u0B2E\u0B27\u0B4D\u0B5F\u0B30\u0B47 \u0B30\u0B47\u0B1F \u0B1A\u0B5F\u0B28 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41\u0964',
+      'providers.msg.ratingThanks': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B30\u0B47\u0B1F \u0B2A\u0B3E\u0B07\u0B01 \u0B27\u0B28\u0B4D\u0B5F\u0B2C\u0B3E\u0B26\u0964',
+      'providers.msg.createSuccess': '\u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B2A\u0B4D\u0B30\u0B4B\u0B2B\u0B3E\u0B07\u0B32 \u0B38\u0B2B\u0B33\u0B24\u0B3E\u0B2A\u0B42\u0B30\u0B4D\u0B2C\u0B15 \u0B24\u0B3F\u0B06\u0B30 \u0B39\u0B4B\u0B07\u0B1B\u0B3F!',
+      'providers.msg.createFailed': '\u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B2A\u0B4D\u0B30\u0B4B\u0B2B\u0B3E\u0B07\u0B32 \u0B24\u0B3F\u0B06\u0B30 \u0B39\u0B47\u0B32\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01\u0964',
+      'providers.msg.pending': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B2A\u0B4D\u0B30\u0B4B\u0B2B\u0B3E\u0B07\u0B32 \u0B26\u0B3E\u0B16\u0B32 \u0B39\u0B4B\u0B07\u0B1B\u0B3F \u0B0F\u0B2C\u0B02 \u0B05\u0B21\u0B3C\u0B2E\u0B3F\u0B28 \u0B05\u0B28\u0B41\u0B2E\u0B4B\u0B26\u0B28 \u0B05\u0B2A\u0B47\u0B15\u0B4D\u0B37\u0B3E \u0B15\u0B30\u0B41\u0B1B\u0B3F\u0964 \u0B05\u0B28\u0B41\u0B2E\u0B4B\u0B26\u0B28 \u0B2A\u0B30\u0B47 \u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15\u0B41 \u0B1C\u0B23\u0B3E\u0B5F\u0B3F\u0B2C\u0964',
+      'providers.msg.pendingAlert': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B2A\u0B4D\u0B30\u0B26\u0B3E\u0B28\u0B15\u0B3E\u0B30\u0B40 \u0B2A\u0B4D\u0B30\u0B4B\u0B2B\u0B3E\u0B07\u0B32 \u0B26\u0B3E\u0B16\u0B32 \u0B39\u0B4B\u0B07\u0B1B\u0B3F \u0B0F\u0B2C\u0B02 \u0B05\u0B21\u0B3C\u0B2E\u0B3F\u0B28 \u0B05\u0B28\u0B41\u0B2E\u0B4B\u0B26\u0B28 \u0B05\u0B2A\u0B47\u0B15\u0B4D\u0B37\u0B3E \u0B15\u0B30\u0B41\u0B1B\u0B3F\u0964 \u0B05\u0B21\u0B3C\u0B2E\u0B3F\u0B28 \u0B05\u0B28\u0B41\u0B2E\u0B4B\u0B26\u0B28 \u0B2A\u0B30\u0B47 \u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B2A\u0B4D\u0B30\u0B4B\u0B2B\u0B3E\u0B07\u0B32 \u0B26\u0B43\u0B36\u0B4D\u0B5F \u0B39\u0B47\u0B2C\u0964',
+      'providers.alert.unmappedTitle': '\u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B2C\u0B3F\u0B2D\u0B3E\u0B17 \u0B38\u0B39 \u0B38\u0B02\u0B5F\u0B41\u0B15\u0B4D\u0B24 \u0B28\u0B41\u0B39\u0B01',
+      'providers.alert.unmappedSpec': '\u0B0F\u0B39\u0B3F \u0B2C\u0B3F\u0B36\u0B47\u0B37\u0B1C\u0B4D\u0B1E\u0B24\u0B3E',
+      'providers.alert.unmappedDesc': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B2C\u0B30\u0B4D\u0B24\u0B4D\u0B24\u0B2E\u0B3E\u0B28 \u0B28\u0B4D\u0B5F\u0B38\u0B4D\u0B24 \u0B39\u0B38\u0B4D\u0B2A\u0B3F\u0B1F\u0B3E\u0B32 \u0B2C\u0B3E \u0B2C\u0B3F\u0B2D\u0B3E\u0B17 \u0B38\u0B39 \u0B38\u0B02\u0B5F\u0B41\u0B15\u0B4D\u0B24 \u0B28\u0B41\u0B39\u0B01\u0964 \u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B2C\u0B3F\u0B2D\u0B3E\u0B17 \u0B28\u0B4D\u0B5F\u0B38\u0B4D\u0B24 \u0B05\u0B26\u0B4D\u0B5F\u0B3E\u0B2C\u0B27\u0B3F \u0B2A\u0B3E\u0B07\u0B01 \u0B05\u0B21\u0B3C\u0B2E\u0B3F\u0B28 \u0B38\u0B39 \u0B5F\u0B4B\u0B17\u0B3E\u0B5F\u0B4B\u0B17 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41\u0964',
+      'providers.alert.locationDenied': '\u0B38\u0B4D\u0B25\u0B3E\u0B28 \u0B2A\u0B4D\u0B30\u0B2C\u0B47\u0B36 \u0B05\u0B17\u0B4D\u0B30\u0B3E\u0B39\u0B4D\u0B5F\u0964 \u0B26\u0B5F\u0B3E\u0B15\u0B30\u0B3F \u0B28\u0B3F\u0B15\u0B1F \u0B38\u0B4D\u0B25\u0B3E\u0B28 \u0B2C\u0B4D\u0B5F\u0B2C\u0B39\u0B3E\u0B30 \u0B2A\u0B3E\u0B07\u0B01 \u0B38\u0B4D\u0B25\u0B3E\u0B28 \u0B05\u0B28\u0B41\u0B2E\u0B24\u0B3F \u0B26\u0B3F\u0B05\u0B28\u0B4D\u0B24\u0B41\u0964',
 
-      // \u2500\u2500 Nurse Dashboard \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+      // ── Nurse Dashboard ─────────────────────────────────────────────────────────────────────────────────────
 
       'nurse.title': '\u0B28\u0B30\u0B4D\u0B38 \u0B21\u0B3E\u0B36\u0B2C\u0B4B\u0B30\u0B4D\u0B21',
 
@@ -5145,6 +5471,13 @@ const resources = {
       'records.filter.patientName': '\u0B30\u0B4B\u0B17\u0B40 \u0B28\u0B3E\u0B2E',
 
       'records.noRecords': '\u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21 \u0B2E\u0B3F\u0B33\u0B3F\u0B32\u0B3E \u0B28\u0B3E\u0B39\u0B3F\u0B01\u0964',
+      'records.subtitle': '\u0B30\u0B4B\u0B17\u0B40 \u0B1A\u0B3F\u0B15\u0B3F\u0B24\u0B4D\u0B38\u0B3E \u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21 \u0B26\u0B47\u0B16\u0B28\u0B4D\u0B24\u0B41 \u0B13 \u0B2A\u0B30\u0B3F\u0B1A\u0B3E\u0B33\u0B28\u0B3E \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41',
+      'records.filter.patientId': '\u0B30\u0B4B\u0B17\u0B40 ID',
+      'records.filter.patientIdPh': '\u0B30\u0B4B\u0B17\u0B40 ID \u0B26\u0B3F\u0B05\u0B28\u0B4D\u0B24\u0B41...',
+      'records.filter.patientNamePh': '\u0B30\u0B4B\u0B17\u0B40 \u0B28\u0B3E\u0B2E \u0B26\u0B3F\u0B05\u0B28\u0B4D\u0B24\u0B41...',
+      'records.loadBtn': '\u0B30\u0B47\u0B15\u0B30\u0B4D\u0B21 \u0B32\u0B4B\u0B21',
+      'records.csv': 'CSV \u0B21\u0B3E\u0B09\u0B28\u0B32\u0B4B\u0B21',
+      'records.print': '\u0B2E\u0B41\u0B26\u0B4D\u0B30\u0B23',
 
       // \u2500\u2500 Appointments \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -5246,6 +5579,10 @@ const resources = {
       'geoAdmin.hospital.col.type': '\u0B2A\u0B4D\u0B30\u0B15\u0B3E\u0B30',
 
       'geoAdmin.hospital.col.status': '\u0B38\u0B4D\u0B25\u0B3F\u0B24\u0B3F',
+      'geoAdmin.hospital.col.phone': '\u0B2B\u0B4B\u0B28',
+      'geoAdmin.hospital.col.address': '\u0B20\u0B3F\u0B15\u0B23\u0B3E',
+      'geoAdmin.hospital.col.license': '\u0B32\u0B3E\u0B07\u0B38\u0B47\u0B28\u0B4D\u0B38',
+      'geoAdmin.hospital.col.actions': '\u0B15\u0B4D\u0B30\u0B3F\u0B5F\u0B3E',
 
       'geoAdmin.hospital.none': '\u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B39\u0B38\u0B4D\u0B2A\u0B3F\u0B1F\u0B3E\u0B32 \u0B28\u0B3F\u0B2C\u0B28\u0B4D\u0B27\u0B3F\u0B24 \u0B28\u0B3E\u0B39\u0B3F\u0B01\u0964',
 
@@ -5258,6 +5595,8 @@ const resources = {
       'geoAdmin.doctor.col.hospital': '\u0B39\u0B38\u0B4D\u0B2A\u0B3F\u0B1F\u0B3E\u0B32',
 
       'geoAdmin.doctor.col.status': '\u0B38\u0B4D\u0B25\u0B3F\u0B24\u0B3F',
+      'geoAdmin.doctor.col.fee': '\u0B36\u0B41\u0B33\u0B4D\u0B15',
+      'geoAdmin.doctor.col.actions': '\u0B15\u0B4D\u0B30\u0B3F\u0B5F\u0B3E',
 
       'geoAdmin.doctor.none': '\u0B15\u0B4C\u0B23\u0B38\u0B3F \u0B21\u0B3E\u0B15\u0B4D\u0B24\u0B30 \u0B28\u0B3F\u0B2C\u0B28\u0B4D\u0B27\u0B3F\u0B24 \u0B28\u0B3E\u0B39\u0B3F\u0B01\u0964',
 
@@ -5268,6 +5607,9 @@ const resources = {
       'geoAdmin.demo.col.org': '\u0B38\u0B19\u0B4D\u0B17\u0B20\u0B28',
 
       'geoAdmin.demo.col.role': '\u0B2D\u0B42\u0B2E\u0B3F\u0B15\u0B3E',
+      'geoAdmin.demo.col.message': '\u0B2C\u0B3E\u0B30\u0B4D\u0B24\u0B4D\u0B24\u0B3E',
+      'geoAdmin.demo.col.phone': '\u0B2B\u0B4B\u0B28',
+      'geoAdmin.demo.col.submitted': '\u0B26\u0B3E\u0B16\u0B32 \u0B24\u0B3E\u0B30\u0B3F\u0B16',
 
       'geoAdmin.demo.col.status': '\u0B38\u0B4D\u0B25\u0B3F\u0B24\u0B3F',
 
@@ -5280,6 +5622,15 @@ const resources = {
       'geoAdmin.edit.reset': '\u0B30\u0B3F\u0B38\u0B47\u0B1F',
 
       'geoAdmin.edit.pwdMin8': '\u0B2A\u0B3E\u0B38\u0B71\u0B30\u0B4D\u0B21 8 \u0B05\u0B15\u0B4D\u0B37\u0B30 \u0B30\u0B39\u0B3F\u0B2C',
+      'chatbot.title': 'GeoMedico AI',
+      'chatbot.subtitle': '\u0B06\u0B2A\u0B23\u0B19\u0B4D\u0B15 \u0B38\u0B4D\u0B71\u0B3E\u0B38\u0B4D\u0B25\u0B4D\u0B5F \u0B38\u0B39\u0B3E\u0B5F\u0B15',
+      'chatbot.tooltip': 'AI \u0B38\u0B4D\u0B71\u0B3E\u0B38\u0B4D\u0B25\u0B4D\u0B5F \u0B38\u0B39\u0B3E\u0B5F\u0B15',
+      'chatbot.placeholder': '\u0B0F\u0B15\u0B1F\u0B3F \u0B38\u0B4D\u0B71\u0B3E\u0B38\u0B4D\u0B25\u0B4D\u0B5F \u0B2A\u0B4D\u0B30\u0B36\u0B4D\u0B28 \u0B2A\u0B1A\u0B3E\u0B30\u0B28\u0B4D\u0B24\u0B41...',
+      'chatbot.loginRequired': 'AI \u0B38\u0B39\u0B3E\u0B5F\u0B15 \u0B2C\u0B4D\u0B5F\u0B2C\u0B39\u0B3E\u0B30 \u0B2A\u0B3E\u0B07\u0B01 \u0B32\u0B17 \u0B07\u0B28 \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41\u0964',
+      'chatbot.error': '\u0B15\u0B3F\u0B1B\u0B3F \u0B2D\u0B41\u0B32 \u0B39\u0B4B\u0B07\u0B1B\u0B3F\u0964 \u0B2A\u0B41\u0B23\u0B3F \u0B1A\u0B47\u0B37\u0B4D\u0B1F\u0B3E \u0B15\u0B30\u0B28\u0B4D\u0B24\u0B41\u0964',
+      'chatbot.quick.online': '\u0B15\u0B47 \u0B05\u0B28\u0B4D\u200D\u0B32\u0B3E\u0B07\u0B28 \u0B05\u0B1B\u0B28\u0B4D\u0B24\u0B3F?',
+      'chatbot.quick.book': '\u0B2D\u0B3F\u0B21\u0B3F\u0B13 \u0B2A\u0B30\u0B3E\u0B2E\u0B30\u0B4D\u0B36 \u0B2C\u0B41\u0B15',
+      'chatbot.quick.appts': '\u0B2E\u0B4B \u0B28\u0B3F\u0B5F\u0B41\u0B15\u0B4D\u0B24\u0B3F',
 
       // \u2500\u2500 Hospital Admin \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -5701,6 +6052,27 @@ const resources = {
       'dr.form.success.title': 'ଆବେଦନ ଦାଖଲ ହୋଇଗଲା!',
       'dr.form.success.sub': 'ଆପଣଙ୍କ ଡାକ୍ତର ଆକାଉଣ୍ଟ ସମୀକ୍ଷାଧୀନ। ପ୍ରমाण ଯାଞ୍ଚ ଓ ଆକ୍ଟିଭ ହେଲେ ଇ-ମେଲ ଆସିବ।',
       'dr.form.backHome': 'ହୋମ ପୃଷ୍ଠାକୁ ଫେରନ୍ତୁ',
+      'dr.form.hprId': 'HPR ID (ABDM ସ୍ୱାସ୍ଥ୍ୟ ପ୍ରଦାତା ରେଜିଷ୍ଟ୍ରି)',
+      'dr.form.hprIdPlaceholder': 'ଉଦା: HPR-IN-12345678',
+      'dr.form.hprIdHint': 'hpr.abdm.gov.in ରେ ପଞ୍ଜୀକরণ — ABDM M1 ସ୍ୱୀକୃତି ପାଇଁ ଆବଶ୍ୟକ',
+      'dr.mfa.title': 'ଯାଞ୍ଚ କୋଡ ପ୍ରବେଶ କରନ୍ତୁ',
+      'dr.mfa.sent': 'ଆପଣଙ୍କ ଇ-ମେଲ ରେ ୬-ଅଙ୍କ ବିଶିଷ୍ଟ କୋଡ ପଠାଯାଇଛି। ସାଇନ-ଇନ ସଂପୂର୍ଣ ପାଇଁ ଏଠି ଦିଅନ୍ତୁ।',
+      'dr.mfa.code': '୬-ଅଙ୍କ କୋଡ',
+      'dr.mfa.verify': 'ଯାଞ୍ଚ ଓ ସାଇନ ଇନ',
+      'dr.mfa.back': 'ଲଗଇନ ପୃଷ୍ଠାକୁ ଫେରନ୍ତୁ',
+      'dr.err.loginFailed': 'ଲଗଇନ ହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।',
+      'dr.err.googleFailed': 'Google ଲଗଇନ ହେଲା ନାହିଁ।',
+      'dr.err.regFailed': 'ପଞ୍ଜୀକরণ ହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।',
+      'dr.val.firstName': 'ପ୍ରଥମ ନାମ ଆବଶ୍ୟକ।',
+      'dr.val.lastName': 'ଶେଷ ନାମ ଆବଶ୍ୟକ।',
+      'dr.val.email': 'ଇ-ମେଲ ଆବଶ୍ୟକ।',
+      'dr.val.emailInvalid': 'ଏକ ବୈଧ ଇ-ମେଲ ଦିଅନ୍ତୁ।',
+      'dr.val.phone': 'ଫୋନ ନମ୍ବର ଆବଶ୍ୟକ।',
+      'dr.val.specialization': 'ବିଶେଷଜ୍ଞତା ଆବଶ୍ୟକ।',
+      'dr.val.license': 'ଲାଇସେନ୍ସ ନମ୍ବର ଆବଶ୍ୟକ।',
+      'dr.val.password': 'ପାସୱାର୍ଡ ଆବଶ୍ୟକ।',
+      'dr.val.passwordLen': 'ପାସୱାର୍ଡ ନ୍ୟୁନ ୮ ଅକ୍ଷର ହେବ।',
+      'dr.val.passwordMatch': 'ପାସୱାର୍ଡ ମେଳ ହୁଏ ନାହିଁ।',
       'hosp.hero.tag': 'ଡାକ୍ତରଖାନା ଓ ବହୁ-ବିଶେଷ ନେଟୱର୍କ',
       'hosp.hero.title': 'ଏକ ପ୍ଲାଟଫର୍ମରେ ଆପଣଙ୍କ ସମ୍ପୂର୍ଣ ଡାକ୍ତରଖାନା ଚଳାଉ',
       'hosp.hero.sub': 'ମିନଟରେ ରୋଗୀ ନାମ ଭର୍ତ୍ତି କରନ୍ତୁ, ଡାକ୍ତର ନିୟୁକ୍ତ କରନ୍ତୁ, ବିଭାଗ ଜୁଡ଼ା ଶଯ୍ୟା ପରିଚାଳନା କରନ୍ତୁ — ଏକୀଭୂତ ଡ୍ୟାଶ ବୋର୍ଡ ଠାରୁ।',
@@ -10596,6 +10968,13 @@ const resources = {
     },
   },
 };
+
+// Read ?lang= from URL — set by geomedico.in for cross-domain language sync
+const _urlLang = new URLSearchParams(window.location.search).get('lang')
+const _validLangs = ['en','hi','or','ta','te','kn','ml','bn','gu','pa','mr','ur']
+if (_urlLang && _validLangs.includes(_urlLang)) {
+  localStorage.setItem('lang', _urlLang)
+}
 
 i18n
 

@@ -212,25 +212,25 @@ const Landing = () => {
     },
     {
       id: 'medtransport',
-      title: 'Medical Transportation',
-      desc: 'Real-time ambulance dispatch, live driver tracking, fleet management and emergency coordination — all in one platform.',
+      title: t('landing.audience.medtransport.title'),
+      desc: t('landing.audience.medtransport.desc'),
       icon: <AirportShuttleIcon sx={{ fontSize: 32, color: '#C62828' }} />,
-      chips: ['Dispatch', 'Live Tracking', 'Emergency', 'Fleet'],
+      chips: t('landing.audience.medtransport.chips', { returnObjects: true }) || [],
       loginPath: null,
       href: '/ambulance/login',
       bg: '#FFF8F8', accent: '#C62828',
-      cta: 'Access Transport Portal',
+      cta: t('landing.audience.medtransport.cta'),
     },
     {
       id: 'ashadidi',
-      title: 'ASHA Didi Remote Program',
-      desc: 'Digital platform for ASHA health workers — register patients, log home visits, track referrals and claim performance-based incentives from the field.',
+      title: t('landing.audience.ashadidi.title'),
+      desc: t('landing.audience.ashadidi.desc'),
       icon: <AccessibilityNewIcon sx={{ fontSize: 32, color: '#2E7D32' }} />,
-      chips: ['Home Visits', 'Referrals', 'Incentives', 'Village Health'],
+      chips: t('landing.audience.ashadidi.chips', { returnObjects: true }) || [],
       loginPath: null,
-      href: 'https://geomedico.com/asha',
+      href: '/asha/login',
       bg: '#F1F8E9', accent: '#2E7D32',
-      cta: 'Open ASHA Portal',
+      cta: t('landing.audience.ashadidi.cta'),
     },
   ];
 
@@ -276,7 +276,7 @@ const Landing = () => {
     { key: 'ambulance',   title: t('landing.sections.ambulance.title'),   icon: <LocalShippingIcon />,    chips: t('landing.sections.ambulance.chips',   { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?auto=format&fit=crop&w=600&q=80' },
     { key: 'urgentCare',  title: t('landing.sections.urgentCare.title'),  icon: <LocalHospitalIcon />,    chips: t('landing.sections.urgentCare.chips',  { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=600&q=80' },
     { key: 'rehab',       title: t('landing.sections.rehab.title'),       icon: <AccessibilityNewIcon />, chips: t('landing.sections.rehab.chips',       { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1549570652-97324981a6fd?auto=format&fit=crop&w=600&q=80' },
-    { key: 'medTransport', title: 'Medical Transportation', icon: <AirportShuttleIcon />, chips: ['Dispatch', 'Live Tracking', 'Emergency', 'Fleet'], image: 'https://images.unsplash.com/photo-1587745416684-47953f16f02f?auto=format&fit=crop&w=600&q=80', link: '/ambulance/login' },
+    { key: 'medTransport', title: t('landing.sections.medTransport.title'), icon: <AirportShuttleIcon />, chips: t('landing.sections.medTransport.chips', { returnObjects: true }) || [], image: 'https://images.unsplash.com/photo-1587745416684-47953f16f02f?auto=format&fit=crop&w=600&q=80', link: '/ambulance/login' },
   ];
 
   const quickStart = () => navigate(user ? '/dashboard' : '/login');

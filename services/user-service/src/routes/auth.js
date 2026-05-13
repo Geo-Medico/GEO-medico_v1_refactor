@@ -11,6 +11,29 @@ const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
 
+// ── In-process rate limiter (login brute-force protection) ───────────────────
+// For production scale use Redis; this protects M1 certification requirements.
+const loginAttempts = new Map(); // key: ip+email -> { count, resetAt }
+const LOGIN_LIMIT   = 10;
+const LOGIN_WINDOW  = 15 * 60 * 1000; // 15 minutes
+
+function checkLoginRateLimit(ip, email) {
+  const key = `${ip}:${(email || '').toLowerCase()}`;
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now > entry.resetAt) {
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW });
+    return true;
+  }
+  if (entry.count >= LOGIN_LIMIT) return false;
+  entry.count++;
+  return true;
+}
+
+function resetLoginRateLimit(ip, email) {
+  loginAttempts.delete(`${ip}:${(email || '').toLowerCase()}`);
+}
+
 // ── OTP column migration (idempotent) ─────────────────────────────────────
 pool.query(`
   ALTER TABLE users
@@ -226,6 +249,11 @@ router.post(
       }
 
       const { email, password, expectedRole } = req.body;
+      const ip = (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+
+      if (!checkLoginRateLimit(ip, email)) {
+        return res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
+      }
 
       const user = await UserModel.findByEmail(email);
       if (!user) {
@@ -247,6 +275,9 @@ router.post(
       if (!isValidPassword) {
         return res.status(401).json({ error: 'Invalid credentials' });
       }
+
+      // Reset rate limit on successful auth
+      resetLoginRateLimit(ip, email);
 
       // ── Role restriction ─────────────────────────────────────────────────
       if (expectedRole && user.role !== expectedRole) {

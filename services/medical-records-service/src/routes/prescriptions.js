@@ -1,6 +1,8 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const PrescriptionModel = require('../models/Prescription');
+const { logAudit } = require('../middleware/auditLog');
+const { checkConsent, filterByConsent } = require('../middleware/consentGuard');
 
 const router = express.Router();
 
@@ -8,12 +10,16 @@ const router = express.Router();
 router.get('/', async (req, res, next) => {
   try {
     const { appointmentId, patientId, providerId, visitDate } = req.query;
-    const records = await PrescriptionModel.list({
+    let records = await PrescriptionModel.list({
       appointmentId: appointmentId ? parseInt(appointmentId) : undefined,
       patientId: patientId ? parseInt(patientId) : undefined,
       providerId: providerId ? parseInt(providerId) : undefined,
       visitDate,
     });
+    // ABDM M1: filter cross-provider records by consent when querying by patientId
+    if (patientId) {
+      records = await filterByConsent(req, records, parseInt(patientId), 'provider_id');
+    }
     res.json({ records, count: records.length });
   } catch (err) {
     next(err);
@@ -25,6 +31,10 @@ router.get('/:id', async (req, res, next) => {
   try {
     const record = await PrescriptionModel.findById(req.params.id);
     if (!record) return res.status(404).json({ error: 'Prescription not found' });
+    // ABDM M1: enforce consent
+    const denial = await checkConsent(req, record.patient_id, record.provider_id);
+    if (denial) return res.status(denial.status).json(denial.body);
+    await logAudit(req, 'VIEW_PRESCRIPTION', 'prescription', record.id, record.patient_id);
     res.json({ record });
   } catch (err) {
     next(err);
@@ -54,7 +64,7 @@ router.post(
         aiHistory: req.body.aiHistory,
         aiMeds: req.body.aiMeds,
       });
-
+      await logAudit(req, 'CREATE_PRESCRIPTION', 'prescription', record.id, record.patient_id);
       res.status(201).json({ message: 'Prescription saved', record });
     } catch (err) {
       next(err);

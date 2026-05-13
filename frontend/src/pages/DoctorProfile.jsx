@@ -138,6 +138,7 @@ export default function DoctorProfile() {
     name: '',
     specialization: '',
     licenseNumber: '',
+    hprId: '',
     experienceYears: '',
     consultationFee: '',
     // address
@@ -188,6 +189,7 @@ export default function DoctorProfile() {
             name: provider.name || '',
             specialization: provider.specialization || '',
             licenseNumber: provider.license_number || '',
+            hprId: provider.hpr_id || '',
             experienceYears: provider.experience_years ?? '',
             consultationFee: provider.consultation_fee ?? '',
             address: provider.address || '',
@@ -281,6 +283,7 @@ export default function DoctorProfile() {
           name: fullName || form.name,
           specialization: form.specialization,
           licenseNumber: form.licenseNumber,
+          hprId: form.hprId || undefined,
           experienceYears: form.experienceYears !== '' ? Number(form.experienceYears) : undefined,
           consultationFee: form.consultationFee !== '' ? Number(form.consultationFee) : undefined,
           phone: form.phone,
@@ -494,6 +497,14 @@ export default function DoctorProfile() {
                 <TextField
                   fullWidth size="small" name="licenseNumber" value={form.licenseNumber}
                   onChange={handleChange} sx={{ mt: 0.5 }} placeholder="MCI-XXXXX"
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>HPR ID (ABDM Health Professional Registry)</Typography>
+                <TextField
+                  fullWidth size="small" name="hprId" value={form.hprId}
+                  onChange={handleChange} sx={{ mt: 0.5 }} placeholder="HPR-IN-12345678"
+                  helperText="Register at hpr.abdm.gov.in"
                 />
               </Grid>
               <Grid item xs={12} sm={6}>

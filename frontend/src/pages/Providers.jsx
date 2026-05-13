@@ -105,7 +105,7 @@ const Providers = () => {
           setNearMeLoading(false);
         }
       },
-      () => { setNearMeLoading(false); alert('Location access denied. Please allow location to use Near Me.'); },
+      () => { setNearMeLoading(false); alert(t('providers.alert.locationDenied')); },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
@@ -190,7 +190,7 @@ const Providers = () => {
 
   const submitCreate = async () => {
     if (!form.name.trim() || !form.type) {
-      setStatus({ type: 'error', message: 'Name and type are required.' });
+      setStatus({ type: 'error', message: t('providers.required') });
       return;
     }
     setFormSubmitting(true);
@@ -203,14 +203,14 @@ const Providers = () => {
       const res = await api.post('/providers', payload);
       if (res.data.pending) {
         setProfilePending(true);
-        setStatus({ type: 'success', message: 'Your provider profile has been submitted and is awaiting admin approval. You will be notified once approved.' });
+        setStatus({ type: 'success', message: t('providers.msg.pending') });
       } else {
-        setStatus({ type: 'success', message: 'Provider profile created successfully!' });
+        setStatus({ type: 'success', message: t('providers.msg.createSuccess') });
         fetchProviders();
       }
       setCreateOpen(false);
     } catch (err) {
-      const msg = err.response?.data?.errors?.[0]?.msg || err.response?.data?.error || 'Failed to create provider profile.';
+      const msg = err.response?.data?.errors?.[0]?.msg || err.response?.data?.error || t('providers.msg.createFailed');
       setStatus({ type: 'error', message: msg });
     } finally {
       setFormSubmitting(false);
@@ -220,13 +220,13 @@ const Providers = () => {
   const submitRating = async (providerId) => {
     const rating = Number(ratingDraft[providerId]);
     if (!rating || rating < 1 || rating > 5) {
-      setStatus({ type: 'error', message: 'Please select a rating between 1 and 5.' });
+      setStatus({ type: 'error', message: t('providers.msg.ratingRange') });
       return;
     }
     try {
       setStatus({ type: '', message: '' });
       await api.post(`/providers/${providerId}/rate`, { rating });
-      setStatus({ type: 'success', message: 'Thanks for your rating.' });
+      setStatus({ type: 'success', message: t('providers.msg.ratingThanks') });
       setRatingDraft((prev) => ({ ...prev, [providerId]: '' }));
       fetchProviders();
     } catch (err) {
@@ -250,15 +250,14 @@ const Providers = () => {
         )}
         {profilePending && (
           <Alert severity="info" sx={{ mb: 2 }}>
-            Your provider profile has been submitted and is awaiting admin approval. You will be able to see your profile once an admin approves it.
+            {t('providers.msg.pendingAlert')}
           </Alert>
         )}
         {urlUnmapped && (
           <Alert severity="warning" sx={{ mb: 2 }} onClose={() => navigate('/providers')}>
-            <Typography variant="body2" fontWeight={600}>Not Linked to Any Department</Typography>
+            <Typography variant="body2" fontWeight={600}>{t('providers.alert.unmappedTitle')}</Typography>
             <Typography variant="body2">
-              <strong>{urlSpecialization || 'This specialty'}</strong> is not linked to any hospital or department in your current assignments.
-              Contact your administrator to update your department assignments.
+              <strong>{urlSpecialization || t('providers.alert.unmappedSpec')}</strong> {t('providers.alert.unmappedDesc')}
             </Typography>
           </Alert>
         )}
@@ -293,23 +292,23 @@ const Providers = () => {
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
             <TextField
               select
-              label="Filter by Type"
+              label={t('providers.filter.type')}
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
               sx={{ minWidth: 200 }}
             >
-              <MenuItem value="">All</MenuItem>
-              <MenuItem value="hospital">Hospital</MenuItem>
-              <MenuItem value="doctor">Doctor</MenuItem>
-              <MenuItem value="lab">Lab</MenuItem>
-              <MenuItem value="pharmacy">Pharmacy</MenuItem>
+              <MenuItem value="">{t('providers.filter.all')}</MenuItem>
+              <MenuItem value="hospital">{t('providers.type.hospital')}</MenuItem>
+              <MenuItem value="doctor">{t('providers.type.doctor')}</MenuItem>
+              <MenuItem value="lab">{t('providers.type.lab')}</MenuItem>
+              <MenuItem value="pharmacy">{t('providers.type.pharmacy')}</MenuItem>
             </TextField>
             {canCreateProfile && !hasOwnProfile && !profilePending && (
               <Button variant="contained" color="primary" onClick={openCreate}>
                 {t('providers.createProfile')}
               </Button>
             )}
-            <Tooltip title={nearMe ? 'Show all providers' : 'Sort by distance from your location'}>
+            <Tooltip title={nearMe ? t('providers.nearMe.tooltip.show') : t('providers.nearMe.tooltip.sort')}>
               <Button
                 variant={nearMe ? 'contained' : 'outlined'}
                 color={nearMe ? 'success' : 'inherit'}
@@ -317,7 +316,7 @@ const Providers = () => {
                 onClick={toggleNearMe}
                 disabled={nearMeLoading}
               >
-                {nearMe ? 'Near Me ✓' : 'Near Me'}
+                {nearMe ? t('providers.nearMe.active') : t('providers.nearMe')}
               </Button>
             </Tooltip>
           </Box>
@@ -326,7 +325,7 @@ const Providers = () => {
 
       {nearMe && nearMeProviders !== null && (
         <Alert severity="info" icon={<MyLocationIcon />} sx={{ mb: 2 }}>
-          Showing {displayedProviders.length} provider{displayedProviders.length !== 1 ? 's' : ''} sorted by distance from your location.
+          {t('providers.nearMe.showing', { count: displayedProviders.length })}
         </Alert>
       )}
 
@@ -341,11 +340,11 @@ const Providers = () => {
                 <Box sx={{ mb: 1, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
                   <Chip label={provider.type} size="small" color="primary" />
                   {provider.is_verified && (
-                    <Chip label="Verified" size="small" color="success" />
+                    <Chip label={t('providers.card.verified')} size="small" color="success" />
                   )}
                   {provider.distance != null && (
                     <Chip
-                      label={`${provider.distance.toFixed(1)} km away`}
+                      label={`${provider.distance.toFixed(1)} ${t('providers.card.kmAway')}`}
                       size="small"
                       icon={<MyLocationIcon style={{ fontSize: 12 }} />}
                       sx={{ bgcolor: '#e8f5e9', color: '#2e7d32', fontWeight: 600 }}
@@ -354,7 +353,7 @@ const Providers = () => {
                 </Box>
                 {provider.specialization && (
                   <Typography variant="body2" color="text.secondary" gutterBottom>
-                    Specialization: {provider.specialization}
+                    {t('providers.card.specialization')}: {provider.specialization}
                   </Typography>
                 )}
                 <Typography variant="body2" color="text.secondary">
@@ -362,19 +361,19 @@ const Providers = () => {
                 </Typography>
                 {provider.phone && (
                   <Typography variant="body2" color="text.secondary">
-                    Phone: {provider.phone}
+                    {t('providers.card.phone')}: {provider.phone}
                   </Typography>
                 )}
                 {provider.rating > 0 && (
                   <Typography variant="body2" color="text.secondary">
-                    Rating: {provider.rating}/5.0
+                    {t('providers.card.rating')}: {provider.rating}/5.0
                   </Typography>
                 )}
                 {user?.role === 'patient' && (
                   <Box sx={{ mt: 2, display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField
                       select
-                      label="Rate"
+                      label={t('providers.card.rate')}
                       size="small"
                       value={ratingDraft[provider.id] || ''}
                       onChange={(e) => setRatingDraft((prev) => ({ ...prev, [provider.id]: e.target.value }))}
@@ -385,7 +384,7 @@ const Providers = () => {
                       ))}
                     </TextField>
                     <Button variant="contained" size="small" onClick={() => submitRating(provider.id)}>
-                      Submit
+                      {t('providers.card.submitRating')}
                     </Button>
                   </Box>
                 )}
@@ -398,7 +397,7 @@ const Providers = () => {
       {displayedProviders.length === 0 && (
         <Paper sx={{ p: 3, textAlign: 'center', mt: 3 }}>
           <Typography variant="body1" color="text.secondary">
-            {nearMe ? 'No providers found near your location.' : 'No providers found.'}
+            {nearMe ? t('providers.empty.nearMe') : t('providers.empty.all')}
           </Typography>
         </Paper>
       )}
@@ -408,20 +407,20 @@ const Providers = () => {
         <DialogTitle>{t('providers.createProfile')}</DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-            <TextField label="Full Name *" name="name" value={form.name} onChange={handleFormChange} fullWidth />
-            <TextField select label="Type *" name="type" value={form.type} onChange={handleFormChange} fullWidth>
-              <MenuItem value="doctor">Doctor</MenuItem>
-              <MenuItem value="hospital">Hospital</MenuItem>
-              <MenuItem value="lab">Lab</MenuItem>
-              <MenuItem value="pharmacy">Pharmacy</MenuItem>
+            <TextField label={t('providers.form.fullName')} name="name" value={form.name} onChange={handleFormChange} fullWidth />
+            <TextField select label={t('providers.form.typeLabel')} name="type" value={form.type} onChange={handleFormChange} fullWidth>
+              <MenuItem value="doctor">{t('providers.type.doctor')}</MenuItem>
+              <MenuItem value="hospital">{t('providers.type.hospital')}</MenuItem>
+              <MenuItem value="lab">{t('providers.type.lab')}</MenuItem>
+              <MenuItem value="pharmacy">{t('providers.type.pharmacy')}</MenuItem>
             </TextField>
-            <TextField label="Specialization" name="specialization" value={form.specialization} onChange={handleFormChange} fullWidth />
-            <TextField label="License Number" name="licenseNumber" value={form.licenseNumber} onChange={handleFormChange} fullWidth />
-            <TextField label="Years of Experience" name="experienceYears" type="number" value={form.experienceYears} onChange={handleFormChange} fullWidth />
-            <TextField label="Consultation Fee" name="consultationFee" type="number" value={form.consultationFee} onChange={handleFormChange} fullWidth />
-            <TextField label="Phone" name="phone" value={form.phone} onChange={handleFormChange} fullWidth />
-            <TextField label="Email" name="email" value={form.email} onChange={handleFormChange} fullWidth />
-            <TextField label="Address" name="address" value={form.address} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.specialization')} name="specialization" value={form.specialization} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.licenseNumber')} name="licenseNumber" value={form.licenseNumber} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.experienceYears')} name="experienceYears" type="number" value={form.experienceYears} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.consultationFee')} name="consultationFee" type="number" value={form.consultationFee} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.phone')} name="phone" value={form.phone} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.email')} name="email" value={form.email} onChange={handleFormChange} fullWidth />
+            <TextField label={t('providers.form.address')} name="address" value={form.address} onChange={handleFormChange} fullWidth />
             <CountryStateCitySelect
               country={form.country}
               state={form.state}
@@ -429,13 +428,13 @@ const Providers = () => {
               onChange={(update) => setForm((prev) => ({ ...prev, ...update }))}
               size="medium"
             />
-            <TextField label="Bio" name="bio" value={form.bio} onChange={handleFormChange} multiline rows={3} fullWidth />
+            <TextField label={t('providers.form.bio')} name="bio" value={form.bio} onChange={handleFormChange} multiline rows={3} fullWidth />
           </Box>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateOpen(false)} disabled={formSubmitting}>{t('common.cancel')}</Button>
           <Button variant="contained" onClick={submitCreate} disabled={formSubmitting}>
-            {formSubmitting ? 'Creating…' : 'Create Profile'}
+            {formSubmitting ? t('providers.form.creating') : t('providers.form.createProfile')}
           </Button>
         </DialogActions>
       </Dialog>

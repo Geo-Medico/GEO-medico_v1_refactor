@@ -6,6 +6,8 @@ const { uploadFile, deleteFile } = require('../config/storage');
 const { publishEvent } = require('../config/pubsub');
 const { mapRecordToFhir } = require('../config/fhirMapper');
 const { fhirRequest } = require('../../../shared/fhirClient');
+const { logAudit } = require('../middleware/auditLog');
+const { checkConsent } = require('../middleware/consentGuard');
 
 const FHIR_SYNC_URL = process.env.FHIR_SYNC_URL || 'http://localhost:3011';
 
@@ -81,6 +83,9 @@ router.get('/', async (req, res, next) => {
   try {
     const { patientId, providerId, appointmentId, recordType, dateFrom, dateTo, includeConsented } = req.query;
 
+    const requestingDoctorId = req.user?.providerId || req.user?.userId;
+    const requestingRole     = req.user?.role;
+
     const baseFilters = {
       appointmentId: appointmentId ? parseInt(appointmentId) : undefined,
       patientId: patientId ? parseInt(patientId) : undefined,
@@ -91,6 +96,20 @@ router.get('/', async (req, res, next) => {
     };
 
     let records = await MedicalRecordModel.list(baseFilters);
+
+    // ── Hospital isolation: filter out records from other hospitals unless consent exists ──
+    // Patients, admins and geo-admin see all their own records.
+    // Doctors/providers only see records they created, OR records covered by active consent.
+    const isDoctorRole = requestingRole && ['doctor', 'provider', 'lab', 'nurse'].includes(requestingRole);
+    if (isDoctorRole && baseFilters.patientId && requestingDoctorId) {
+      const consent = await getActiveConsent(baseFilters.patientId, requestingDoctorId);
+      records = records.filter((r) => {
+        // Doctor's own records — always visible
+        if (String(r.doctor_id) === String(requestingDoctorId)) return true;
+        // Cross-doctor/hospital access only if active consent exists
+        return !!consent;
+      });
+    }
 
     const tryConsent = includeConsented === 'true' && baseFilters.patientId && baseFilters.providerId;
     if (tryConsent) {
@@ -126,6 +145,13 @@ router.get('/:id', async (req, res, next) => {
     if (!record) {
       return res.status(404).json({ error: 'Record not found' });
     }
+
+    // ABDM M1: enforce consent for cross-provider PHI access
+    const denial = await checkConsent(req, record.patient_id, record.doctor_id);
+    if (denial) return res.status(denial.status).json(denial.body);
+
+    // Audit PHI access
+    await logAudit(req, 'VIEW_RECORD', 'medical_record', record.id, record.patient_id);
 
     // Log access for analytics
     await publishEvent('data-access-logs', {
@@ -193,6 +219,7 @@ router.post(
       // Push to FHIR store (async, best-effort — does not block response)
       pushToFhir(record);
 
+      await logAudit(req, 'CREATE_RECORD', 'medical_record', record.id, record.patient_id);
       await publishEvent('data-access-logs', {
         type: 'RECORD_CREATED',
         recordId: record.id,
@@ -226,6 +253,7 @@ router.put('/:id', async (req, res, next) => {
     // Sync updated record to FHIR store (async, best-effort)
     pushToFhir(record);
 
+    await logAudit(req, 'UPDATE_RECORD', 'medical_record', record.id, record.patient_id);
     res.json({ message: 'Record updated successfully', record });
   } catch (error) {
     next(error);

@@ -12,6 +12,9 @@ BRANCH="${BRANCH:-stage}"
 ENV_FILE="$APP_DIR/.env.production"
 COMPOSE_BASE="$APP_DIR/docker-compose.yml"
 COMPOSE_PROD="$APP_DIR/deploy/gcp/docker-compose.prod.yml"
+COMPOSE_ABDM="$APP_DIR/docker-compose.abdm.yml"
+# ABDM override only applied if the file exists (created by setup or secrets manager)
+_ABDM_FLAGS=""; [[ -f "$COMPOSE_ABDM" ]] && _ABDM_FLAGS="-f $COMPOSE_ABDM"
 
 # ─── Preflight checks ────────────────────────────────────────────────────────
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -127,6 +130,7 @@ cd "$APP_DIR"
 docker compose \
   -f "$COMPOSE_BASE" \
   -f "$COMPOSE_PROD" \
+  $_ABDM_FLAGS \
   --env-file "$ENV_FILE" \
   build --no-cache
 echo "✅ Images built"
@@ -138,6 +142,7 @@ echo "════════════════════════�
 docker compose \
   -f "$COMPOSE_BASE" \
   -f "$COMPOSE_PROD" \
+  $_ABDM_FLAGS \
   --env-file "$ENV_FILE" \
   up -d
 echo "✅ Services started"
@@ -149,7 +154,7 @@ echo "  Step 4b — Wait for PostgreSQL & MongoDB to be ready"
 echo "══════════════════════════════════════════════════════"
 echo -n "   Waiting for PostgreSQL"
 for i in $(seq 1 30); do
-  if docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_PROD" --env-file "$ENV_FILE" \
+  if docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_PROD" $_ABDM_FLAGS --env-file "$ENV_FILE" \
       exec -T postgres pg_isready -U "${POSTGRES_USER:-healthcare}" &>/dev/null; then
     echo " ✅"; break
   fi
@@ -158,7 +163,7 @@ done
 
 echo -n "   Waiting for MongoDB"
 for i in $(seq 1 30); do
-  if docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_PROD" --env-file "$ENV_FILE" \
+  if docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_PROD" $_ABDM_FLAGS --env-file "$ENV_FILE" \
       exec -T mongodb mongosh --quiet --eval "db.runCommand({ping:1})" &>/dev/null; then
     echo " ✅"; break
   fi

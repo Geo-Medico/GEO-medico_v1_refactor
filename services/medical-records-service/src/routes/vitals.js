@@ -1,6 +1,8 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const VitalModel = require('../models/Vital');
+const { logAudit } = require('../middleware/auditLog');
+const { filterByConsent } = require('../middleware/consentGuard');
 
 const router = express.Router();
 
@@ -8,13 +10,17 @@ const router = express.Router();
 router.get('/', async (req, res, next) => {
   try {
     const { medicalRecordId, patientId, providerId, appointmentId, visitDate } = req.query;
-    const records = await VitalModel.list({
+    let records = await VitalModel.list({
       medicalRecordId: medicalRecordId ? parseInt(medicalRecordId, 10) : undefined,
       patientId: patientId ? parseInt(patientId, 10) : undefined,
       providerId: providerId ? parseInt(providerId, 10) : undefined,
       appointmentId: appointmentId ? parseInt(appointmentId, 10) : undefined,
       visitDate,
     });
+    // ABDM M1: filter cross-provider records by consent when querying by patientId
+    if (patientId) {
+      records = await filterByConsent(req, records, parseInt(patientId), 'provider_id');
+    }
     res.json({ records, count: records.length });
   } catch (err) {
     next(err);
@@ -45,7 +51,7 @@ router.post(
         visitDate: req.body.visitDate,
         vitals: req.body.vitals || {},
       });
-
+      await logAudit(req, 'SYNC_VITALS', 'vital', record.id, req.body.patientId);
       res.status(201).json({ message: 'Vitals synced', record });
     } catch (err) {
       next(err);
