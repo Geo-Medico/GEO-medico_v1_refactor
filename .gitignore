@@ -25,6 +25,15 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 
+# Python virtual environments
+.venv/
+venv/
+**/.venv/
+**/venv/
+__pycache__/
+*.pyc
+*.pyo
+
 # Misc
 .idea/
 *.pem
