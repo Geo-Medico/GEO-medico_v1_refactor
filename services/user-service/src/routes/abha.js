@@ -590,22 +590,50 @@ async function nhaGetV3Raw(path, extraHeaders = {}) {
 }
 
 // Short-lived in-memory store for ABHA x-token (30 min TTL, keyed by userId)
-// The x-token is returned after enrollment and needed to fetch the ABHA card.
+// Also persisted to DB so the card can be re-downloaded after re-login.
 const _abhaTokenStore = new Map();
 
 function storeAbhaXToken(userId, tokens) {
   if (!tokens?.token) return;
-  _abhaTokenStore.set(String(userId), {
-    token: tokens.token,
-    expiresAt: Date.now() + 30 * 60 * 1000,
-  });
+  // 23-hour in-memory TTL (NHA tokens are valid ~24h)
+  const expiresAt = Date.now() + 23 * 60 * 60 * 1000;
+  _abhaTokenStore.set(String(userId), { token: tokens.token, expiresAt });
+  // Persist to DB (fire-and-forget; failure must not block enrollment)
+  pool.query(
+    `UPDATE patients SET abha_x_token = $1, abha_x_token_expiry = $2 WHERE user_id = $3`,
+    [tokens.token, new Date(expiresAt), userId]
+  ).catch((e) => console.error('[ABHA] Failed to persist x-token to DB:', e.message));
 }
 
 function getAbhaXToken(userId) {
   const entry = _abhaTokenStore.get(String(userId));
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) { _abhaTokenStore.delete(String(userId)); return null; }
-  return entry.token;
+  if (entry && Date.now() <= entry.expiresAt) return entry.token;
+  if (entry) _abhaTokenStore.delete(String(userId));
+  return null; // caller must fall back to DB async if needed
+}
+
+// Async version — checks memory first, then DB
+async function getAbhaXTokenAsync(userId) {
+  const mem = getAbhaXToken(userId);
+  if (mem) return mem;
+  try {
+    const { rows } = await pool.query(
+      `SELECT abha_x_token, abha_x_token_expiry FROM patients WHERE user_id = $1`,
+      [userId]
+    );
+    const row = rows[0];
+    if (!row?.abha_x_token) return null;
+    if (row.abha_x_token_expiry && new Date(row.abha_x_token_expiry) < new Date()) return null;
+    // Warm memory cache
+    _abhaTokenStore.set(String(userId), {
+      token: row.abha_x_token,
+      expiresAt: row.abha_x_token_expiry ? new Date(row.abha_x_token_expiry).getTime() : Date.now() + 60 * 60 * 1000,
+    });
+    return row.abha_x_token;
+  } catch (e) {
+    console.error('[ABHA] DB x-token lookup failed:', e.message);
+    return null;
+  }
 }
 
 // ── Fetch full ABHA profile from NHA and persist to patients table ────────────
@@ -911,15 +939,39 @@ router.post(
   }
 );
 
+// ── GET /api/abha/card/status ─────────────────────────────────────────────────
+// Returns whether the user has a stored ABHA x-token (and thus can fetch their card).
+// Used by the frontend to show/hide the Download ABHA Card button.
+router.get('/card/status', authMiddleware, async (req, res) => {
+  try {
+    const xToken = await getAbhaXTokenAsync(req.user.userId);
+    const { rows } = await pool.query(
+      `SELECT abha_number, abha_address, abha_verified, abha_x_token_expiry FROM patients WHERE user_id = $1`,
+      [req.user.userId]
+    );
+    const row = rows[0] || {};
+    res.json({
+      hasCard: !!xToken,
+      abhaNumber: row.abha_number || null,
+      abhaAddress: row.abha_address || null,
+      abhaVerified: row.abha_verified || false,
+      tokenExpiry: row.abha_x_token_expiry || null,
+    });
+  } catch (e) {
+    res.json({ hasCard: false, abhaNumber: null, abhaAddress: null, abhaVerified: false });
+  }
+});
+
 // ── GET /api/abha/card ────────────────────────────────────────────────────────
-// CRT_ABHA_112: Fetch ABHA card as base64 PNG
-// Requires the ABHA x-token stored during enrollment (30 min TTL in memory)
+// CRT_ABHA_112: Fetch ABHA card as base64 PNG.
+// Uses in-memory token first; falls back to DB-persisted token so card
+// can be re-downloaded after re-login (not just in the enrollment session).
 router.get('/card', authMiddleware, async (req, res, next) => {
   try {
-    const xToken = getAbhaXToken(req.user.userId);
+    const xToken = await getAbhaXTokenAsync(req.user.userId);
     if (!xToken) {
       return res.status(404).json({
-        error: 'ABHA card not available. Complete Aadhaar-based enrollment in this session to view the card.',
+        error: 'ABHA card not available. Please complete Aadhaar-based ABHA linking to access your card.',
       });
     }
     const response = await nhaGetV3Raw('/abha/api/v3/profile/account/abha-card', {

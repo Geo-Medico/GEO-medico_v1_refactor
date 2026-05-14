@@ -167,6 +167,12 @@ const initDatabase = async () => {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS qr_card_last_sent  TIMESTAMP;
     `);
 
+    // ABHA x-token persistence — allows re-download of ABHA card after re-login (idempotent)
+    await client.query(`
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abha_x_token       TEXT;
+      ALTER TABLE patients ADD COLUMN IF NOT EXISTS abha_x_token_expiry TIMESTAMPTZ;
+    `);
+
     // Demo requests table (idempotent)
     await client.query(`
       CREATE TABLE IF NOT EXISTS demo_requests (

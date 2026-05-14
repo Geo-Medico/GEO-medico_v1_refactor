@@ -19,6 +19,9 @@ import {
 } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
+import DownloadIcon from '@mui/icons-material/Download';
+import VerifiedIcon from '@mui/icons-material/Verified';
+import CreditCardIcon from '@mui/icons-material/CreditCard';
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -87,10 +90,44 @@ const PatientProfile = () => {
   const [showRegCard, setShowRegCard] = useState(false);
   const fileInputRef = useRef(null);
 
+  // ABHA card persistent download
+  const [abhaCardStatus, setAbhaCardStatus] = useState(null); // { hasCard, abhaNumber, abhaAddress, abhaVerified, tokenExpiry }
+  const [abhaCardImg, setAbhaCardImg] = useState(null);
+  const [abhaCardLoading, setAbhaCardLoading] = useState(false);
+  const [abhaCardError, setAbhaCardError] = useState('');
+
   // Load saved avatar from user context
   useEffect(() => {
     if (user?.avatarUrl) setAvatarSrc(user.avatarUrl);
   }, [user?.avatarUrl]);
+
+  // Check if user has a persisted ABHA x-token (can re-download card)
+  useEffect(() => {
+    if (user?.role !== 'patient') return;
+    api.get('/abha/card/status')
+      .then((r) => setAbhaCardStatus(r.data))
+      .catch(() => setAbhaCardStatus({ hasCard: false }));
+  }, [user]);
+
+  const handleDownloadAbhaCard = async () => {
+    setAbhaCardLoading(true);
+    setAbhaCardError('');
+    try {
+      const r = await api.get('/abha/card');
+      setAbhaCardImg(r.data.card);
+    } catch (e) {
+      setAbhaCardError(e.response?.data?.error || 'Failed to fetch ABHA card. Please try again.');
+    } finally {
+      setAbhaCardLoading(false);
+    }
+  };
+
+  // After ABHA linking, refresh card status
+  const handleAbhaLinkedWithCardRefresh = async () => {
+    await handleAbhaLinked();
+    api.get('/abha/card/status').then((r) => setAbhaCardStatus(r.data)).catch(() => {});
+    api.get('/abha/card').then((r) => setAbhaCardImg(r.data.card)).catch(() => {});
+  };
 
   // Resize image to max 256×256 and return base64 data URL
   const resizeImage = (file) =>
@@ -499,7 +536,70 @@ const PatientProfile = () => {
               </Paper>
 
               {/* ABHA Health Account Linking */}
-              <AbhaLinkCard onLinked={handleAbhaLinked} />
+              <AbhaLinkCard onLinked={handleAbhaLinkedWithCardRefresh} />
+
+              {/* ── Persistent ABHA Card Download ── */}
+              {abhaCardStatus?.hasCard && (
+                <Card variant="outlined" sx={{ borderRadius: 2, borderColor: '#4caf50' }}>
+                  <CardContent sx={{ pb: '12px !important' }}>
+                    <Stack direction="row" alignItems="center" spacing={1} mb={1.5}>
+                      <VerifiedIcon sx={{ color: '#4caf50', fontSize: 22 }} />
+                      <Typography fontWeight={700} fontSize={14} color="#2e7d32">
+                        ABHA Card
+                      </Typography>
+                      {abhaCardStatus.abhaNumber && (
+                        <Chip
+                          label={abhaCardStatus.abhaNumber}
+                          size="small"
+                          sx={{ fontFamily: 'monospace', fontWeight: 700, bgcolor: '#e8f5e9', color: '#2e7d32', fontSize: 11 }}
+                        />
+                      )}
+                    </Stack>
+                    <Typography variant="body2" color="text.secondary" mb={1.5}>
+                      Your ABHA card is available. Download it anytime to use at any ABDM-connected facility.
+                    </Typography>
+                    {abhaCardError && (
+                      <Alert severity="error" sx={{ mb: 1.5, fontSize: 13 }}>{abhaCardError}</Alert>
+                    )}
+                    {abhaCardImg ? (
+                      <Box>
+                        <Box
+                          component="img"
+                          src={abhaCardImg}
+                          alt="ABHA Card"
+                          sx={{ width: '100%', maxWidth: 400, borderRadius: 1.5, border: '1px solid #e0e0e0', display: 'block', mb: 1.5 }}
+                        />
+                        <Stack direction="row" spacing={1}>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            startIcon={<DownloadIcon />}
+                            href={abhaCardImg}
+                            download="ABHA_Card.png"
+                            sx={{ bgcolor: '#4caf50', '&:hover': { bgcolor: '#388e3c' }, fontWeight: 600 }}
+                          >
+                            Download ABHA Card
+                          </Button>
+                          <Button size="small" variant="outlined" color="inherit" onClick={() => setAbhaCardImg(null)}>
+                            Close Preview
+                          </Button>
+                        </Stack>
+                      </Box>
+                    ) : (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={abhaCardLoading ? <CircularProgress size={14} /> : <CreditCardIcon />}
+                        onClick={handleDownloadAbhaCard}
+                        disabled={abhaCardLoading}
+                        sx={{ borderColor: '#4caf50', color: '#2e7d32', fontWeight: 600 }}
+                      >
+                        {abhaCardLoading ? 'Fetching card…' : 'View & Download ABHA Card'}
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
 
             </Stack>
           </Grid>
