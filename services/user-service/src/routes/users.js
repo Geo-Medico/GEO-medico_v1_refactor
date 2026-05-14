@@ -322,6 +322,35 @@ router.patch(
   }
 );
 
+// POST /api/users/:id/send-qr-card — admin manually sends registration card email
+router.post('/:id/send-qr-card', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, email, first_name, last_name, role, is_active FROM users WHERE id = $1`,
+      [req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'User not found' });
+    const u = rows[0];
+    if (!u.email) return res.status(400).json({ error: 'User has no email address' });
+
+    const displayName = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email;
+    await sendRegistrationCardEmail(u.id, u.email, displayName, u.role);
+
+    // Return updated counts
+    const updated = await pool.query(
+      `SELECT qr_card_sent_count, qr_card_last_sent FROM users WHERE id = $1`,
+      [u.id]
+    );
+    res.json({
+      message: 'Registration card sent',
+      qrCardSentCount: updated.rows[0]?.qr_card_sent_count || 0,
+      qrCardLastSent: updated.rows[0]?.qr_card_last_sent || null,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/users/:id/id-card — generate registration card data (admin only)
 router.get('/:id/id-card', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
   try {

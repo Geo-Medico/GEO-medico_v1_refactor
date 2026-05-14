@@ -44,6 +44,9 @@ import VpnKeyRoundedIcon from '@mui/icons-material/VpnKeyRounded';
 import AirportShuttleIcon from '@mui/icons-material/AirportShuttle';
 import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import QrCodeIcon from '@mui/icons-material/QrCode';
+import SendIcon from '@mui/icons-material/Send';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import IdCardModal from '../components/IdCardModal';
@@ -92,6 +95,9 @@ const AdminUsers = () => {
   const [resetPwLoading, setResetPwLoading] = useState(false);
   const [resetPwStatus, setResetPwStatus] = useState({ type: '', message: '' });
   const [resetPwShowPw, setResetPwShowPw] = useState(false);
+
+  // QR card send state: { [userId]: 'sending' | 'sent' | 'error' }
+  const [qrSending, setQrSending] = useState({});
 
   const [formData, setFormData] = useState({
     email: '',
@@ -228,6 +234,24 @@ const AdminUsers = () => {
       await Promise.all([loadPendingUsers(), loadDoctorsAndProviders()]);
     } catch (error) {
       setApprovalStatus({ type: 'error', message: error.response?.data?.error || 'Failed to reject user' });
+    }
+  };
+
+  const handleSendQrCard = async (u) => {
+    setQrSending((prev) => ({ ...prev, [u.id]: 'sending' }));
+    try {
+      const res = await api.post(`/users/${u.id}/send-qr-card`);
+      // Update allUsers with new counts
+      setAllUsers((prev) => prev.map((usr) =>
+        usr.id === u.id
+          ? { ...usr, qr_card_sent_count: res.data.qrCardSentCount, qr_card_last_sent: res.data.qrCardLastSent }
+          : usr
+      ));
+      setQrSending((prev) => ({ ...prev, [u.id]: 'sent' }));
+      setTimeout(() => setQrSending((prev) => { const n = { ...prev }; delete n[u.id]; return n; }), 3000);
+    } catch {
+      setQrSending((prev) => ({ ...prev, [u.id]: 'error' }));
+      setTimeout(() => setQrSending((prev) => { const n = { ...prev }; delete n[u.id]; return n; }), 3000);
     }
   };
 
@@ -1543,6 +1567,7 @@ const AdminUsers = () => {
                   <TableCell>Joined</TableCell>
                   <TableCell align="right">Action</TableCell>
                   <TableCell align="center">Card</TableCell>
+                  <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>QR Sent</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -1607,6 +1632,38 @@ const AdminUsers = () => {
                         </Tooltip>
                       </Stack>
                     </TableCell>
+                    {/* QR Sent column */}
+                    <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
+                      <Stack direction="row" alignItems="center" justifyContent="center" spacing={0.5}>
+                        {(u.qr_card_sent_count > 0) && (
+                          <Tooltip title={`Last sent: ${u.qr_card_last_sent ? new Date(u.qr_card_last_sent).toLocaleString() : 'unknown'}`}>
+                            <Stack direction="row" alignItems="center" spacing={0.25}>
+                              <CheckCircleIcon sx={{ fontSize: 15, color: '#43a047' }} />
+                              <Typography variant="caption" sx={{ color: '#43a047', fontWeight: 700 }}>
+                                {u.qr_card_sent_count}×
+                              </Typography>
+                            </Stack>
+                          </Tooltip>
+                        )}
+                        <Tooltip title={qrSending[u.id] === 'sent' ? 'Sent!' : qrSending[u.id] === 'error' ? 'Failed' : 'Send QR card to email'}>
+                          <span>
+                            <Button
+                              size="small"
+                              variant={qrSending[u.id] === 'sent' ? 'contained' : 'outlined'}
+                              color={qrSending[u.id] === 'error' ? 'error' : qrSending[u.id] === 'sent' ? 'success' : 'secondary'}
+                              sx={{ borderRadius: 2, minWidth: 0, px: 0.75 }}
+                              disabled={qrSending[u.id] === 'sending' || !u.email}
+                              onClick={() => handleSendQrCard(u)}
+                            >
+                              {qrSending[u.id] === 'sending'
+                                ? <QrCodeIcon sx={{ fontSize: 14, animation: 'spin 1s linear infinite' }} />
+                                : <SendIcon sx={{ fontSize: 14 }} />
+                              }
+                            </Button>
+                          </span>
+                        </Tooltip>
+                      </Stack>
+                    </TableCell>
                   </TableRow>
                 ))}
                 {allUsers.filter((u) => {
@@ -1615,7 +1672,7 @@ const AdminUsers = () => {
                     && (!allUsersRoleFilter || u.role === allUsersRoleFilter);
                 }).length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 3 }}>
+                    <TableCell colSpan={8} align="center" sx={{ py: 3 }}>
                       <Typography variant="body2" color="text.secondary">
                         {allUsers.length === 0 ? 'No users found.' : 'No users match your search.'}
                       </Typography>

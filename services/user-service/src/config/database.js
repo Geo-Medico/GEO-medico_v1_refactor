@@ -161,6 +161,12 @@ const initDatabase = async () => {
       CREATE INDEX IF NOT EXISTS idx_users_approval_status ON users(approval_status);
     `);
 
+    // QR card send tracking (idempotent)
+    await client.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS qr_card_sent_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS qr_card_last_sent  TIMESTAMP;
+    `);
+
     // Demo requests table (idempotent)
     await client.query(`
       CREATE TABLE IF NOT EXISTS demo_requests (

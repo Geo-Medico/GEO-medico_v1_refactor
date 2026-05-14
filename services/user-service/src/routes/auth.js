@@ -152,6 +152,16 @@ async function sendRegistrationCardEmail(userId, toEmail, name, role) {
           </p>
         </div>`,
     });
+
+    // Track the send in DB (non-blocking if this fails)
+    await pool.query(
+      `UPDATE users
+       SET qr_card_sent_count = COALESCE(qr_card_sent_count, 0) + 1,
+           qr_card_last_sent  = NOW()
+       WHERE id = $1`,
+      [userId]
+    );
+
     console.log(`[REG CARD] Sent to ${toEmail} (userId=${userId})`);
   } catch (e) {
     console.error('[REG CARD] Failed to send registration card email:', e.message);
