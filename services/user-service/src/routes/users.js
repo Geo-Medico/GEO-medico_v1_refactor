@@ -339,6 +339,8 @@ router.get('/:id/id-card', authMiddleware, roleMiddleware('admin'), async (req, 
     const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email;
     const userIdCode = `GEO-${String(u.id).padStart(6, '0')}`;
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
     res.json({ userIdCode, name, role: u.role, email: u.email, regDate: u.created_at, qrDataUrl });
   } catch (error) {
     next(error);

@@ -4,7 +4,7 @@
  */
 const { PubSub } = require('@google-cloud/pubsub');
 
-const PROJECT_ID = 'geomedico-dev';
+const PROJECT_ID = 'ent-geomedico-dev';
 const client = new PubSub({ projectId: PROJECT_ID });
 
 const TOPICS = [

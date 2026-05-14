@@ -24,6 +24,7 @@ import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
 import AbhaLinkCard from '../components/AbhaLinkCard';
+import RegistrationCard from '../components/RegistrationCard';
 
 const defaultFormState = {
   firstName: '',
@@ -83,6 +84,7 @@ const PatientProfile = () => {
   const [alert, setAlert] = useState(null);
   const [avatarSrc, setAvatarSrc] = useState(null);
   const [avatarLoading, setAvatarLoading] = useState(false);
+  const [showRegCard, setShowRegCard] = useState(false);
   const fileInputRef = useRef(null);
 
   // Load saved avatar from user context
@@ -149,6 +151,23 @@ const PatientProfile = () => {
       setFormState((prev) => ({ ...prev, ...mapProfileToForm(profileQuery.data) }));
     }
   }, [profileQuery.data]);
+
+  // Called by AbhaLinkCard after successful ABHA validation.
+  // Fetches fresh profile from the server (which now has ABHA-derived fields)
+  // and applies it directly to the form so the UI updates immediately.
+  const handleAbhaLinked = async () => {
+    try {
+      const res = await api.get('/patients/me');
+      const fresh = res.data?.profile;
+      if (fresh) {
+        setFormState(mapProfileToForm(fresh));
+        queryClient.setQueryData(['patient-profile'], fresh);
+      }
+    } catch (_) {
+      // fallback: at least invalidate so next render picks up new data
+      queryClient.invalidateQueries(['patient-profile']);
+    }
+  };
 
   const mutation = useMutation(
     async (payload) => {
@@ -328,7 +347,21 @@ const PatientProfile = () => {
                 {formState.dateOfBirth && <Chip label={`DOB: ${formState.dateOfBirth}`} />}
               </Stack>
             </Box>
-            <Box>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button
+                variant="outlined"
+                size="large"
+                onClick={() => setShowRegCard(true)}
+                sx={{
+                  backgroundColor: 'rgba(255,255,255,0.15)',
+                  color: 'white',
+                  borderColor: 'rgba(255,255,255,0.5)',
+                  fontWeight: 600,
+                  '&:hover': { backgroundColor: 'rgba(255,255,255,0.25)' },
+                }}
+              >
+                My Card
+              </Button>
               <Button
                 type="submit"
                 variant="contained"
@@ -466,12 +499,13 @@ const PatientProfile = () => {
               </Paper>
 
               {/* ABHA Health Account Linking */}
-              <AbhaLinkCard onLinked={() => queryClient.invalidateQueries(['patient-profile'])} />
+              <AbhaLinkCard onLinked={handleAbhaLinked} />
 
             </Stack>
           </Grid>
         </Grid>
       </Container>
+      <RegistrationCard open={showRegCard} onClose={() => setShowRegCard(false)} />
     </Box>
   );
 };

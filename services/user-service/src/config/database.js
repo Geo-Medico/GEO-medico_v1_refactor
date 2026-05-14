@@ -61,7 +61,7 @@ const initDatabase = async () => {
       CREATE TABLE IF NOT EXISTS patients (
         patient_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
         user_id UUID REFERENCES users(user_id),
-        abha_number VARCHAR(14),
+        abha_number VARCHAR(17),
         first_name VARCHAR(100),
         last_name VARCHAR(100),
         date_of_birth DATE,
@@ -136,6 +136,16 @@ const initDatabase = async () => {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_phone           ON patients(phone_number)     WHERE phone_number IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_patients_abha_address           ON patients(abha_address)     WHERE abha_address   IS NOT NULL;
     `);
+
+    // Widen abha_number to fit formatted ABHA numbers like 91-7561-4088-8857 (17 chars)
+    await client.query(`
+      ALTER TABLE patients ALTER COLUMN abha_number TYPE VARCHAR(17);
+    `).catch(() => {});
+
+    // Widen abha_number to fit formatted ABHA numbers like 91-7561-4088-8857 (17 chars)
+    await client.query(`
+      ALTER TABLE patients ALTER COLUMN abha_number TYPE VARCHAR(17);
+    `).catch(() => {});
 
     // Avatar column migration (idempotent)
     await client.query(`

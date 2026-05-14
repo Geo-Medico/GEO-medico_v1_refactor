@@ -32,6 +32,7 @@ import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import BadgeIcon from '@mui/icons-material/Badge';
 import WorkIcon from '@mui/icons-material/Work';
 import MedicalServicesIcon from '@mui/icons-material/MedicalServices';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
 import PersonIcon from '@mui/icons-material/Person';
 import NotificationsIcon from '@mui/icons-material/Notifications';
@@ -126,6 +127,8 @@ export default function DoctorProfile() {
   const [savingTips, setSavingTips] = useState(false);
 
   const [avatarSrc, setAvatarSrc] = useState(null);
+  const [hprVerified, setHprVerified] = useState(false);
+  const [verifyingHpr, setVerifyingHpr] = useState(false);
 
   // form fields
   const [form, setForm] = useState({
@@ -180,6 +183,7 @@ export default function DoctorProfile() {
           else if (typeof rawServices === 'string') {
             try { const p = JSON.parse(rawServices); parsedServices = Array.isArray(p) ? p.filter(Boolean) : []; } catch { parsedServices = []; }
           }
+          setHprVerified(!!provider.abdm_registered);
           setForm((prev) => ({
             ...prev,
             firstName: user.firstName || provider.name?.split(' ')[0] || '',
@@ -326,6 +330,34 @@ export default function DoctorProfile() {
       showSnack(err.response?.data?.error || 'Failed to save health tips.', 'error');
     } finally {
       setSavingTips(false);
+    }
+  };
+
+  const handleVerifyHpr = async () => {
+    if (!providerId || !form.hprId.trim()) {
+      showSnack('Please enter your HPR ID first.', 'error');
+      return;
+    }
+    setVerifyingHpr(true);
+    try {
+      const res = await api.post('/hpr/verify', {
+        hprId: form.hprId.trim(),
+        providerId,
+      });
+      const data = res.data;
+      if (data.verified) {
+        setHprVerified(true);
+        if (data.name)           setForm((prev) => ({ ...prev, name: data.name }));
+        if (data.specialization) setForm((prev) => ({ ...prev, specialization: data.specialization }));
+        if (data.licenseNumber)  setForm((prev) => ({ ...prev, licenseNumber: data.licenseNumber }));
+        showSnack('HPR ID verified with NHA registry!');
+      } else {
+        showSnack(data.warning || 'HPR ID saved but NHA registry unreachable. Try again later.', 'warning');
+      }
+    } catch (err) {
+      showSnack(err.response?.data?.error || 'HPR verification failed.', 'error');
+    } finally {
+      setVerifyingHpr(false);
     }
   };
 
@@ -499,13 +531,38 @@ export default function DoctorProfile() {
                   onChange={handleChange} sx={{ mt: 0.5 }} placeholder="MCI-XXXXX"
                 />
               </Grid>
-              <Grid item xs={12} sm={6}>
-                <Typography variant="caption" color="text.secondary" fontWeight={600}>HPR ID (ABDM Health Professional Registry)</Typography>
-                <TextField
-                  fullWidth size="small" name="hprId" value={form.hprId}
-                  onChange={handleChange} sx={{ mt: 0.5 }} placeholder="HPR-IN-12345678"
-                  helperText="Register at hpr.abdm.gov.in"
-                />
+              <Grid item xs={12}>
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                  HPR ID (ABDM Health Professional Registry)
+                  {hprVerified && (
+                    <Tooltip title="Verified with NHA HPR registry">
+                      <CheckCircleIcon fontSize="inherit" sx={{ ml: 0.75, color: 'success.main', verticalAlign: 'middle' }} />
+                    </Tooltip>
+                  )}
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1, mt: 0.5, alignItems: 'flex-start' }}>
+                  <TextField
+                    sx={{ flex: 1 }}
+                    size="small"
+                    name="hprId"
+                    value={form.hprId}
+                    onChange={(e) => { handleChange(e); setHprVerified(false); }}
+                    placeholder="e.g. 27100023546012"
+                    helperText={hprVerified ? 'Verified ✓ with NHA registry' : 'Register at hpr.abdm.gov.in'}
+                    FormHelperTextProps={{ sx: { color: hprVerified ? 'success.main' : undefined } }}
+                  />
+                  <Button
+                    variant="contained"
+                    size="medium"
+                    onClick={handleVerifyHpr}
+                    disabled={verifyingHpr || !form.hprId.trim()}
+                    sx={{ textTransform: 'none', whiteSpace: 'nowrap', minWidth: 110, height: 40 }}
+                    startIcon={verifyingHpr ? <CircularProgress size={14} color="inherit" /> : hprVerified ? <CheckCircleIcon fontSize="small" /> : null}
+                    color={hprVerified ? 'success' : 'primary'}
+                  >
+                    {verifyingHpr ? 'Verifying…' : hprVerified ? 'Verified' : 'Verify HPR'}
+                  </Button>
+                </Box>
               </Grid>
               <Grid item xs={12} sm={6}>
                 <Typography variant="caption" color="text.secondary" fontWeight={600}>Years of Experience</Typography>

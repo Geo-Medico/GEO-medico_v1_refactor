@@ -62,7 +62,12 @@ async function getAccessToken() {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`NHA token fetch failed: ${res.status} ${text}`);
+    const err = new Error(`NHA token fetch failed: ${res.status} ${text}`);
+    // WSO2 gateway SUSPENDED / NHA infrastructure outage — treat as service unavailable
+    if (res.status >= 500 || text.includes('SUSPENDED') || text.includes('303001')) {
+      err.isNhaDown = true;
+    }
+    throw err;
   }
   const data = await res.json();
   _tokenCache = {
@@ -80,6 +85,7 @@ function nhaFetchOptions(extra = {}) {
 
 function isNetworkError(err) {
   return (
+    err.isNhaDown === true ||
     err.name === 'AbortError' ||
     err.name === 'TimeoutError' ||
     (err.cause && (
@@ -135,19 +141,104 @@ function checkOtpRateLimit(ip) {
 }
 
 // ── Helper: save ABHA to DB ───────────────────────────────────────────────────
-async function saveAbhaToPatient(patientUserId, { healthIdNumber, healthId, name, gender, dob, txnId }) {
+// profile (optional) — raw NHA ABHAProfile / enrolProfile object.
+// Profile fields are only written when the incoming value is non-empty AND
+// differs from what is already stored (IS DISTINCT FROM), so existing data
+// is never overwritten with identical or empty values.
+async function saveAbhaToPatient(patientUserId, { healthIdNumber, healthId, txnId, profile }) {
+  // Normalise profile fields from NHA response
+  let firstName = null, lastName = null, dobNorm = null, genderNorm = null,
+      mobile = null, email = null, patientAddress = null;
+
+  if (profile) {
+    // Name: prefer explicit firstName/lastName, fall back to splitting combined name
+    firstName = profile.firstName || null;
+    lastName  = profile.lastName  || null;
+    if (!firstName && profile.name) {
+      const parts = profile.name.trim().split(/\s+/);
+      firstName = parts[0] || null;
+      lastName  = parts.slice(1).join(' ') || null;
+    }
+
+    // DOB: handle ISO (YYYY-MM-DD), NHA DD-MM-YYYY, and separate year/month/day fields.
+    // NHA V3 enrollment typically returns yearOfBirth + monthOfBirth + dayOfBirth,
+    // NOT a combined dob string, so we must assemble them.
+    if (profile.dob) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(profile.dob)) {
+        dobNorm = profile.dob;                               // already ISO
+      } else if (/^\d{2}-\d{2}-\d{4}$/.test(profile.dob)) {
+        const [d, m, y] = profile.dob.split('-');
+        dobNorm = `${y}-${m}-${d}`;                         // DD-MM-YYYY → YYYY-MM-DD
+      }
+    }
+    if (!dobNorm && profile.yearOfBirth) {
+      const y = String(profile.yearOfBirth).padStart(4, '0');
+      const m = String(profile.monthOfBirth || '01').padStart(2, '0');
+      const d = String(profile.dayOfBirth   || '01').padStart(2, '0');
+      if (/^\d{4}$/.test(y)) dobNorm = `${y}-${m}-${d}`;
+    }
+
+    // Gender: map M/F/O → Male/Female/Other (DB stores full word)
+    const GENDER_MAP = { M: 'Male', F: 'Female', O: 'Other', male: 'Male', female: 'Female', other: 'Other' };
+    genderNorm = profile.gender
+      ? (GENDER_MAP[profile.gender] || GENDER_MAP[profile.gender.toLowerCase()] || profile.gender)
+      : null;
+
+    // Mobile: strip to last 10 digits
+    const rawMobile = (profile.mobile || '').replace(/\D/g, '').slice(-10);
+    mobile = rawMobile.length === 10 ? rawMobile : null;
+
+    email = profile.email || null;
+
+    // Address: full string, or assemble from district/state/pin if only parts returned
+    patientAddress = profile.address ||
+      [profile.districtName, profile.stateName, profile.pinCode].filter(Boolean).join(', ') ||
+      null;
+  }
+
+  console.log(`[abha] saveAbhaToPatient userId=${patientUserId} abhaNumber=${healthIdNumber} profile fields:`, {
+    firstName, lastName, dobNorm, genderNorm, mobile: mobile ? '***' : null, patientAddress,
+  });
+
+  // ── 1. Update patients table ─────────────────────────────────────────────
   await pool.query(
     `UPDATE patients
      SET abha_number    = $1,
          abha_address   = $2,
          abha_verified  = true,
          abha_linked_at = CURRENT_TIMESTAMP,
-         abha_txn_id    = $3,
+         abha_txn_id    = COALESCE($3, abha_txn_id),
+         -- Profile fields: only overwrite when NHA supplies a non-empty value that
+         -- differs from what is stored. IS DISTINCT FROM handles NULL correctly.
+         first_name     = CASE WHEN $5  IS NOT NULL AND $5  <> '' AND first_name    IS DISTINCT FROM $5        THEN $5        ELSE first_name    END,
+         last_name      = CASE WHEN $6  IS NOT NULL AND $6  <> '' AND last_name     IS DISTINCT FROM $6        THEN $6        ELSE last_name     END,
+         date_of_birth  = CASE WHEN $7  IS NOT NULL               AND date_of_birth IS DISTINCT FROM $7::date THEN $7::date  ELSE date_of_birth END,
+         gender         = CASE WHEN $8  IS NOT NULL AND $8  <> '' AND gender        IS DISTINCT FROM $8        THEN $8        ELSE gender        END,
+         phone_number   = CASE WHEN $9  IS NOT NULL AND $9  <> '' AND phone_number  IS DISTINCT FROM $9        THEN $9        ELSE phone_number  END,
+         email          = CASE WHEN $10 IS NOT NULL AND $10 <> '' AND email         IS DISTINCT FROM $10       THEN $10       ELSE email         END,
+         address        = CASE WHEN $11 IS NOT NULL AND $11 <> '' AND address       IS DISTINCT FROM $11       THEN $11       ELSE address       END,
          updated_at     = CURRENT_TIMESTAMP
      WHERE user_id = (
        SELECT user_id FROM users WHERE id = $4 LIMIT 1
      )`,
-    [healthIdNumber || null, healthId || null, txnId || null, patientUserId]
+    [healthIdNumber || null, healthId || null, txnId || null, patientUserId,
+     firstName, lastName, dobNorm, genderNorm, mobile, email, patientAddress]
+  );
+
+  // ── 2. ALSO update users table ────────────────────────────────────────────
+  // serializeProfile falls back to users.first_name / users.date_of_birth etc.
+  // when patients columns are NULL. Syncing both tables ensures page-refresh
+  // always shows the ABHA-derived data regardless of which column is read.
+  await pool.query(
+    `UPDATE users
+     SET first_name    = CASE WHEN $2 IS NOT NULL AND $2 <> '' AND first_name    IS DISTINCT FROM $2       THEN $2       ELSE first_name    END,
+         last_name     = CASE WHEN $3 IS NOT NULL AND $3 <> '' AND last_name     IS DISTINCT FROM $3       THEN $3       ELSE last_name     END,
+         date_of_birth = CASE WHEN $4 IS NOT NULL              AND date_of_birth IS DISTINCT FROM $4::date THEN $4::date ELSE date_of_birth END,
+         phone         = CASE WHEN $5 IS NOT NULL AND $5 <> '' AND phone         IS DISTINCT FROM $5       THEN $5       ELSE phone         END,
+         address       = CASE WHEN $6 IS NOT NULL AND $6 <> '' AND address       IS DISTINCT FROM $6       THEN $6       ELSE address       END,
+         updated_at    = CURRENT_TIMESTAMP
+     WHERE id = $1`,
+    [patientUserId, firstName, lastName, dobNorm, mobile, patientAddress]
   );
 }
 
@@ -345,9 +436,15 @@ router.post(
         healthIdNumber: abhaNumber,
         healthId: abhaAddress,
         txnId: req.body.txnId,
+        // Use ABHAProfile if present; fall back to root data (NHA sometimes returns
+        // profile fields at root level for the login/verify response)
+        profile: data.ABHAProfile || data,
       });
 
       if (data.tokens) storeAbhaXToken(req.user.userId, data.tokens);
+      const xTokenAfterLogin = getAbhaXToken(req.user.userId);
+      // Await profile sync so DB is fully updated before client refreshes page
+      if (xTokenAfterLogin) await fetchAndSyncAbhaProfile(req.user.userId, xTokenAfterLogin);
 
       res.json({
         linked: true,
@@ -436,11 +533,11 @@ async function getNhaCertPem() {
   return pem;
 }
 
-// RSA-OAEP + SHA-256 encrypt OTP with NHA's public key (required by V3 APIs)
+// RSA-OAEP + SHA-1 encrypt OTP/Aadhaar with NHA's public key (NHA requires OAEPWithSHA-1AndMGF1Padding)
 async function encryptOtpRsa(otp) {
   const pem = await getNhaCertPem();
   const encrypted = crypto.publicEncrypt(
-    { key: pem, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+    { key: pem, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha1' },
     Buffer.from(String(otp), 'utf8')
   );
   return encrypted.toString('base64');
@@ -467,7 +564,8 @@ async function nhaPostV3(path, bodyObj, extraHeaders = {}) {
     // 2. Field-level: { loginId: "LoginId is invalid" }, { loginHint: "..." }, etc.
     const msg = data.message || data.details?.[0]?.message
       || data.loginId || data.loginHint || data.otpSystem
-      || 'NHA V3 API error';
+      || data.authMethods || data.txnId || data.otpValue || data.mobile
+      || JSON.stringify(data);
     throw Object.assign(new Error(msg), { status: res.status, nhaData: data });
   }
   return data;
@@ -510,6 +608,45 @@ function getAbhaXToken(userId) {
   return entry.token;
 }
 
+// ── Fetch full ABHA profile from NHA and persist to patients table ────────────
+// Called after any successful enrollment/linking when we hold an x-token.
+// NHA's /profile/account returns the authoritative profile (name, DOB, gender,
+// mobile, email) which we save only when different from what is already stored.
+async function fetchAndSyncAbhaProfile(userId, xToken) {
+  if (!xToken) return;
+  try {
+    const token = await getAccessToken();
+    const res = await fetch(`${ABDM_V3_BASE_URL}/abha/api/v3/profile/account`, nhaFetchOptions({
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Token': `Bearer ${xToken}`,
+        'REQUEST-ID': crypto.randomUUID(),
+        TIMESTAMP: new Date().toISOString(),
+        'X-CM-ID': 'sbx',
+        Accept: 'application/json',
+      },
+    }));
+    if (!res.ok) {
+      console.warn(`[abha] fetchAndSyncAbhaProfile: NHA /profile/account returned ${res.status} for userId=${userId}`);
+      return;
+    }
+    const data = await res.json();
+    console.log(`[abha] fetchAndSyncAbhaProfile: NHA response for userId=${userId}:`, JSON.stringify(data).slice(0, 400));
+    // NHA returns profile either in root or inside ABHAProfile key
+    const profile = data.ABHAProfile || data;
+    const abhaNumber = profile.ABHANumber || profile.abhaNumber || null;
+    const abhaAddress = profile.ABHAAddress || profile.phrAddress?.[0] || profile.abhaAddress || null;
+    await saveAbhaToPatient(userId, {
+      healthIdNumber: abhaNumber,
+      healthId: abhaAddress,
+      txnId: null,
+      profile,
+    });
+  } catch (err) {
+    console.warn('[abha] fetchAndSyncAbhaProfile failed:', err.message);
+  }
+}
+
 // ── POST /api/abha/aadhaar/request-otp ───────────────────────────────────────
 // CRT_ABHA_103/104: Collect Aadhaar, send OTP to Aadhaar-linked mobile via NHA V3
 router.post(
@@ -528,6 +665,7 @@ router.post(
     try {
       const encryptedAadhaar = await encryptOtpRsa(req.body.aadhaar);
       const data = await nhaPostV3('/abha/api/v3/enrollment/request/otp', {
+        txnId: '',
         scope: ['abha-enrol'],
         loginHint: 'aadhaar',
         loginId: encryptedAadhaar,
@@ -536,7 +674,15 @@ router.post(
       res.json({ txnId: data.txnId, message: 'OTP sent to Aadhaar-registered mobile' });
     } catch (err) {
       if (isNetworkError(err)) return res.status(503).json({ error: 'ABHA service temporarily unavailable.' });
-      // CRT_ABHA_103: NHA returns error for invalid Aadhaar — propagate to frontend
+      if (err.status === 400) {
+        // NHA returns {loginId:"Invalid LoginId"} when Aadhaar is not found in ABDM
+        // In sandbox this means the number is not a registered sandbox test Aadhaar
+        const isInvalidId = err.nhaData?.loginId;
+        if (isInvalidId) {
+          return res.status(400).json({ error: 'Aadhaar not found in ABHA system. Please verify the number and try again.' });
+        }
+        return res.status(400).json({ error: err.message || 'Invalid request to ABHA service.' });
+      }
       next(err);
     }
   }
@@ -563,15 +709,22 @@ router.post(
     try {
       const encryptedAadhaar = await encryptOtpRsa(req.body.aadhaar);
       const data = await nhaPostV3('/abha/api/v3/enrollment/request/otp', {
+        txnId: req.body.txnId,
         scope: ['abha-enrol'],
         loginHint: 'aadhaar',
         loginId: encryptedAadhaar,
-        txnId: req.body.txnId,
         otpSystem: 'aadhaar',
       });
       res.json({ txnId: data.txnId, message: 'OTP resent to Aadhaar-registered mobile' });
     } catch (err) {
       if (isNetworkError(err)) return res.status(503).json({ error: 'ABHA service temporarily unavailable.' });
+      if (err.status === 400) {
+        const isInvalidId = err.nhaData?.loginId;
+        if (isInvalidId) {
+          return res.status(400).json({ error: 'Aadhaar not found in ABHA system. Please verify the number and try again.' });
+        }
+        return res.status(400).json({ error: err.message || 'Invalid request to ABHA service.' });
+      }
       next(err);
     }
   }
@@ -596,16 +749,26 @@ router.post(
     }
 
     try {
+      // Fetch patient's communication mobile from DB to pass to NHA (required field)
+      // users.id is SERIAL integer; patients.user_id is UUID → join via users.user_id
+      const patRow = await pool.query(
+        `SELECT p.phone_number FROM patients p
+         JOIN users u ON p.user_id = u.user_id
+         WHERE u.id = $1 LIMIT 1`,
+        [req.user.userId]
+      );
+      const commMobile = (patRow.rows[0]?.phone_number || '').replace(/\D/g, '').slice(-10);
+
       const encryptedOtp = await encryptOtpRsa(req.body.otp);
+      const otpObj = {
+        txnId: req.body.txnId,
+        otpValue: encryptedOtp,
+      };
+      // NHA requires mobile (10-digit Indian number) for ABHA communication
+      if (commMobile.length === 10) otpObj.mobile = commMobile;
+
       const data = await nhaPostV3('/abha/api/v3/enrollment/enrol/byAadhaar', {
-        authData: {
-          authMethods: ['otp'],
-          otp: {
-            timeStamp: new Date().toISOString().slice(0, 19), // yyyy-MM-ddTHH:mm:ss
-            txnId: req.body.txnId,
-            otpValue: encryptedOtp,
-          },
-        },
+        authData: { authMethods: ['otp'], otp: otpObj },
         consent: { code: 'abha-enrollment', version: '1.4' },
       });
 
@@ -614,31 +777,40 @@ router.post(
         return res.json({
           mobileVerificationRequired: true,
           txnId: data.txnId,
-          mobile: data.mobile || null, // pre-filled mobile hint if NHA provides it
+          mobile: data.mobile || null,
         });
       }
 
-      const profile = data.ABHAProfile || {};
+      // NHA V3 returns enrolProfile (not ABHAProfile) for byAadhaar
+      const profile = data.ABHAProfile || data.enrolProfile || {};
+      const abhaNumber = profile.ABHANumber || profile.enrolmentNumber || null;
+      const abhaAddress = profile.ABHAAddress || (profile.phrAddress?.[0]) || null;
+
       await saveAbhaToPatient(req.user.userId, {
-        healthIdNumber: profile.ABHANumber,
-        healthId: profile.ABHAAddress,
+        healthIdNumber: abhaNumber,
+        healthId: abhaAddress,
         txnId: data.txnId,
+        profile,
       });
 
-      // Cache patient ABHA token for card retrieval (CRT_ABHA_112)
       if (data.tokens) storeAbhaXToken(req.user.userId, data.tokens);
+      const xTokenAfterEnrol = getAbhaXToken(req.user.userId);
+      // Await profile sync so DB is fully updated before client refreshes page
+      if (xTokenAfterEnrol) await fetchAndSyncAbhaProfile(req.user.userId, xTokenAfterEnrol);
 
       res.json({
         linked: true,
         isNew: data.isNew !== false,
-        abhaNumber: profile.ABHANumber,
-        abhaAddress: profile.ABHAAddress,
-        name: profile.name,
+        abhaNumber,
+        abhaAddress,
+        name: profile.name || `${profile.firstName || ''} ${profile.lastName || ''}`.trim(),
         txnId: data.txnId,
       });
     } catch (err) {
       if (isNetworkError(err)) return res.status(503).json({ error: 'ABHA service temporarily unavailable.' });
-      // CRT_ABHA_106: incorrect OTP → NHA returns 400/422 — propagate to frontend
+      if (err.status === 400) {
+        return res.status(400).json({ error: err.message || 'OTP verification failed. Please retry.' });
+      }
       next(err);
     }
   }
@@ -717,9 +889,13 @@ router.post(
         healthIdNumber: profile.ABHANumber,
         healthId: profile.ABHAAddress,
         txnId: data.txnId,
+        profile,
       });
 
       if (data.tokens) storeAbhaXToken(req.user.userId, data.tokens);
+      const xTokenAfterMobile = getAbhaXToken(req.user.userId);
+      // Await profile sync so DB is fully updated before client refreshes page
+      if (xTokenAfterMobile) await fetchAndSyncAbhaProfile(req.user.userId, xTokenAfterMobile);
 
       res.json({
         linked: true,

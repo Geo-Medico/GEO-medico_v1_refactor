@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box, CircularProgress, Typography, Alert, Button, Paper,
   TextField, Stack, InputAdornment,
@@ -7,15 +7,15 @@ import {
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import api from '../utils/api';
-import { useAuth } from '../context/AuthContext';
 
 const authBase = import.meta.env.VITE_AUTH_API_URL || import.meta.env.VITE_USER_API_URL || '/api';
 
 const ROLE_ROUTES = {
-  patient: (u) => `/patient/${u.id}/dashboard`,
-  doctor: () => '/appointments',
+  patient: () => '/profile',
+  doctor: () => '/profile',
+  provider: () => '/profile',
   nurse: () => '/nurse-dashboard',
-  hospital: () => '/hospital-admin',
+  hospital: () => '/dashboard',
   staff: () => '/dept-appointments',
   admin: () => '/admin/users',
   virtualcare_admin: () => '/virtual-care/admin',
@@ -24,8 +24,6 @@ const ROLE_ROUTES = {
 
 const ScanLogin = () => {
   const [searchParams] = useSearchParams();
-  const { setUser } = useAuth();
-  const navigate = useNavigate();
 
   // Step: 'loading' | 'otp' | 'verifying' | 'error'
   const [step, setStep]         = useState('loading');
@@ -40,16 +38,15 @@ const ScanLogin = () => {
   const doLogin = (userData, sessionToken) => {
     localStorage.setItem('token', sessionToken);
     localStorage.setItem('user', JSON.stringify(userData));
-    setUser(userData);
     const route = ROLE_ROUTES[userData.role];
-    navigate(route ? route(userData) : '/', { replace: true });
+    window.location.replace(route ? route(userData) : '/dashboard');
   };
 
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
 
-    const token = searchParams.get('token');
+    const token = searchParams.get('token') || searchParams.get('t');
     if (!token) {
       setErrorMsg('Invalid QR code — no token found. Please ask an admin to regenerate your registration card.');
       setStep('error');
@@ -111,7 +108,7 @@ const ScanLogin = () => {
         <Paper elevation={0} sx={{ p: 4, maxWidth: 440, width: '100%', textAlign: 'center', borderRadius: 3 }}>
           <QrCode2Icon sx={{ fontSize: 56, color: 'error.main', mb: 1 }} />
           <Alert severity="error" sx={{ mb: 2, textAlign: 'left' }}>{errorMsg}</Alert>
-          <Button variant="contained" onClick={() => navigate('/login')}>Go to Login</Button>
+          <Button variant="contained" onClick={() => window.location.href = '/login'}>Go to Login</Button>
         </Paper>
       </Box>
     );
@@ -159,7 +156,7 @@ const ScanLogin = () => {
             variant="text"
             fullWidth
             disabled={resending}
-            onClick={() => navigate('/login')}
+            onClick={() => window.location.href = '/login'}
             sx={{ textTransform: 'none', fontSize: 13, color: 'text.secondary' }}
           >
             Use email login instead

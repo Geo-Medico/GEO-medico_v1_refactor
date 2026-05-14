@@ -4,6 +4,7 @@ const helmet = require('helmet');
 require('dotenv').config();
 
 const providerRoutes = require('./routes/providers');
+const hprRoutes = require('./routes/hpr');
 const { initDatabase, pool } = require('./config/database');
 const { connectMongo } = require('./config/mongo');
 const deptSpecAgent = require('./agents/deptSpecializationAgent');
@@ -35,6 +36,7 @@ app.get('/health', (req, res) => {
 
 // Routes
 app.use('/api/providers', authMiddleware, providerRoutes);
+app.use('/api/hpr', authMiddleware, hprRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/hospital-admin', authMiddleware, hospitalAdminRoutes);
 app.use('/api/department-auth', departmentAuthRoutes);

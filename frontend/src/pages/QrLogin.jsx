@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box, Paper, Typography, TextField, Button, CircularProgress, Stack, Alert,
 } from '@mui/material';
@@ -9,37 +9,52 @@ import { useAuth } from '../context/AuthContext';
 
 export default function QrLogin() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { verifyOtp } = useAuth();
   const qrToken = searchParams.get('t');
 
   const [step, setStep] = useState('requesting'); // requesting | otp | done | error
   const [mfaToken, setMfaToken] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
-  const [maskedPhone, setMaskedPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Step 1: on mount, call qr-request to trigger OTP
+  // Step 1: on mount, call card-login with the token from the QR code URL
   useEffect(() => {
     if (!qrToken) {
       setStep('error');
       setErrorMsg('Invalid QR code — no token found in URL.');
       return;
     }
-    axios.post('/api/auth/qr-request', { qrToken })
+    axios.post('/api/auth/card-login', { cardToken: qrToken })
       .then((r) => {
-        setMfaToken(r.data.mfaToken);
-        setMaskedEmail(r.data.maskedEmail || '');
-        setMaskedPhone(r.data.maskedPhone || '');
-        setStep('otp');
+        const data = r.data;
+        if (data.requiresOtp) {
+          // User has email — OTP was sent, show OTP entry
+          setMfaToken(data.mfaToken);
+          setMaskedEmail(data.hint || '');
+          setStep('otp');
+        } else {
+          // Passwordless direct login (user has no email)
+          localStorage.setItem('token', data.token);
+          localStorage.setItem('user', JSON.stringify(data.user));
+          window.location.replace(getRoleHome(data.user.role));
+        }
       })
       .catch((e) => {
         setStep('error');
         setErrorMsg(e.response?.data?.error || 'QR login failed. The code may have expired.');
       });
   }, [qrToken]);
+
+  // Role-based home page after login
+  const getRoleHome = (role) => {
+    if (role === 'patient') return '/profile';
+    if (role === 'doctor' || role === 'provider') return '/profile';
+    if (role === 'hospital') return '/dashboard';
+    if (role === 'admin' || role === 'superadmin') return '/admin/dashboard';
+    return '/dashboard';
+  };
 
   // Step 2: verify OTP using AuthContext.verifyOtp so setUser() is called properly
   const handleVerify = async () => {
@@ -48,8 +63,8 @@ export default function QrLogin() {
     setErrorMsg('');
     const result = await verifyOtp(mfaToken, otp);
     if (result.success) {
-      // Navigate to /dashboard — App.jsx handles role-based redirect from there
-      navigate('/dashboard', { replace: true });
+      const stored = JSON.parse(localStorage.getItem('user') || '{}');
+      window.location.replace(getRoleHome(stored.role));
     } else {
       setErrorMsg(result.error || 'Invalid OTP. Please try again.');
       setLoading(false);
@@ -82,8 +97,7 @@ export default function QrLogin() {
           {step === 'otp' && (
             <Stack spacing={2} width="100%">
               <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
-                A 6-digit OTP has been sent to <strong>{maskedEmail}</strong>
-                {maskedPhone && <> and mobile <strong>{maskedPhone}</strong></>}. Enter it below to log in.
+                A 6-digit OTP has been sent to <strong>{maskedEmail}</strong>. Enter it below to log in.
               </Alert>
               <TextField
                 label="6-digit OTP"

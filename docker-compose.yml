@@ -57,6 +57,11 @@ services:
       - SMTP_FROM=${SMTP_FROM:-GeoMedico <admin@geomedico.com>}
       # ── Google OAuth SSO ─────────────────────────────────────────────────
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      # ── GCP Pub/Sub ──────────────────────────────────────────────────────
+      - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
+      - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
       - mongodb
@@ -83,6 +88,11 @@ services:
       - USER_SERVICE_URL=http://user-service:3001
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongoadmin:changeme_mongo_dev@mongodb:27017/healthcare?authSource=admin}
       - MONGODB_DB=${MONGODB_DB:-healthcare}
+      # ── GCP Pub/Sub ──────────────────────────────────────────────────────
+      - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
+      - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
       - mongodb
@@ -106,6 +116,11 @@ services:
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
       - VOICE_SERVICE_URL=http://voice-transcriber:9100
+      # ── GCP Pub/Sub ──────────────────────────────────────────────────────
+      - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
+      - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
       - voice-transcriber
@@ -138,7 +153,6 @@ services:
       - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
       - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
       - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
-      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
       - mongodb
@@ -161,6 +175,11 @@ services:
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      # ── GCP Pub/Sub ──────────────────────────────────────────────────────
+      - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
+      - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
     networks:
@@ -182,6 +201,11 @@ services:
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
       - JWT_SECRET=${JWT_SECRET:-your-secret-key-change-in-production}
+      # ── GCP Pub/Sub ──────────────────────────────────────────────────────
+      - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
+      - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
     networks:
@@ -202,8 +226,13 @@ services:
       - DB_NAME=${POSTGRES_DB:-healthcare}
       - DB_USER=${POSTGRES_USER:-healthcare}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-healthcare123}
-      - BIGQUERY_PROJECT=your-gcp-project
-      - BIGQUERY_DATASET=healthcare_analytics
+      - BIGQUERY_PROJECT=${BIGQUERY_PROJECT:-your-gcp-project}
+      - BIGQUERY_DATASET=${BIGQUERY_DATASET:-healthcare_analytics}
+      # ── GCP Pub/Sub ──────────────────────────────────────────────────────
+      - GCP_PUBSUB_ENABLED=${GCP_PUBSUB_ENABLED:-false}
+      - PUBSUB_PROJECT_ID=${PUBSUB_PROJECT_ID:-}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
     depends_on:
       - postgres
     networks:

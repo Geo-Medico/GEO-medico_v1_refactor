@@ -191,6 +191,8 @@ function App() {
           />
           {/* QR card scan-to-login — no auth guard, the token validates itself */}
           <Route path="/scan-login" element={<ScanLogin />} />
+          {/* Legacy QR format redirect — old printed cards used /qr-login?t= */}
+          <Route path="/qr-login" element={<ScanLogin />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Box>

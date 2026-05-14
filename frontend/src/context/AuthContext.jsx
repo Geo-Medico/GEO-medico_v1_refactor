@@ -1,4 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import axios from 'axios';
 import api from '../utils/api';
 
 const AuthContext = createContext();
@@ -22,8 +23,12 @@ export const AuthProvider = ({ children }) => {
     if (token && userData) {
       const parsed = JSON.parse(userData);
       setUser(parsed);
-      // Refresh role from DB to pick up any role changes (e.g. superadmin → admin)
-      api.get(`/users/${parsed.id}`)
+      // Unblock the app immediately — don't wait for the refresh call
+      setLoading(false);
+      // Silently refresh role from DB in background (use plain axios to avoid
+      // the auto-logout interceptor killing a fresh QR-login session on 401).
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      axios.get(`${apiBase}/users/${parsed.id}`, { headers: { Authorization: `Bearer ${token}` } })
         .then(res => {
           const fresh = res.data?.user;
           if (fresh?.role && fresh.role !== parsed.role) {
@@ -32,8 +37,7 @@ export const AuthProvider = ({ children }) => {
             setUser(updated);
           }
         })
-        .catch(() => {/* ignore — keep cached user if refresh fails */})
-        .finally(() => setLoading(false));
+        .catch(() => {/* ignore — keep cached user if refresh fails */});
     } else {
       setLoading(false);
     }
