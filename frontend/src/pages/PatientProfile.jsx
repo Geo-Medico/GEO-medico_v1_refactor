@@ -539,7 +539,7 @@ const PatientProfile = () => {
               <AbhaLinkCard onLinked={handleAbhaLinkedWithCardRefresh} />
 
               {/* ── Persistent ABHA Card Download ── */}
-              {abhaCardStatus?.hasCard && (
+              {(abhaCardStatus?.hasCard || abhaCardStatus?.abhaNumber) && (
                 <Card variant="outlined" sx={{ borderRadius: 2, borderColor: '#4caf50' }}>
                   <CardContent sx={{ pb: '12px !important' }}>
                     <Stack direction="row" alignItems="center" spacing={1} mb={1.5}>
@@ -555,12 +555,11 @@ const PatientProfile = () => {
                         />
                       )}
                     </Stack>
-                    <Typography variant="body2" color="text.secondary" mb={1.5}>
-                      Your ABHA card is available. Download it anytime to use at any ABDM-connected facility.
-                    </Typography>
+
                     {abhaCardError && (
                       <Alert severity="error" sx={{ mb: 1.5, fontSize: 13 }}>{abhaCardError}</Alert>
                     )}
+
                     {abhaCardImg ? (
                       <Box>
                         <Box
@@ -585,17 +584,38 @@ const PatientProfile = () => {
                           </Button>
                         </Stack>
                       </Box>
+                    ) : abhaCardStatus?.hasCard ? (
+                      <Box>
+                        <Typography variant="body2" color="text.secondary" mb={1.5}>
+                          Your ABHA card is available. Download it anytime to use at any ABDM-connected facility.
+                        </Typography>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={abhaCardLoading ? <CircularProgress size={14} /> : <CreditCardIcon />}
+                          onClick={handleDownloadAbhaCard}
+                          disabled={abhaCardLoading}
+                          sx={{ borderColor: '#4caf50', color: '#2e7d32', fontWeight: 600 }}
+                        >
+                          {abhaCardLoading ? 'Fetching card\u2026' : 'View & Download ABHA Card'}
+                        </Button>
+                      </Box>
                     ) : (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={abhaCardLoading ? <CircularProgress size={14} /> : <CreditCardIcon />}
-                        onClick={handleDownloadAbhaCard}
-                        disabled={abhaCardLoading}
-                        sx={{ borderColor: '#4caf50', color: '#2e7d32', fontWeight: 600 }}
-                      >
-                        {abhaCardLoading ? 'Fetching card…' : 'View & Download ABHA Card'}
-                      </Button>
+                      <Box>
+                        <Typography variant="body2" color="text.secondary" mb={1.5}>
+                          Your ABHA is linked but the download session has expired. Re-verify your Aadhaar OTP above to get a fresh download link.
+                        </Typography>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={abhaCardLoading ? <CircularProgress size={14} /> : <CreditCardIcon />}
+                          onClick={handleDownloadAbhaCard}
+                          disabled={abhaCardLoading}
+                          sx={{ borderColor: '#4caf50', color: '#2e7d32', fontWeight: 600 }}
+                        >
+                          {abhaCardLoading ? 'Fetching card\u2026' : 'Try Download ABHA Card'}
+                        </Button>
+                      </Box>
                     )}
                   </CardContent>
                 </Card>

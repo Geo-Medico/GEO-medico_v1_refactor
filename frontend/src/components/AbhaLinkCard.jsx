@@ -41,9 +41,9 @@ function LinkedBanner({ abhaNumber, abhaAddress, linkedAt }) {
                bgcolor: '#f0fff4', borderRadius: 2, border: '1px solid #b7ebc7' }}>
       <VerifiedIcon sx={{ color: '#2e7d32', fontSize: 28 }} />
       <Box sx={{ flex: 1 }}>
-        <Typography variant="body2" fontWeight={700} color="#2e7d32">ABHA Linked âœ“</Typography>
+        <Typography variant="body2" fontWeight={700} color="#2e7d32">ABHA Linked ✓</Typography>
         <Typography variant="caption" color="text.secondary">
-          {abhaNumber} {abhaAddress ? `Â· ${abhaAddress}` : ''}
+          {abhaNumber} {abhaAddress ? `· ${abhaAddress}` : ''}
         </Typography>
         {linkedAt && (
           <Typography variant="caption" display="block" color="text.secondary">
