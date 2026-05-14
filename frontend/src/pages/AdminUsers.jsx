@@ -1,10 +1,11 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import CountryStateCitySelect from '../components/CountryStateCitySelect';
 import {
   Box,
   Container,
   TextField,
   Button,
+  IconButton,
   Typography,
   Alert,
   MenuItem,
@@ -47,6 +48,12 @@ import CreditCardIcon from '@mui/icons-material/CreditCard';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import QrCodeIcon from '@mui/icons-material/QrCode';
 import SendIcon from '@mui/icons-material/Send';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import LockResetIcon from '@mui/icons-material/LockReset';
+import HowToRegIcon from '@mui/icons-material/HowToReg';
+import PersonOffIcon from '@mui/icons-material/PersonOff';
+import AddBoxIcon from '@mui/icons-material/AddBox';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import IdCardModal from '../components/IdCardModal';
@@ -1557,17 +1564,17 @@ const AdminUsers = () => {
                 }).length} of {allUsers.length} shown
               </Typography>
             </Stack>
-            <Table size="small">
+            <Box sx={{ overflowX: 'auto', width: '100%' }}>
+            <Table size="small" sx={{ minWidth: 820 }}>
               <TableHead>
-                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } }}>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Role</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell>Joined</TableCell>
-                  <TableCell align="right">Action</TableCell>
-                  <TableCell align="center">Card</TableCell>
-                  <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>QR Sent</TableCell>
+                <TableRow sx={{ '& th': { fontWeight: 700, bgcolor: '#F8F9FA', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4, whiteSpace: 'nowrap', py: 1 } }}>
+                  <TableCell sx={{ minWidth: 130 }}>Name</TableCell>
+                  <TableCell sx={{ minWidth: 160 }}>Email</TableCell>
+                  <TableCell sx={{ minWidth: 70 }}>Role</TableCell>
+                  <TableCell sx={{ minWidth: 75 }}>Status</TableCell>
+                  <TableCell sx={{ minWidth: 70 }}>Joined</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 190 }}>Actions</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 75, whiteSpace: 'nowrap' }}>QR Sent</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -1577,7 +1584,7 @@ const AdminUsers = () => {
                     && (!allUsersRoleFilter || u.role === allUsersRoleFilter);
                 }).map((u, idx) => (
                   <TableRow key={u.id} hover sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
-                    <TableCell sx={{ fontWeight: 600 }}>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || 'â€”'}</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{`${u.first_name || ''} ${u.last_name || ''}`.trim() || '\u2014'}</TableCell>
                     <TableCell>{u.email}</TableCell>
                     <TableCell>
                       <Chip label={u.role} size="small" sx={{ ...getRoleColor(u.role), fontWeight: 600, fontSize: 11 }} />
@@ -1593,46 +1600,58 @@ const AdminUsers = () => {
                         }
                       />
                     </TableCell>
-                    <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : 'â€”'}</TableCell>
-                    <TableCell align="right">
-                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                    <TableCell>{u.created_at ? new Date(u.created_at).toLocaleDateString() : '\u2014'}</TableCell>
+                    <TableCell align="center">
+                      <Stack direction="row" spacing={0.25} justifyContent="center">
                         {u.role === 'doctor' && !doctorHasProvider(u) && (
-                          <Button size="small" variant="outlined" sx={{ borderRadius: 2 }} disabled={syncingId === u.id} onClick={() => createProviderForDoctor(u)}>
-                            {syncingId === u.id ? 'Creatingâ€¦' : 'Create Provider'}
-                          </Button>
+                          <Tooltip title={syncingId === u.id ? 'Creating\u2026' : 'Create Provider'}>
+                            <span>
+                              <IconButton size="small" color="primary" disabled={syncingId === u.id} onClick={() => createProviderForDoctor(u)}>
+                                <AddBoxIcon sx={{ fontSize: 18 }} />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
                         )}
                         {(u.approval_status === 'pending' || u.approval_status === 'rejected') && (
-                          <Button size="small" variant="contained" color="success" sx={{ borderRadius: 2 }} onClick={() => handleApprove(u.id)}>Approve</Button>
+                          <Tooltip title="Approve">
+                            <IconButton size="small" color="success" onClick={() => handleApprove(u.id)}>
+                              <HowToRegIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                          </Tooltip>
                         )}
                         {u.approval_status === 'pending' && (
-                          <Button size="small" variant="outlined" color="warning" sx={{ borderRadius: 2 }} onClick={() => handleReject(u.id)}>Reject</Button>
+                          <Tooltip title="Reject">
+                            <IconButton size="small" color="warning" onClick={() => handleReject(u.id)}>
+                              <PersonOffIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                          </Tooltip>
                         )}
                         {(u.role === 'patient' || u.role === 'staff') && (
-                          <Button size="small" variant="outlined" sx={{ borderRadius: 2 }} onClick={() => openPatientEdit(u)}>Edit</Button>
+                          <Tooltip title="Edit">
+                            <IconButton size="small" onClick={() => openPatientEdit(u)}>
+                              <EditIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                          </Tooltip>
                         )}
                         <Tooltip title="Reset Password / Email">
-                          <Button size="small" variant="outlined" color="warning" sx={{ borderRadius: 2 }}
-                            onClick={() => { setResetPwTarget(u); setResetPwForm({ newEmail: '', newPassword: '' }); setResetPwStatus({ type: '', message: '' }); setResetPwShowPw(false); }}>
-                            Reset PW
-                          </Button>
+                          <IconButton size="small" color="warning" onClick={() => { setResetPwTarget(u); setResetPwForm({ newEmail: '', newPassword: '' }); setResetPwStatus({ type: '', message: '' }); setResetPwShowPw(false); }}>
+                            <LockResetIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
                         </Tooltip>
                         {u.role !== 'admin' && (
-                          <Button size="small" variant="outlined" color="error" sx={{ borderRadius: 2 }} onClick={() => handleDeleteUser(u)}>Delete</Button>
+                          <Tooltip title="Delete User">
+                            <IconButton size="small" color="error" onClick={() => handleDeleteUser(u)}>
+                              <DeleteIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                          </Tooltip>
                         )}
                         <Tooltip title="Registration Card">
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            color="primary"
-                            sx={{ borderRadius: 2, minWidth: 0, px: 0.75 }}
-                            onClick={() => setCardUser(u)}
-                          >
-                            <CreditCardIcon sx={{ fontSize: 16 }} />
-                          </Button>
+                          <IconButton size="small" color="primary" onClick={() => setCardUser(u)}>
+                            <CreditCardIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
                         </Tooltip>
                       </Stack>
                     </TableCell>
-                    {/* QR Sent column */}
                     <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
                       <Stack direction="row" alignItems="center" justifyContent="center" spacing={0.5}>
                         {(u.qr_card_sent_count > 0) && (
@@ -1640,18 +1659,16 @@ const AdminUsers = () => {
                             <Stack direction="row" alignItems="center" spacing={0.25}>
                               <CheckCircleIcon sx={{ fontSize: 15, color: '#43a047' }} />
                               <Typography variant="caption" sx={{ color: '#43a047', fontWeight: 700 }}>
-                                {u.qr_card_sent_count}×
+                                {u.qr_card_sent_count}\u00d7
                               </Typography>
                             </Stack>
                           </Tooltip>
                         )}
                         <Tooltip title={qrSending[u.id] === 'sent' ? 'Sent!' : qrSending[u.id] === 'error' ? 'Failed' : 'Send QR card to email'}>
                           <span>
-                            <Button
+                            <IconButton
                               size="small"
-                              variant={qrSending[u.id] === 'sent' ? 'contained' : 'outlined'}
                               color={qrSending[u.id] === 'error' ? 'error' : qrSending[u.id] === 'sent' ? 'success' : 'secondary'}
-                              sx={{ borderRadius: 2, minWidth: 0, px: 0.75 }}
                               disabled={qrSending[u.id] === 'sending' || !u.email}
                               onClick={() => handleSendQrCard(u)}
                             >
@@ -1659,7 +1676,7 @@ const AdminUsers = () => {
                                 ? <QrCodeIcon sx={{ fontSize: 14, animation: 'spin 1s linear infinite' }} />
                                 : <SendIcon sx={{ fontSize: 14 }} />
                               }
-                            </Button>
+                            </IconButton>
                           </span>
                         </Tooltip>
                       </Stack>
@@ -1672,7 +1689,7 @@ const AdminUsers = () => {
                     && (!allUsersRoleFilter || u.role === allUsersRoleFilter);
                 }).length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} align="center" sx={{ py: 3 }}>
+                    <TableCell colSpan={7} align="center" sx={{ py: 3 }}>
                       <Typography variant="body2" color="text.secondary">
                         {allUsers.length === 0 ? 'No users found.' : 'No users match your search.'}
                       </Typography>
@@ -1681,6 +1698,7 @@ const AdminUsers = () => {
                 )}
               </TableBody>
             </Table>
+            </Box>
 
             {patientEditForm && (
               <Box sx={{ mt: 3 }}>
