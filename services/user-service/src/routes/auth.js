@@ -79,9 +79,72 @@ async function sendOtpEmail(toEmail, otp) {
   }
 }
 
+// ── Registration card PDF generator ─────────────────────────────────────────
+function generateCardPdf({ name, roleLabel, userIdCode, qrBuffer }) {
+  return new Promise((resolve, reject) => {
+    try {
+      const PDFDocument = require('pdfkit');
+      const W = 400, H = 230;
+      const doc = new PDFDocument({ size: [W, H], margin: 0, info: { Title: 'GeoMedico Health Card' } });
+      const chunks = [];
+      doc.on('data', c => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      // Purple header
+      doc.rect(0, 0, W, 64).fill('#6c63ff');
+      doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(17)
+        .text('GeoMedico Health Card', 22, 15, { lineBreak: false });
+      doc.fillColor('#ddddff').font('Helvetica').fontSize(10)
+        .text('Digital Registration', 22, 38, { lineBreak: false });
+
+      // White body
+      doc.rect(0, 64, W, H - 64).fill('#ffffff');
+
+      // Card border
+      doc.rect(1, 1, W - 2, H - 2).lineWidth(2).strokeColor('#6c63ff').stroke();
+
+      // Header / body divider
+      doc.moveTo(0, 64).lineTo(W, 64).lineWidth(0.5).strokeColor('#6c63ff').stroke();
+
+      // Left column
+      const lx = 22;
+      let y = 78;
+      doc.fillColor('#999999').font('Helvetica').fontSize(8)
+        .text('NAME', lx, y, { lineBreak: false, characterSpacing: 0.8 });
+      y += 13;
+      doc.fillColor('#1a1a2e').font('Helvetica-Bold').fontSize(14)
+        .text(name, lx, y, { lineBreak: false, width: 235 });
+      y += 24;
+      doc.fillColor('#999999').font('Helvetica').fontSize(8)
+        .text('ROLE', lx, y, { lineBreak: false, characterSpacing: 0.8 });
+      y += 13;
+      doc.fillColor('#6c63ff').font('Helvetica-Bold').fontSize(12)
+        .text(roleLabel, lx, y, { lineBreak: false });
+      y += 22;
+      doc.fillColor('#999999').font('Helvetica').fontSize(8)
+        .text('PATIENT ID', lx, y, { lineBreak: false, characterSpacing: 0.8 });
+      y += 13;
+      doc.fillColor('#1a1a2e').font('Courier-Bold').fontSize(13)
+        .text(userIdCode, lx, y, { lineBreak: false });
+
+      // QR code (right side)
+      const qrX = W - 132, qrY = 70;
+      doc.image(qrBuffer, qrX, qrY, { width: 108, height: 108 });
+      doc.fillColor('#999999').font('Helvetica').fontSize(8)
+        .text('Scan to login', qrX, qrY + 112, { width: 108, align: 'center' });
+
+      doc.end();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
 // ── Registration card email ───────────────────────────────────────────────────
-// Generates a 365-day QR card token and emails the card to the user.
-// Called after registration (auto-approved roles) and after admin approval.
+// Generates a 365-day QR card token, builds a PDF card, and emails both
+// an HTML preview and a PDF attachment. QR is sent as CID inline image
+// so all email clients render it correctly.
 async function sendRegistrationCardEmail(userId, toEmail, name, role) {
   const host = process.env.SMTP_HOST;
   if (!host) {
@@ -98,7 +161,10 @@ async function sendRegistrationCardEmail(userId, toEmail, name, role) {
       { expiresIn: '365d' }
     );
     const scanUrl = `https://geomedico.com/scan-login?token=${cardToken}`;
-    const qrDataUrl = await QRCode.toDataURL(scanUrl, { width: 200, margin: 1 });
+
+    // QR as PNG buffer — used for CID embed in HTML and inside PDF
+    const qrBuffer = await QRCode.toBuffer(scanUrl, { width: 220, margin: 1 });
+
     const userIdCode = `GEO-${String(userId).padStart(6, '0')}`;
     const ROLE_LABEL = {
       patient: 'Patient', doctor: 'Doctor', hospital: 'Hospital',
@@ -106,6 +172,9 @@ async function sendRegistrationCardEmail(userId, toEmail, name, role) {
       lab_admin: 'Lab Admin', provider: 'Provider',
     };
     const roleLabel = ROLE_LABEL[role] || role || 'Member';
+
+    // Generate PDF card
+    const pdfBuffer = await generateCardPdf({ name, roleLabel, userIdCode, qrBuffer });
 
     const transporter = nodemailer.createTransport({
       host,
@@ -117,40 +186,61 @@ async function sendRegistrationCardEmail(userId, toEmail, name, role) {
     await transporter.sendMail({
       from: process.env.SMTP_FROM || 'noreply@geomedico.com',
       to: toEmail,
-      subject: 'GeoMedico — Your Registration Card',
-      html: `
-        <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px;border:1px solid #e0e0e0;border-radius:12px;background:#fff">
-          <h2 style="color:#1a1a2e;margin-bottom:4px">Welcome to GeoMedico!</h2>
-          <p style="color:#555;margin-top:0">Your account has been activated. Here is your registration card.</p>
+      subject: 'GeoMedico \u2014 Your Registration Card',
+      html: `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:32px;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif">
+  <div style="max-width:520px;margin:auto">
+    <h2 style="color:#1a1a2e;margin-bottom:4px">Welcome to GeoMedico!</h2>
+    <p style="color:#555;margin-top:0;margin-bottom:24px">Your account has been activated. Your registration card is attached as a PDF and shown below.</p>
 
-          <div style="border:2px solid #6c63ff;border-radius:12px;overflow:hidden;margin:24px 0">
-            <div style="background:linear-gradient(135deg,#6c63ff,#3b5bdb);padding:16px 20px;color:#fff">
-              <div style="font-size:18px;font-weight:700">GeoMedico Health Card</div>
-              <div style="font-size:12px;opacity:0.85">Digital Registration</div>
-            </div>
-            <div style="padding:20px;display:flex;gap:16px;align-items:flex-start">
-              <div style="flex:1">
-                <div style="font-size:13px;color:#888;text-transform:uppercase;letter-spacing:0.5px">Name</div>
-                <div style="font-size:16px;font-weight:600;color:#1a1a2e;margin-bottom:10px">${name}</div>
-                <div style="font-size:13px;color:#888;text-transform:uppercase;letter-spacing:0.5px">Role</div>
-                <div style="font-size:14px;color:#6c63ff;font-weight:600;margin-bottom:10px">${roleLabel}</div>
-                <div style="font-size:13px;color:#888;text-transform:uppercase;letter-spacing:0.5px">Patient ID</div>
-                <div style="font-size:14px;font-family:monospace;color:#1a1a2e;font-weight:600">${userIdCode}</div>
-              </div>
-              <div style="text-align:center">
-                <img src="${qrDataUrl}" width="110" height="110" alt="QR Code" style="display:block;border-radius:8px" />
-                <div style="font-size:10px;color:#888;margin-top:4px">Scan to login</div>
-              </div>
-            </div>
-          </div>
+    <!-- Health Card (table layout for email-client compatibility) -->
+    <table width="100%" cellpadding="0" cellspacing="0"
+      style="border:2px solid #6c63ff;border-radius:12px;overflow:hidden;border-collapse:separate;border-spacing:0">
+      <tr>
+        <td colspan="2" style="background:#6c63ff;padding:16px 20px;border-radius:10px 10px 0 0">
+          <div style="font-size:18px;font-weight:700;color:#ffffff;font-family:Arial,Helvetica,sans-serif">GeoMedico Health Card</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.85);font-family:Arial,Helvetica,sans-serif">Digital Registration</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:20px 20px 20px 20px;background:#ffffff;vertical-align:top">
+          <div style="font-size:11px;color:#888888;text-transform:uppercase;letter-spacing:1px;font-family:Arial,Helvetica,sans-serif;margin-bottom:2px">Name</div>
+          <div style="font-size:16px;font-weight:700;color:#1a1a2e;font-family:Arial,Helvetica,sans-serif;margin-bottom:14px">${name}</div>
+          <div style="font-size:11px;color:#888888;text-transform:uppercase;letter-spacing:1px;font-family:Arial,Helvetica,sans-serif;margin-bottom:2px">Role</div>
+          <div style="font-size:14px;font-weight:600;color:#6c63ff;font-family:Arial,Helvetica,sans-serif;margin-bottom:14px">${roleLabel}</div>
+          <div style="font-size:11px;color:#888888;text-transform:uppercase;letter-spacing:1px;font-family:Arial,Helvetica,sans-serif;margin-bottom:2px">Patient ID</div>
+          <div style="font-size:14px;font-family:Courier,monospace;font-weight:700;color:#1a1a2e">${userIdCode}</div>
+        </td>
+        <td style="padding:20px;background:#ffffff;vertical-align:top;text-align:center;width:140px">
+          <img src="cid:qrcode@geomedico" width="110" height="110" alt="QR Code"
+            style="display:block;border-radius:8px;border:1px solid #eeeeee;margin:0 auto" />
+          <div style="font-size:10px;color:#888888;margin-top:6px;font-family:Arial,Helvetica,sans-serif">Scan to login</div>
+        </td>
+      </tr>
+    </table>
 
-          <p style="color:#555;font-size:14px">
-            Show this QR code at reception or scan it with your phone camera to log in instantly — no password needed.
-          </p>
-          <p style="color:#888;font-size:12px;margin-top:24px;border-top:1px solid #eee;padding-top:12px">
-            This card is valid for 1 year. If you lose access, contact your facility admin to regenerate it.
-          </p>
-        </div>`,
+    <p style="color:#555555;font-size:14px;margin-top:20px;font-family:Arial,Helvetica,sans-serif">
+      Show the QR code at reception or scan it to log in instantly &mdash; no password needed.
+    </p>
+    <p style="color:#888888;font-size:12px;border-top:1px solid #eeeeee;padding-top:12px;font-family:Arial,Helvetica,sans-serif">
+      This card is valid for 1 year. If you lose access, contact your facility admin to regenerate it.
+    </p>
+  </div>
+</body>
+</html>`,
+      attachments: [
+        {
+          filename: `GeoMedico-Card-${userIdCode}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf',
+        },
+        {
+          filename: 'qr.png',
+          content: qrBuffer,
+          cid: 'qrcode@geomedico',
+        },
+      ],
     });
 
     // Track the send in DB (non-blocking if this fails)
