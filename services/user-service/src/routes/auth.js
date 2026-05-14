@@ -79,6 +79,85 @@ async function sendOtpEmail(toEmail, otp) {
   }
 }
 
+// ── Registration card email ───────────────────────────────────────────────────
+// Generates a 365-day QR card token and emails the card to the user.
+// Called after registration (auto-approved roles) and after admin approval.
+async function sendRegistrationCardEmail(userId, toEmail, name, role) {
+  const host = process.env.SMTP_HOST;
+  if (!host) {
+    console.log(`[REG CARD] Would email card to ${toEmail} for userId=${userId}`);
+    return;
+  }
+  try {
+    const QRCode = require('qrcode');
+    const nodemailer = require('nodemailer');
+
+    const cardToken = jwt.sign(
+      { userId, cardLogin: true },
+      process.env.JWT_SECRET,
+      { expiresIn: '365d' }
+    );
+    const scanUrl = `https://geomedico.com/scan-login?token=${cardToken}`;
+    const qrDataUrl = await QRCode.toDataURL(scanUrl, { width: 200, margin: 1 });
+    const userIdCode = `GEO-${String(userId).padStart(6, '0')}`;
+    const ROLE_LABEL = {
+      patient: 'Patient', doctor: 'Doctor', hospital: 'Hospital',
+      admin: 'Admin', staff: 'Staff', nurse: 'Nurse', lab: 'Lab',
+      lab_admin: 'Lab Admin', provider: 'Provider',
+    };
+    const roleLabel = ROLE_LABEL[role] || role || 'Member';
+
+    const transporter = nodemailer.createTransport({
+      host,
+      port: parseInt(process.env.SMTP_PORT || '587'),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || 'noreply@geomedico.com',
+      to: toEmail,
+      subject: 'GeoMedico — Your Registration Card',
+      html: `
+        <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px;border:1px solid #e0e0e0;border-radius:12px;background:#fff">
+          <h2 style="color:#1a1a2e;margin-bottom:4px">Welcome to GeoMedico!</h2>
+          <p style="color:#555;margin-top:0">Your account has been activated. Here is your registration card.</p>
+
+          <div style="border:2px solid #6c63ff;border-radius:12px;overflow:hidden;margin:24px 0">
+            <div style="background:linear-gradient(135deg,#6c63ff,#3b5bdb);padding:16px 20px;color:#fff">
+              <div style="font-size:18px;font-weight:700">GeoMedico Health Card</div>
+              <div style="font-size:12px;opacity:0.85">Digital Registration</div>
+            </div>
+            <div style="padding:20px;display:flex;gap:16px;align-items:flex-start">
+              <div style="flex:1">
+                <div style="font-size:13px;color:#888;text-transform:uppercase;letter-spacing:0.5px">Name</div>
+                <div style="font-size:16px;font-weight:600;color:#1a1a2e;margin-bottom:10px">${name}</div>
+                <div style="font-size:13px;color:#888;text-transform:uppercase;letter-spacing:0.5px">Role</div>
+                <div style="font-size:14px;color:#6c63ff;font-weight:600;margin-bottom:10px">${roleLabel}</div>
+                <div style="font-size:13px;color:#888;text-transform:uppercase;letter-spacing:0.5px">Patient ID</div>
+                <div style="font-size:14px;font-family:monospace;color:#1a1a2e;font-weight:600">${userIdCode}</div>
+              </div>
+              <div style="text-align:center">
+                <img src="${qrDataUrl}" width="110" height="110" alt="QR Code" style="display:block;border-radius:8px" />
+                <div style="font-size:10px;color:#888;margin-top:4px">Scan to login</div>
+              </div>
+            </div>
+          </div>
+
+          <p style="color:#555;font-size:14px">
+            Show this QR code at reception or scan it with your phone camera to log in instantly — no password needed.
+          </p>
+          <p style="color:#888;font-size:12px;margin-top:24px;border-top:1px solid #eee;padding-top:12px">
+            This card is valid for 1 year. If you lose access, contact your facility admin to regenerate it.
+          </p>
+        </div>`,
+    });
+    console.log(`[REG CARD] Sent to ${toEmail} (userId=${userId})`);
+  } catch (e) {
+    console.error('[REG CARD] Failed to send registration card email:', e.message);
+  }
+}
+
 // Register
 router.post(
   '/register',
@@ -225,6 +304,10 @@ router.post(
         process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
       );
+
+      // Send registration card email (non-blocking)
+      const displayName = [firstName, lastName].filter(Boolean).join(' ') || email;
+      sendRegistrationCardEmail(user.id, user.email, displayName, user.role).catch(() => {});
 
       res.status(201).json({
         message: 'User registered successfully',
@@ -654,4 +737,5 @@ router.post('/card-login', async (req, res, next) => {
   }
 });
 
+router.sendRegistrationCardEmail = sendRegistrationCardEmail;
 module.exports = router;

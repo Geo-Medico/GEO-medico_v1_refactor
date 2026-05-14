@@ -6,6 +6,7 @@ const QRCode = require('qrcode');
 const UserModel = require('../models/User');
 const { pool } = require('../config/database');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
+const { sendRegistrationCardEmail } = require('./auth');
 
 const router = express.Router();
 
@@ -286,6 +287,13 @@ router.patch('/:id/approve', authMiddleware, roleMiddleware('admin'), async (req
   try {
     const user = await UserModel.setApprovalStatus(req.params.id, 'approved', req.user.userId, null);
     if (!user) return res.status(404).json({ error: 'User not found' });
+
+    // Send registration card email to newly approved user (non-blocking)
+    if (user.email) {
+      const displayName = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
+      sendRegistrationCardEmail(user.id, user.email, displayName, user.role).catch(() => {});
+    }
+
     res.json({ message: 'User approved', user });
   } catch (error) {
     next(error);
