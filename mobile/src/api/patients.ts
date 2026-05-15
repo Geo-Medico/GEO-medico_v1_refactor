@@ -145,6 +145,35 @@ export const getMyVitals = async (userId?: number, patientId?: number): Promise<
   return results.flat().filter(v => { if (seen.has(v.id)) return false; seen.add(v.id); return true; });
 };
 
+// ── Labs ──────────────────────────────────────────────────────────────────
+
+export interface Lab {
+  id: number;
+  name: string;       // e.g. "Blood Glucose (Fasting)"
+  result?: string;    // result text
+  result_value?: number;
+  units?: string;
+  normal_range?: string;
+  status?: string;
+  visit_date?: string;
+  created_at?: string;
+}
+
+/** GET /api/labs?patientId=<id> */
+export const getMyLabs = async (userId?: number, patientId?: number): Promise<Lab[]> => {
+  const ids = [...new Set([userId, patientId].filter(Boolean) as number[])];
+  if (!ids.length) return [];
+  const results = await Promise.all(
+    ids.map(id =>
+      api.get<{ records: Lab[] }>(`/labs?patientId=${id}`)
+        .then(r => r.data.records ?? [])
+        .catch(() => [] as Lab[])
+    )
+  );
+  const seen = new Set<number>();
+  return results.flat().filter(l => { if (seen.has(l.id)) return false; seen.add(l.id); return true; });
+};
+
 // ── Medical Records ───────────────────────────────────────────────────────
 
 export interface MedicalRecord {

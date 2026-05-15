@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import {
-  getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords,
+  getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords, getMyLabs,
   PatientProfile, Appointment, Prescription, Vital,
 } from '../../api/patients';
 import BookAppointmentModal from '../../components/BookAppointmentModal';
@@ -151,37 +151,32 @@ export default function HomeScreen() {
     try {
       const p = await getMyProfile().catch(() => null);
       setProfile(p);
-      const ids = [...new Set([p?.id, p?.patientId].filter(Boolean) as number[])];
-      const [appts, vit, recs] = await Promise.allSettled([
+      const [appts, vit, labs] = await Promise.allSettled([
         getMyAppointments(p?.id),
         getMyVitals(p?.id, p?.patientId ?? undefined),
-        ids.length ? getMyMedicalRecords(ids[0]) : Promise.resolve([]),
+        getMyLabs(p?.id, p?.patientId ?? undefined),
       ]);
       if (appts.status === 'fulfilled') setAppointments(appts.value);
       if (vit.status  === 'fulfilled') setVitals(vit.value);
-      if (recs.status === 'fulfilled') {
-        // Scan all records newest-first for a glucose lab result
-        const sorted = [...recs.value].sort(
-          (a, b) => new Date(b.visit_date ?? b.created_at).getTime()
-                  - new Date(a.visit_date ?? a.created_at).getTime()
+      if (labs.status === 'fulfilled') {
+        // Sort newest-first, find most recent glucose lab result
+        const sorted = [...labs.value].sort(
+          (a, b) => new Date(b.visit_date ?? b.created_at ?? '').getTime()
+                  - new Date(a.visit_date ?? a.created_at ?? '').getTime()
         );
-        let glucose: string | null = null;
-        for (const rec of sorted) {
-          if (!rec.lab_results) continue;
-          const labs: any[] = Array.isArray(rec.lab_results)
-            ? rec.lab_results
-            : (() => { try { return JSON.parse(rec.lab_results); } catch { return []; } })();
-          const hit = labs.find((l: any) => {
-            const name = (l.name || l.test || l.lab || '').toLowerCase();
-            return name.includes('glucose') || name.includes('fbg') || name.includes('blood sugar');
-          });
-          if (hit) {
-            const val = hit.result ?? hit.value ?? '';
-            const unit = hit.unit ?? 'mg/dL';
-            if (val !== '') { glucose = `${val} ${unit}`.trim(); break; }
-          }
+        const hit = sorted.find(l => {
+          const n = (l.name ?? '').toLowerCase();
+          return n.includes('glucose') || n.includes('fbg') || n.includes('blood sugar');
+        });
+        if (hit) {
+          const val = hit.result_value != null
+            ? String(hit.result_value)
+            : (hit.result ?? '');
+          const unit = hit.units ?? 'mg/dL';
+          setGlucoseFromRec(val ? `${val} ${unit}`.trim() : null);
+        } else {
+          setGlucoseFromRec(null);
         }
-        setGlucoseFromRec(glucose);
       }
     } finally {
       setLoading(false);
