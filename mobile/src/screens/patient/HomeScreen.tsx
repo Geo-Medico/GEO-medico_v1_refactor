@@ -171,9 +171,10 @@ export default function HomeScreen() {
         if (hit) {
           const val = hit.result_value != null
             ? String(hit.result_value)
-            : (hit.result ?? '');
+            : (hit.result ?? '').trim();
           const unit = hit.units ?? 'mg/dL';
-          setGlucoseFromRec(val ? `${val} ${unit}`.trim() : null);
+          // result entered → show value; test ordered but no result yet → show "Pending"
+          setGlucoseFromRec(val ? `${val} ${unit}`.trim() : 'Pending');
         } else {
           setGlucoseFromRec(null);
         }
@@ -319,7 +320,8 @@ export default function HomeScreen() {
           <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
             value={latest?.temp != null ? latest.temp : '--'} unit="°C" />
           <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
-            value={glucoseFromRec ?? (latest?.glucose != null ? latest.glucose : '--')} unit="mg/dL" />
+            value={glucoseFromRec ?? (latest?.glucose != null ? latest.glucose : '--')}
+            unit={glucoseFromRec === 'Pending' ? '' : 'mg/dL'} />
         </View>
         <View style={[s.vitalsGrid, { marginTop: 8 }]}>
           <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"
