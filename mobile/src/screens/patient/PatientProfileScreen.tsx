@@ -11,6 +11,8 @@ import {
   Alert,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
 import {
   getMyProfile,
   getAbhaCardStatus,
@@ -65,6 +67,7 @@ function Chip({ label, color = PURPLE }: { label: string; color?: string }) {
 
 export default function PatientProfileScreen() {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
 
   const [profile, setProfile]           = useState<PatientProfile | null>(null);
   const [loading, setLoading]           = useState(true);
@@ -114,9 +117,9 @@ export default function PatientProfileScreen() {
 
   // ── Logout confirm ───────────────────────────────────────────────────────
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: logout },
+    Alert.alert(t('profile.signOut'), 'Are you sure you want to sign out?', [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.signOut'), style: 'destructive', onPress: logout },
     ]);
   };
 
@@ -125,7 +128,7 @@ export default function PatientProfileScreen() {
     return (
       <View style={s.center}>
         <ActivityIndicator size="large" color={PURPLE} />
-        <Text style={s.loadingText}>Loading your profile…</Text>
+        <Text style={s.loadingText}>{t('common.loading')}</Text>
       </View>
     );
   }
@@ -133,10 +136,10 @@ export default function PatientProfileScreen() {
   if (error && !profile) {
     return (
       <View style={s.center}>
-        <Text style={s.errorTitle}>Could not load profile</Text>
+        <Text style={s.errorTitle}>{t('common.error')}</Text>
         <Text style={s.errorMsg}>{error}</Text>
         <TouchableOpacity style={s.retryBtn} onPress={loadData}>
-          <Text style={s.retryText}>Retry</Text>
+          <Text style={s.retryText}>{t('common.retry')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -154,9 +157,9 @@ export default function PatientProfileScreen() {
     >
       {/* ── Avatar banner ── */}
       <View style={s.banner}>
-        {profile?.avatar || profile?.profilePicture || profile?.avatarUrl || user?.avatarUrl ? (
+        {profile?.avatar || profile?.avatarUrl || user?.avatarUrl ? (
           <Image
-            source={{ uri: profile?.avatar ?? profile?.profilePicture ?? profile?.avatarUrl ?? (user as any)?.avatarUrl }}
+            source={{ uri: profile?.avatar ?? profile?.avatarUrl ?? (user as any)?.avatarUrl }}
             style={s.avatarImg}
           />
         ) : (
@@ -173,7 +176,7 @@ export default function PatientProfileScreen() {
       </View>
 
       {/* ── Personal info ── */}
-      <SectionCard title="Personal Information">
+      <SectionCard title={t('profile.personalInfo')}>
         <InfoRow label="Email"          value={profile?.email ?? user?.email} />
         <InfoRow label="Phone"          value={profile?.phone ?? user?.phone} />
         <InfoRow label="Date of Birth"  value={profile?.dateOfBirth ? formatDate(profile.dateOfBirth) : undefined} />
@@ -250,9 +253,15 @@ export default function PatientProfileScreen() {
         </View>
       )}
 
+      {/* ── Language ── */}
+      <View style={s.langSection}>
+        <Text style={s.langLabel}>{t('nav.language')}</Text>
+        <LanguageSwitcher accentColor={PURPLE} />
+      </View>
+
       {/* ── Sign out ── */}
       <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
-        <Text style={s.logoutText}>Sign Out</Text>
+        <Text style={s.logoutText}>{t('profile.signOut')}</Text>
       </TouchableOpacity>
 
       <Text style={s.versionText}>GeoMedico v1.0.0</Text>
@@ -338,6 +347,15 @@ const s = StyleSheet.create({
   abhaBtnText:     { color: '#fff', fontWeight: '700', fontSize: 14 },
   abhaCloseBtn:    { alignItems: 'center', paddingVertical: 8 },
   abhaCloseBtnText:{ color: '#888', fontSize: 13 },
+
+  // Language
+  langSection: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: '#fff', marginHorizontal: 16, marginTop: 16,
+    borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16,
+    borderWidth: 1, borderColor: '#e8e0f5',
+  },
+  langLabel: { fontSize: 14, fontWeight: '700', color: '#444' },
 
   // Logout
   logoutBtn: {

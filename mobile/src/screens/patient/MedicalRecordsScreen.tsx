@@ -4,6 +4,7 @@ import {
   ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import {
   getMyPrescriptions, getMyVitals, getMyMedicalRecords, getMyProfile,
   Prescription, Vital, MedicalRecord,
@@ -111,6 +112,7 @@ function RecordCard({ item }: { item: MedicalRecord }) {
 
 // ── Main Screen ──────────────────────────────────────────────────────────────
 export default function MedicalRecordsScreen() {
+  const { t } = useTranslation();
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [vitals, setVitals] = useState<Vital[]>([]);
   const [records, setRecords] = useState<MedicalRecord[]>([]);
@@ -143,17 +145,17 @@ export default function MedicalRecordsScreen() {
 
   const sections = [
     prescriptions.length > 0 ? {
-      key: 'rx', title: 'Prescriptions', icon: 'document-text',
+      key: 'rx', title: t('home.prescriptions'), icon: 'document-text',
       data: prescriptions.slice(0, 10),
       renderItem: ({ item }: any) => <PrescriptionCard item={item} />,
     } : null,
     vitals.length > 0 ? {
-      key: 'vt', title: 'Vitals', icon: 'pulse',
+      key: 'vt', title: t('home.vitals'), icon: 'pulse',
       data: vitals.slice(0, 5),
       renderItem: ({ item }: any) => <VitalsCard item={item} />,
     } : null,
     records.length > 0 ? {
-      key: 'mr', title: 'Medical Records', icon: 'folder-open',
+      key: 'mr', title: t('records.title'), icon: 'folder-open',
       data: records.slice(0, 10),
       renderItem: ({ item }: any) => <RecordCard item={item} />,
     } : null,
@@ -163,7 +165,7 @@ export default function MedicalRecordsScreen() {
     return (
       <View style={s.center}>
         <ActivityIndicator size="large" color={PURPLE} />
-        <Text style={s.loadText}>Loading medical records…</Text>
+        <Text style={s.loadText}>{t('common.loading')}</Text>
       </View>
     );
   }
@@ -172,11 +174,11 @@ export default function MedicalRecordsScreen() {
     return (
       <View style={s.center}>
         <Ionicons name="folder-open-outline" size={56} color="#ccc" />
-        <Text style={s.emptyTitle}>No Records Yet</Text>
+        <Text style={s.emptyTitle}>{t('records.noRecords')}</Text>
         <Text style={s.emptySub}>Your prescriptions, vitals and medical records will appear here</Text>
         {!!error && <Text style={s.errorText}>{error}</Text>}
         <TouchableOpacity style={s.retryBtn} onPress={() => { setLoading(true); load(); }}>
-          <Text style={s.retryText}>Retry</Text>
+          <Text style={s.retryText}>{t('common.retry')}</Text>
         </TouchableOpacity>
       </View>
     );

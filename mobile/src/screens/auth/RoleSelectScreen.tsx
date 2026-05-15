@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'RoleSelect'> };
@@ -81,8 +82,12 @@ const ROLES: Role[] = [
 ];
 
 export default function RoleSelectScreen({ navigation }: Props) {
+  const { t } = useTranslation();
+
   const handleSelect = (role: Role) => {
-    navigation.navigate('Login', { role: role.key, roleLabel: role.label, roleColor: role.color });
+    // Use translated label for the login screen pill
+    const translatedLabel = t(`role.${role.key === 'hospital_admin' ? 'hospital' : role.key}.label` as any, role.label);
+    navigation.navigate('Login', { role: role.key, roleLabel: translatedLabel, roleColor: role.color });
   };
 
   return (
@@ -96,8 +101,8 @@ export default function RoleSelectScreen({ navigation }: Props) {
           style={s.logo}
           resizeMode="contain"
         />
-        <Text style={s.tagline}>Who are you?</Text>
-        <Text style={s.sub}>Select your role to continue</Text>
+        <Text style={s.tagline}>{t('role.select.title')}</Text>
+        <Text style={s.sub}>{t('role.select.sub')}</Text>
       </View>
 
       {/* Role tiles */}
@@ -115,8 +120,12 @@ export default function RoleSelectScreen({ navigation }: Props) {
             <View style={[s.iconCircle, { backgroundColor: role.color + '18' }]}>
               <Ionicons name={role.icon} size={30} color={role.color} />
             </View>
-            <Text style={[s.tileLabel, { color: role.color }]}>{role.label}</Text>
-            <Text style={s.tileSub} numberOfLines={2}>{role.subtitle}</Text>
+            <Text style={[s.tileLabel, { color: role.color }]}>
+              {t(`role.${role.key === 'hospital_admin' ? 'hospital' : role.key}.label` as any, role.label)}
+            </Text>
+            <Text style={s.tileSub} numberOfLines={2}>
+              {t(`role.${role.key === 'hospital_admin' ? 'hospital' : role.key}.sub` as any, role.subtitle)}
+            </Text>
             <View style={[s.tileArrow, { backgroundColor: role.color }]}>
               <Ionicons name="arrow-forward" size={13} color="#fff" />
             </View>

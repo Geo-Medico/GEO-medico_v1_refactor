@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
 
 export default function LoginScreen({ navigation, route }: Props) {
   const { login } = useAuth();
+  const { t } = useTranslation();
   const { role = 'patient', roleLabel = 'Patient', roleColor = '#6a0dad' } = route.params ?? {};
 
   const [email, setEmail]       = useState('');
@@ -33,7 +35,7 @@ export default function LoginScreen({ navigation, route }: Props) {
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
-      setError('Please enter your email and password.');
+      setError(t('login.requiredFields'));
       return;
     }
     setError('');
@@ -58,7 +60,7 @@ export default function LoginScreen({ navigation, route }: Props) {
         {/* Back to role select */}
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color={roleColor} />
-          <Text style={[styles.backTxt, { color: roleColor }]}>Change role</Text>
+          <Text style={[styles.backTxt, { color: roleColor }]}>{t('login.changeRole')}</Text>
         </TouchableOpacity>
 
         {/* Header */}
@@ -72,13 +74,13 @@ export default function LoginScreen({ navigation, route }: Props) {
           <View style={[styles.rolePill, { backgroundColor: roleColor }]}>
             <Text style={styles.rolePillTxt}>{roleLabel}</Text>
           </View>
-          <Text style={styles.tagline}>Sign in to your {roleLabel} account</Text>
+          <Text style={styles.tagline}>{t('login.signInTo', { role: roleLabel })}</Text>
         </View>
 
         {/* Card */}
         <View style={[styles.card, { borderTopColor: roleColor, borderTopWidth: 3 }]}>
-          <Text style={[styles.title, { color: roleColor }]}>Welcome back</Text>
-          <Text style={styles.subtitle}>Enter your registered email and password</Text>
+          <Text style={[styles.title, { color: roleColor }]}>{t('login.welcomeBack')}</Text>
+          <Text style={styles.subtitle}>{t('login.subtitle')}</Text>
 
           {error ? (
             <View style={styles.errorBox}>
@@ -86,10 +88,10 @@ export default function LoginScreen({ navigation, route }: Props) {
             </View>
           ) : null}
 
-          <Text style={styles.label}>Email Address</Text>
+          <Text style={styles.label}>{t('login.email')}</Text>
           <TextInput
             style={styles.input}
-            placeholder="you@example.com"
+            placeholder={t('login.emailPlaceholder')}
             placeholderTextColor="#aaa"
             keyboardType="email-address"
             autoCapitalize="none"
@@ -98,10 +100,10 @@ export default function LoginScreen({ navigation, route }: Props) {
             onChangeText={setEmail}
           />
 
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>{t('login.password')}</Text>
           <TextInput
             style={styles.input}
-            placeholder="Your password"
+            placeholder={t('login.passwordPlaceholder')}
             placeholderTextColor="#aaa"
             secureTextEntry
             value={password}
@@ -117,7 +119,7 @@ export default function LoginScreen({ navigation, route }: Props) {
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.buttonText}>Sign In</Text>
+              <Text style={styles.buttonText}>{t('login.signIn')}</Text>
             )}
           </TouchableOpacity>
         </View>

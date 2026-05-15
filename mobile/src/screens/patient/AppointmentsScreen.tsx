@@ -10,6 +10,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { Appointment, AppointmentStatus, getMyAppointments, getMyProfile } from '../../api/patients';
 import BookAppointmentModal from '../../components/BookAppointmentModal';
 import AppointmentDetailModal from '../../components/AppointmentDetailModal';
@@ -34,11 +35,11 @@ const STATUS_CFG: Partial<Record<AppointmentStatus, { label: string; color: stri
 
 type TabKey = 'upcoming' | 'served' | 'cancelled' | 'all';
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'upcoming',  label: 'Upcoming'  },
-  { key: 'served',    label: 'Served'    },
-  { key: 'cancelled', label: 'Cancelled' },
-  { key: 'all',       label: 'All'       },
+const TABS_KEYS: { key: TabKey }[] = [
+  { key: 'upcoming'  },
+  { key: 'served'    },
+  { key: 'cancelled' },
+  { key: 'all'       },
 ];
 
 const UPCOMING_STATUSES  = ['pending', 'confirmed', 'scheduled', 'proposed'];
@@ -140,6 +141,15 @@ function TableHeader() {
 }
 
 export default function AppointmentsScreen() {
+  const { t } = useTranslation();
+
+  const tabLabel = (key: TabKey): string => {
+    if (key === 'upcoming')  return t('appt.upcoming');
+    if (key === 'served')    return t('appt.served');
+    if (key === 'cancelled') return t('appt.cancelled');
+    return t('appt.all');
+  };
+
   const [all, setAll]                 = useState<Appointment[]>([]);
   const [activeTab, setActiveTab]     = useState<TabKey>('served');
   const [loading, setLoading]         = useState(true);
@@ -177,7 +187,7 @@ export default function AppointmentsScreen() {
     return (
       <View style={s.center}>
         <ActivityIndicator size="large" color={BLUE} />
-        <Text style={s.loadingTxt}>Loading appointments...</Text>
+        <Text style={s.loadingTxt}>{t('common.loading')}</Text>
       </View>
     );
   }
@@ -188,23 +198,23 @@ export default function AppointmentsScreen() {
         <Ionicons name="alert-circle-outline" size={48} color={RED} />
         <Text style={s.errorTxt}>{error}</Text>
         <TouchableOpacity style={s.retryBtn} onPress={load}>
-          <Text style={s.retryTxt}>Retry</Text>
+          <Text style={s.retryTxt}>{t('common.retry')}</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
   const sectionLabel =
-    activeTab === 'upcoming'  ? 'Upcoming appointments' :
-    activeTab === 'served'    ? 'Past / Served appointments' :
-    activeTab === 'cancelled' ? 'Cancelled appointments' :
-    'All appointments';
+    activeTab === 'upcoming'  ? t('appt.upcoming') :
+    activeTab === 'served'    ? t('appt.served') :
+    activeTab === 'cancelled' ? t('appt.cancelled') :
+    t('appt.all');
 
   return (
     <View style={s.screen}>
       <View style={s.pageHeader}>
         <View>
-          <Text style={s.pageTitle}>Appointments</Text>
+          <Text style={s.pageTitle}>{t('nav.appointments')}</Text>
           <Text style={s.pageRole}>Role: patient</Text>
         </View>
         <TouchableOpacity
@@ -213,12 +223,12 @@ export default function AppointmentsScreen() {
           onPress={() => setShowBookModal(true)}
         >
           <Ionicons name="add" size={16} color="#fff" />
-          <Text style={s.bookBtnTxt}>+ BOOK APPOINTMENT</Text>
+          <Text style={s.bookBtnTxt}>{t('appt.bookBtn')}</Text>
         </TouchableOpacity>
       </View>
 
       <View style={s.tabBar}>
-        {TABS.map(tab => {
+        {TABS_KEYS.map(tab => {
           const active = activeTab === tab.key;
           const count  = counts[tab.key];
           return (
@@ -229,7 +239,7 @@ export default function AppointmentsScreen() {
               activeOpacity={0.8}
             >
               <Text style={[s.tabTxt, active && s.tabTxtActive]}>
-                {tab.label} ({count})
+                {tabLabel(tab.key)} ({count})
               </Text>
             </TouchableOpacity>
           );
@@ -243,7 +253,7 @@ export default function AppointmentsScreen() {
       {filtered.length === 0 ? (
         <View style={s.center}>
           <Ionicons name="calendar-outline" size={56} color="#ddd" />
-          <Text style={s.emptyTitle}>No {TABS.find(t => t.key === activeTab)?.label} Appointments</Text>
+          <Text style={s.emptyTitle}>{t('appt.noAppts')}</Text>
         </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator style={{ flex: 1 }}>

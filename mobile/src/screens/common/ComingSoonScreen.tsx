@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 const ROLE_META: Record<string, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
   doctor:        { label: 'Doctor',          color: '#1565c0', icon: 'medkit' },
@@ -14,6 +15,7 @@ const ROLE_META: Record<string, { label: string; color: string; icon: keyof type
 
 export default function ComingSoonScreen() {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
   const role  = user?.role ?? 'unknown';
   const meta  = ROLE_META[role] ?? { label: role, color: '#6a0dad', icon: 'grid' as any };
 
@@ -29,15 +31,15 @@ export default function ComingSoonScreen() {
         <Text style={s.pillTxt}>{meta.label} Portal</Text>
       </View>
 
-      <Text style={s.heading}>Coming Soon</Text>
+      <Text style={s.heading}>{t('comingSoon.heading')}</Text>
       <Text style={s.sub}>
-        The {meta.label} portal is under active development.{'\n'}
+        {t('comingSoon.sub', { role: meta.label })}{'\n'}
         You are logged in as <Text style={{ fontWeight: '800' }}>{user?.firstName} {user?.lastName}</Text>.
       </Text>
 
       <TouchableOpacity style={[s.logoutBtn, { borderColor: meta.color }]} onPress={logout} activeOpacity={0.8}>
         <Ionicons name="log-out-outline" size={17} color={meta.color} />
-        <Text style={[s.logoutTxt, { color: meta.color }]}>Sign Out</Text>
+        <Text style={[s.logoutTxt, { color: meta.color }]}>{t('comingSoon.signOut')}</Text>
       </TouchableOpacity>
 
       <Text style={s.footer}>GeoMedico · Medical SaaS Solutions</Text>

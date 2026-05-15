@@ -7,6 +7,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 import api from '../../api/client';
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -64,6 +65,7 @@ interface Provider {
 // ─── component ────────────────────────────────────────────────────────────────
 export default function EmergencyScreen() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const navigation = useNavigation();
 
   const [step, setStep] = useState(0);
@@ -582,7 +584,7 @@ export default function EmergencyScreen() {
         <View style={s.headerTitleWrap}>
           <Ionicons name="car-sport" size={18} color="#fff" />
           <View style={{ marginLeft: 8 }}>
-            <Text style={s.headerTitle}>Emergency Care Flow</Text>
+            <Text style={s.headerTitle}>{t('emergency.title')}</Text>
             <Text style={s.headerSub}>Book provider + ambulance in one flow</Text>
           </View>
         </View>

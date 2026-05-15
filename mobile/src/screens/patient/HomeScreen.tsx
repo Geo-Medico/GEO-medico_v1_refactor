@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { PatientStackParamList } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 import {
   getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords, getMyLabs,
   getMyCardToken,
@@ -141,6 +142,7 @@ function SectionHdr({ icon, title, color = PURPLE, action, onAction }: {
 // â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function HomeScreen() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const navigation = useNavigation<NativeStackNavigationProp<PatientStackParamList>>();
 
   const [profile,       setProfile]       = useState<PatientProfile | null>(null);
@@ -299,7 +301,7 @@ export default function HomeScreen() {
           )}
           <TouchableOpacity style={s.myCardBtn} onPress={() => setShowMedCard(true)} activeOpacity={0.8}>
             <Ionicons name="card" size={13} color="#fff" />
-            <Text style={s.myCardBtnTxt}>MY CARD</Text>
+            <Text style={s.myCardBtnTxt}>{t('home.myCard')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -320,7 +322,7 @@ export default function HomeScreen() {
           onPress={() => setShowBookModal(true)}
         >
           <Ionicons name="calendar-outline" size={17} color="#fff" />
-          <Text style={s.bookBtnTxt}>Book a new Appointment</Text>
+          <Text style={s.bookBtnTxt}>{t('home.bookAppt')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -423,7 +425,7 @@ export default function HomeScreen() {
         {/* Upcoming */}
         {upcoming.length > 0 && (
           <>
-            <Text style={[s.upcomingLabel, { marginTop: 14 }]}>Upcoming</Text>
+            <Text style={[s.upcomingLabel, { marginTop: 14 }]}>{t('home.upcoming')}</Text>
             {upcoming.map(a => <ApptRow key={a.id} a={a} />)}
           </>
         )}
