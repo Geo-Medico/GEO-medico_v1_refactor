@@ -245,7 +245,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* -- Action buttons -- */
+      {/* -- Action buttons -- */}
       <View style={s.actionRow}>
         <TouchableOpacity
           style={s.emergencyBtn}
