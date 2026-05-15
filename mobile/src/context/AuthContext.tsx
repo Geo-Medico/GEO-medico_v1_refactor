@@ -20,7 +20,7 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   /** Step 1: submit email + password. Returns whether MFA is required. */
-  login: (email: string, password: string) => Promise<{ mfaRequired?: boolean; error?: string }>;
+  login: (email: string, password: string, role?: string) => Promise<{ mfaRequired?: boolean; error?: string }>;
   /** Step 2: verify OTP code sent to phone/email */
   confirmOtp: (otp: string) => Promise<{ error?: string }>;
   logout: () => void;
@@ -59,9 +59,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // ── Step 1: email + password ─────────────────────────────────────────────
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, role = 'patient') => {
       try {
-        const res = await loginWithPassword(email, password, 'patient');
+        const res = await loginWithPassword(email, password, role);
         if (res.mfaRequired && res.mfaToken) {
           setState((s) => ({
             ...s,
