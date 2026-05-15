@@ -79,18 +79,22 @@ function fmtDateTime(dateStr: string): string {
 }
 
 function StatusBadge({ status }: { status: AppointmentStatus }) {
+  const { t } = useTranslation();
   const cfg = STATUS_CFG[status] ?? { label: status, color: GRAY, bg: '#f5f5f5' };
+  const label = t(`status.${status}` as any, cfg.label);
   return (
     <View style={[s.badge, { backgroundColor: cfg.bg }]}>
-      <Text style={[s.badgeTxt, { color: cfg.color }]}>{cfg.label}</Text>
+      <Text style={[s.badgeTxt, { color: cfg.color }]}>{label}</Text>
     </View>
   );
 }
 
 function ApptRow({ item, onPress }: { item: Appointment; onPress: () => void }) {
+  const { t } = useTranslation();
   const ref      = fmtRef(item);
   const dateTime = fmtDateTime(item.appointment_date);
-  const type     = item.type ?? 'consultation';
+  const rawType  = item.type ?? 'consultation';
+  const type     = t(`apptType.${rawType}` as any, rawType);
   const provider = item.doctor_name ?? 'TBD';
   const dept     = item.department_name ?? '';
   const reason   = item.reason ?? '--';
