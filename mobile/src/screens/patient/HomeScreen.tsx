@@ -1,67 +1,152 @@
-import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Linking, Alert,
+  ActivityIndicator, RefreshControl, Linking, Alert, Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../../context/AuthContext';
 import {
-  getMyProfile, getMyAppointments, getMyPrescriptions,
-  PatientProfile, Appointment, Prescription,
+  getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals,
+  PatientProfile, Appointment, Prescription, Vital,
 } from '../../api/patients';
 
 const PURPLE = '#6a0dad';
+const BLUE   = '#1565c0';
+const GREEN  = '#2e7d32';
+const RED    = '#c62828';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAYS_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
 function fmtDate(raw?: string) {
   if (!raw) return '';
   const parts = raw.split('T')[0].split('-').map(Number);
+  if (parts.length < 3) return raw;
   return `${String(parts[2]).padStart(2,'0')} ${MONTHS[parts[1]-1]} ${parts[0]}`;
 }
 
-function timeFromDate(raw?: string) {
+function timeStr(raw?: string) {
   if (!raw) return '';
   const d = new Date(raw);
   if (isNaN(d.getTime())) return '';
   return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
+// â”€â”€ Health score from most-recent vitals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function calcHealthScore(v: Vital | null): number {
+  if (!v) return 0;
+  let ok = 0, total = 0;
+  if (v.hr)   { total++; if (v.hr >= 60 && v.hr <= 100) ok++; }
+  if (v.spo2) { total++; if (v.spo2 >= 95) ok++; }
+  if (v.temp) { total++; if (v.temp >= 36.5 && v.temp <= 37.5) ok++; }
+  if (v.bp) {
+    const [sys, dia] = v.bp.replace(/[^0-9/]/g, '').split('/').map(Number);
+    if (sys && dia) { total++; if (sys >= 90 && sys <= 130 && dia >= 60 && dia <= 85) ok++; }
+  }
+  if (v.weight && v.height && v.height > 0) {
+    const bmi = v.weight / Math.pow(v.height / 100, 2);
+    total++; if (bmi >= 18.5 && bmi <= 24.9) ok++;
+  }
+  return total === 0 ? 0 : Math.round((ok / total) * 100);
+}
+
+// â”€â”€ BMI calc â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function calcBMI(v: Vital | null): string {
+  if (!v || !v.weight || !v.height || v.height === 0) return 'â€”';
+  return (v.weight / Math.pow(v.height / 100, 2)).toFixed(1);
+}
+
 const STATUS_COLOR: Record<string, string> = {
-  pending: '#f57c00', confirmed: '#2e7d32', completed: '#1565c0',
-  cancelled: '#c62828', no_show: '#6d4c41',
+  pending: '#f57c00', confirmed: GREEN, completed: BLUE,
+  cancelled: RED, no_show: '#6d4c41', served: GREEN,
 };
 const STATUS_BG: Record<string, string> = {
   pending: '#fff3e0', confirmed: '#e8f5e9', completed: '#e3f2fd',
-  cancelled: '#ffebee', no_show: '#efebe9',
+  cancelled: '#ffebee', no_show: '#efebe9', served: '#e8f5e9',
 };
 
+// â”€â”€ Week strip helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function getWeekDays(anchor: Date): Date[] {
+  const dow = anchor.getDay(); // 0=Sun
+  const monday = new Date(anchor);
+  monday.setDate(anchor.getDate() - ((dow + 6) % 7)); // Mon of this week
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return d;
+  });
+}
+
+function sameDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+}
+
+// â”€â”€ Vitals grid card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function VitalCard({ icon, color, bg, label, value, unit }: {
+  icon: string; color: string; bg: string;
+  label: string; value: string; unit: string;
+}) {
+  return (
+    <View style={[vs.card, { backgroundColor: bg }]}>
+      <View style={[vs.iconBox, { backgroundColor: color + '22' }]}>
+        <Ionicons name={icon as any} size={18} color={color} />
+      </View>
+      <Text style={vs.label}>{label}</Text>
+      <Text style={[vs.value, { color }]}>{value}</Text>
+      <Text style={vs.unit}>{unit}</Text>
+    </View>
+  );
+}
+const vs = StyleSheet.create({
+  card:    { flex: 1, minWidth: '30%', borderRadius: 12, padding: 10, alignItems: 'center', gap: 4, elevation: 1, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  iconBox: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  label:   { fontSize: 10, color: '#888', fontWeight: '600', textAlign: 'center' },
+  value:   { fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  unit:    { fontSize: 9, color: '#aaa', textAlign: 'center' },
+});
+
+// â”€â”€ Section header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function SectionHdr({ icon, title, color = PURPLE, action, onAction }: {
+  icon: string; title: string; color?: string;
+  action?: string; onAction?: () => void;
+}) {
+  return (
+    <View style={s.secHdr}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Ionicons name={icon as any} size={15} color={color} />
+        <Text style={[s.secTitle, { color }]}>{title}</Text>
+      </View>
+      {action && onAction && (
+        <TouchableOpacity onPress={onAction}>
+          <Text style={[s.secAction, { color }]}>{action} â†’</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+// â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function HomeScreen() {
-  const [profile, setProfile] = useState<PatientProfile | null>(null);
-  const [upcoming, setUpcoming] = useState<Appointment[]>([]);
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { user } = useAuth();
+
+  const [profile,       setProfile]       = useState<PatientProfile | null>(null);
+  const [appointments,  setAppointments]  = useState<Appointment[]>([]);
+  const [vitals,        setVitals]        = useState<Vital[]>([]);
+  const [loading,       setLoading]       = useState(true);
+  const [refreshing,    setRefreshing]    = useState(false);
+  const [selDay,        setSelDay]        = useState(new Date());
 
   const load = useCallback(async () => {
     try {
       const p = await getMyProfile().catch(() => null);
       setProfile(p);
-
-      const [appts, rxs] = await Promise.allSettled([
+      const [appts, vit] = await Promise.allSettled([
         getMyAppointments(p?.id),
-        getMyPrescriptions(p?.id),
+        getMyVitals(p?.id),
       ]);
-
-      if (appts.status === 'fulfilled') {
-        const now = Date.now();
-        const future = appts.value
-          .filter(a => new Date(a.appointment_date).getTime() >= now - 86400000)
-          .sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime())
-          .slice(0, 3);
-        setUpcoming(future);
-      }
-      if (rxs.status === 'fulfilled') {
-        setPrescriptions(rxs.value.slice(0, 3));
-      }
+      if (appts.status === 'fulfilled') setAppointments(appts.value);
+      if (vit.status  === 'fulfilled') setVitals(vit.value);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -69,6 +154,51 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const now      = new Date();
+  const weekDays = useMemo(() => getWeekDays(now), []);
+  const latest   = vitals.length > 0
+    ? vitals.sort((a, b) => new Date(b.visit_date ?? b.created_at ?? '').getTime()
+                          - new Date(a.visit_date ?? a.created_at ?? '').getTime())[0]
+    : null;
+  const healthScore = calcHealthScore(latest);
+
+  // Appointments for the selected day
+  const dayAppts = useMemo(
+    () => appointments.filter(a => sameDay(new Date(a.appointment_date), selDay)),
+    [appointments, selDay],
+  );
+
+  // Upcoming (from now)
+  const upcoming = useMemo(
+    () => appointments
+      .filter(a => ['pending','confirmed'].includes(a.status) && new Date(a.appointment_date).getTime() >= Date.now() - 86400000)
+      .sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime())
+      .slice(0, 5),
+    [appointments],
+  );
+
+  // Past/recent notifications
+  const recentActivity = useMemo(
+    () => appointments
+      .filter(a => ['completed','no_show','cancelled'].includes(a.status))
+      .sort((a, b) => new Date(b.appointment_date).getTime() - new Date(a.appointment_date).getTime())
+      .slice(0, 5),
+    [appointments],
+  );
+
+  // Days in the week that have appointments
+  const daysWithAppts = useMemo(
+    () => new Set(appointments.map(a => new Date(a.appointment_date).toDateString())),
+    [appointments],
+  );
+
+  const fullName = profile
+    ? `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim()
+    : user?.firstName ?? 'Patient';
+  const initials = fullName.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase() || 'P';
+  const avatarUri = profile?.avatarUrl ?? profile?.avatar ?? (user as any)?.avatarUrl;
+  const lastVisit = latest?.visit_date ? fmtDate(latest.visit_date) : (latest?.created_at ? fmtDate(latest.created_at) : null);
 
   if (loading) {
     return (
@@ -78,269 +208,359 @@ export default function HomeScreen() {
     );
   }
 
-  const firstName = profile?.firstName || 'Patient';
-  const initials = [profile?.firstName?.[0], profile?.lastName?.[0]].filter(Boolean).join('').toUpperCase() || 'P';
-  const bloodGroup = profile?.bloodGroup;
-
   return (
     <ScrollView
-      style={s.container}
+      style={s.scroll}
       contentContainerStyle={s.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={PURPLE} />}
+      showsVerticalScrollIndicator={false}
     >
-      {/* ── Hero banner ─────────────────────────────────────────── */}
-      <View style={s.hero}>
-        <View style={s.heroRow}>
-          <View style={s.avatar}>
-            <Text style={s.avatarText}>{initials}</Text>
+
+      {/* â”€â”€ Profile banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      <View style={s.banner}>
+        <View style={s.bannerLeft}>
+          {avatarUri
+            ? <Image source={{ uri: avatarUri }} style={s.avatarImg} />
+            : <View style={s.avatarCircle}><Text style={s.avatarTxt}>{initials}</Text></View>
+          }
+          <View style={{ flex: 1 }}>
+            <Text style={s.bannerName}>{fullName}</Text>
+            <Text style={s.patientId}>Patient ID #{profile?.patientId ?? profile?.id ?? 'â€”'}</Text>
+            <View style={s.patientBadge}><Text style={s.patientBadgeTxt}>Patient</Text></View>
           </View>
-          <View style={s.heroText}>
-            <Text style={s.greeting}>Hello,</Text>
-            <Text style={s.heroName}>{firstName}</Text>
-          </View>
-          {!!bloodGroup && (
+        </View>
+        <View style={s.bannerRight}>
+          {profile?.bloodGroup && (
             <View style={s.bloodBadge}>
-              <Text style={s.bloodText}>{bloodGroup.toUpperCase()}</Text>
+              <Ionicons name="water" size={12} color={RED} />
+              <Text style={s.bloodTxt}>{profile.bloodGroup.toUpperCase()}</Text>
+            </View>
+          )}
+          {profile?.abhaNumber && (
+            <View style={s.abhaBadge}>
+              <Ionicons name="shield-checkmark" size={12} color={GREEN} />
+              <Text style={s.abhaTxt}>ABHA</Text>
             </View>
           )}
         </View>
-        {profile?.abhaNumber && (
-          <View style={s.abhaBanner}>
-            <Ionicons name="shield-checkmark" size={14} color="#2e7d32" />
-            <Text style={s.abhaText}>ABHA: {profile.abhaNumber}</Text>
-          </View>
-        )}
       </View>
 
-      {/* ── Emergency actions ──────────────────────────────────── */}
+      {/* â”€â”€ Action buttons â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      <View style={s.actionRow}>
+        <TouchableOpacity style={s.actionBtn} activeOpacity={0.85}
+          onPress={() => Alert.alert('Book Appointment', 'Please use the Appointments tab to book.')}>
+          <Ionicons name="calendar-outline" size={18} color={PURPLE} />
+          <Text style={s.actionBtnTxt}>Book Appointment</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[s.actionBtn, { borderColor: BLUE }]} activeOpacity={0.85}
+          onPress={() => Alert.alert('My ID Card', profile?.abhaNumber ? `ABHA: ${profile.abhaNumber}` : 'No ABHA card linked yet.')}>
+          <Ionicons name="card-outline" size={18} color={BLUE} />
+          <Text style={[s.actionBtnTxt, { color: BLUE }]}>My ID Card</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* â”€â”€ Emergency â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <View style={s.emergencyCard}>
-        <View style={s.emergencyHeader}>
-          <Ionicons name="warning" size={18} color="#c62828" />
-          <Text style={s.emergencyTitle}>Emergency</Text>
+        <View style={s.emergencyRow}>
+          <Ionicons name="warning" size={16} color={RED} />
+          <Text style={s.emergencyTitle}>Emergency & Ambulance</Text>
         </View>
         <View style={s.emergencyBtns}>
-          <TouchableOpacity
-            style={s.ambulanceBtn}
-            activeOpacity={0.8}
-            onPress={() => Linking.openURL('tel:102')}
-          >
-            <Ionicons name="car-sport" size={18} color="#fff" />
-            <Text style={s.ambulanceBtnText}>Call Ambulance (102)</Text>
+          <TouchableOpacity style={s.ambulanceBtn} activeOpacity={0.85} onPress={() => Linking.openURL('tel:102')}>
+            <Ionicons name="car-sport" size={16} color="#fff" />
+            <Text style={s.ambulanceTxt}>ðŸš‘ Call 102</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={s.emergencyApptBtn}
-            activeOpacity={0.8}
-            onPress={() => Alert.alert('Emergency Appointment', 'Please call your hospital or visit the nearest emergency department for urgent care.')}
-          >
-            <Ionicons name="medkit" size={18} color="#c62828" />
-            <Text style={s.emergencyApptBtnText}>Emergency Appointment</Text>
+          <TouchableOpacity style={s.erApptBtn} activeOpacity={0.85}
+            onPress={() => Alert.alert('Emergency Appointment', 'Please visit the nearest emergency department or call your hospital directly.')}>
+            <Ionicons name="medkit-outline" size={16} color={RED} />
+            <Text style={s.erApptTxt}>Emergency Appt</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* ── Quick stats ──────────────────────────────────────────── */}
-      <View style={s.statsRow}>
-        <View style={[s.statCard, { backgroundColor: '#f3e8ff' }]}>
-          <Ionicons name="calendar" size={22} color={PURPLE} />
-          <Text style={s.statNum}>{upcoming.length}</Text>
-          <Text style={s.statLabel}>Upcoming</Text>
-        </View>
-        <View style={[s.statCard, { backgroundColor: '#e8f5e9' }]}>
-          <Ionicons name="document-text" size={22} color="#2e7d32" />
-          <Text style={[s.statNum, { color: '#2e7d32' }]}>{prescriptions.length}</Text>
-          <Text style={s.statLabel}>Prescriptions</Text>
-        </View>
-        <View style={[s.statCard, { backgroundColor: '#e3f2fd' }]}>
-          <Ionicons name="shield-checkmark" size={22} color="#1565c0" />
-          <Text style={[s.statNum, { color: '#1565c0' }]}>{profile?.abhaNumber ? '✓' : '—'}</Text>
-          <Text style={s.statLabel}>ABHA</Text>
-        </View>
-      </View>
-
-      {/* ── Upcoming appointments ────────────────────────────────── */}
+      {/* â”€â”€ Health Records (vitals grid) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <View style={s.section}>
-        <View style={s.sectionHeader}>
-          <Ionicons name="calendar-outline" size={16} color={PURPLE} />
-          <Text style={s.sectionTitle}>UPCOMING APPOINTMENTS</Text>
+        <SectionHdr icon="pulse" title="Health Records" />
+        <View style={s.vitalsGrid}>
+          <VitalCard icon="heart" color={RED} bg="#fff0f0" label="Heart Rate"
+            value={latest?.hr != null ? String(latest.hr) : 'â€”'} unit="Bpm" />
+          <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
+            value={latest?.temp != null ? String(latest.temp) : 'â€”'} unit="Â°C" />
+          <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
+            value="â€”" unit="mg/dL" />
         </View>
-        {upcoming.length === 0 ? (
-          <View style={s.emptyCard}>
-            <Ionicons name="calendar-outline" size={32} color="#ccc" />
-            <Text style={s.emptyText}>No upcoming appointments</Text>
+        <View style={[s.vitalsGrid, { marginTop: 8 }]}>
+          <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"
+            value={latest?.spo2 != null ? String(latest.spo2) : 'â€”'} unit="%" />
+          <VitalCard icon="fitness" color={PURPLE} bg="#f5f0ff" label="Blood Pressure"
+            value={latest?.bp ? latest.bp.replace(/\s?mmHg/i,'') : 'â€”'} unit="mmHg" />
+          <VitalCard icon="body" color={GREEN} bg="#f0faf0" label="BMI"
+            value={calcBMI(latest)} unit="kg/mÂ²" />
+        </View>
+      </View>
+
+      {/* â”€â”€ Overall Health Report â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {latest && (
+        <View style={s.healthCard}>
+          <View style={s.healthScoreBox}>
+            <View style={[s.healthRing, { borderColor: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
+              <Text style={[s.healthPct, { color: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
+                {healthScore}%
+              </Text>
+            </View>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.healthTitle}>Overall Report</Text>
+            {lastVisit && <Text style={s.healthSub}>Last visit: {lastVisit}</Text>}
+            <Text style={[s.healthStatus, { color: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
+              Your health is {healthScore}% {healthScore >= 70 ? 'Normal' : healthScore >= 40 ? 'Fair' : 'Needs Attention'}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* â”€â”€ Appointments calendar strip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      <View style={s.section}>
+        <SectionHdr icon="calendar" title="Appointments" />
+
+        {/* Week strip */}
+        <View style={s.weekStrip}>
+          {weekDays.map(day => {
+            const isToday   = sameDay(day, now);
+            const isSelected = sameDay(day, selDay);
+            const hasDot    = daysWithAppts.has(day.toDateString());
+            return (
+              <TouchableOpacity
+                key={day.toISOString()}
+                style={[s.weekDay, isSelected && s.weekDayActive]}
+                onPress={() => setSelDay(day)}
+                activeOpacity={0.7}
+              >
+                <Text style={[s.weekDayLabel, isSelected && s.weekDayLabelActive]}>
+                  {DAYS_SHORT[day.getDay()]}
+                </Text>
+                <Text style={[s.weekDayNum, isSelected && s.weekDayNumActive, isToday && !isSelected && { color: PURPLE }]}>
+                  {day.getDate()}
+                </Text>
+                {hasDot && <View style={[s.weekDot, isSelected && { backgroundColor: '#fff' }]} />}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Selected day appointments */}
+        <View style={s.secRow}>
+          <Text style={s.upcomingLabel}>
+            {sameDay(selDay, now) ? 'Today' : `${DAYS_SHORT[selDay.getDay()]} ${selDay.getDate()} ${MONTHS[selDay.getMonth()]}`}
+          </Text>
+        </View>
+        {dayAppts.length === 0 ? (
+          <View style={s.emptySmall}>
+            <Text style={s.emptySmallTxt}>No appointments this day</Text>
           </View>
         ) : (
-          upcoming.map(appt => {
-            const d = new Date(appt.appointment_date);
-            const valid = !isNaN(d.getTime());
-            const status = appt.status || 'pending';
+          dayAppts.map(a => <ApptRow key={a.id} a={a} />)
+        )}
+
+        {/* Upcoming */}
+        {upcoming.length > 0 && (
+          <>
+            <Text style={[s.upcomingLabel, { marginTop: 14 }]}>Upcoming</Text>
+            {upcoming.map(a => <ApptRow key={a.id} a={a} />)}
+          </>
+        )}
+      </View>
+
+      {/* â”€â”€ Notifications / Recent Activity â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {recentActivity.length > 0 && (
+        <View style={s.section}>
+          <SectionHdr icon="notifications-outline" title="Recent Activity" />
+          {recentActivity.map(a => {
+            const color = STATUS_COLOR[a.status] ?? '#888';
+            const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
             return (
-              <View key={appt.id} style={s.apptCard}>
-                <View style={[s.apptDateBox, { backgroundColor: PURPLE + '18' }]}>
-                  <Text style={s.apptDay}>{valid ? d.getDate() : '—'}</Text>
-                  <Text style={s.apptMon}>{valid ? MONTHS[d.getMonth()] : ''}</Text>
-                </View>
-                <View style={s.apptBody}>
-                  <Text style={s.apptDoctor}>{appt.doctor_name || 'Doctor TBD'}</Text>
-                  {!!appt.department_name && (
-                    <Text style={s.apptDept}>{appt.department_name}</Text>
-                  )}
-                  {!!appt.hospital_name && (
-                    <View style={s.apptRow}>
-                      <Ionicons name="business-outline" size={11} color="#999" />
-                      <Text style={s.apptHosp}> {appt.hospital_name}</Text>
-                    </View>
-                  )}
-                  {valid && (
-                    <View style={s.apptRow}>
-                      <Ionicons name="time-outline" size={11} color="#999" />
-                      <Text style={s.apptTime}> {timeFromDate(appt.appointment_date)}</Text>
-                    </View>
-                  )}
-                </View>
-                <View style={[s.statusBadge, { backgroundColor: STATUS_BG[status] ?? '#f5f5f5', borderColor: STATUS_COLOR[status] ?? '#999' }]}>
-                  <Text style={[s.statusText, { color: STATUS_COLOR[status] ?? '#555' }]}>
-                    {status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
+              <View key={a.id} style={s.notifRow}>
+                <View style={[s.notifDot, { backgroundColor: color }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.notifText}>
+                    Appointment with {a.doctor_name || 'Doctor'}
+                  </Text>
+                  <Text style={s.notifSub}>
+                    {fmtDate(a.appointment_date)}  Â·  {a.status.replace('_', '-')}
                   </Text>
                 </View>
+                <View style={[s.notifBadge, { backgroundColor: bg, borderColor: color }]}>
+                  <Text style={[s.notifBadgeTxt, { color }]}>{a.status.replace('_', '-')}</Text>
+                </View>
               </View>
             );
-          })
-        )}
-      </View>
-
-      {/* ── Recent prescriptions ─────────────────────────────────── */}
-      <View style={s.section}>
-        <View style={s.sectionHeader}>
-          <Ionicons name="document-text-outline" size={16} color="#2e7d32" />
-          <Text style={[s.sectionTitle, { color: '#2e7d32' }]}>RECENT PRESCRIPTIONS</Text>
+          })}
         </View>
-        {prescriptions.length === 0 ? (
-          <View style={s.emptyCard}>
-            <Ionicons name="document-text-outline" size={32} color="#ccc" />
-            <Text style={s.emptyText}>No prescriptions on record</Text>
-          </View>
-        ) : (
-          prescriptions.map(rx => {
-            const preview = rx.prescription_text
-              ? rx.prescription_text.substring(0, 80) + (rx.prescription_text.length > 80 ? '...' : '')
-              : rx.ai_meds || 'Prescription';
-            return (
-              <View key={rx.id} style={s.rxCard}>
-                <View style={s.rxIcon}>
-                  <Ionicons name="document-text" size={20} color="#2e7d32" />
-                </View>
-                <View style={s.rxBody}>
-                  <Text style={s.rxText} numberOfLines={2}>{preview}</Text>
-                  <Text style={s.rxDate}>{fmtDate(rx.visit_date || rx.created_at)}</Text>
-                </View>
-              </View>
-            );
-          })
-        )}
-      </View>
+      )}
 
-      {/* ── Personal info summary ────────────────────────────────── */}
+      {/* â”€â”€ Personal Information â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {profile && (
         <View style={s.section}>
-          <View style={s.sectionHeader}>
-            <Ionicons name="person-outline" size={16} color="#1565c0" />
-            <Text style={[s.sectionTitle, { color: '#1565c0' }]}>PERSONAL INFORMATION</Text>
-          </View>
+          <SectionHdr icon="person-outline" title="Personal Information" color={BLUE} />
           <View style={s.infoCard}>
-            {profile.email && <InfoRow icon="mail-outline" label="Email" value={profile.email} />}
-            {profile.dateOfBirth && <InfoRow icon="calendar-outline" label="Date of Birth" value={fmtDate(profile.dateOfBirth)} />}
-            {profile.gender && <InfoRow icon="person-outline" label="Gender" value={profile.gender} />}
-            {profile.bloodGroup && <InfoRow icon="water-outline" label="Blood Group" value={profile.bloodGroup.toUpperCase()} />}
-            {profile.phone && <InfoRow icon="call-outline" label="Phone" value={profile.phone} />}
+            <PIRow icon="mail-outline"      label="Email"        value={profile.email ?? (user as any)?.email} />
+            <PIRow icon="call-outline"      label="Phone"        value={profile.phone ?? profile.phoneNumber} />
+            <PIRow icon="calendar-outline"  label="Date of Birth" value={profile.dateOfBirth ? fmtDate(profile.dateOfBirth) : undefined} />
+            <PIRow icon="person-outline"    label="Gender"       value={profile.gender} />
+            <PIRow icon="water-outline"     label="Blood Group"  value={profile.bloodGroup} />
             {(profile.city || profile.state) && (
-              <InfoRow icon="location-outline" label="Location" value={[profile.city, profile.state].filter(Boolean).join(', ')} />
+              <PIRow icon="location-outline" label="Location"
+                value={[profile.city, profile.state].filter(Boolean).join(', ')} />
             )}
           </View>
         </View>
       )}
 
-      <View style={{ height: 24 }} />
+      <View style={{ height: 28 }} />
     </ScrollView>
   );
 }
 
-function InfoRow({ icon, label, value }: { icon: string; label: string; value: string }) {
+// â”€â”€ Appointment row component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function ApptRow({ a }: { a: Appointment }) {
+  const d = new Date(a.appointment_date);
+  const valid = !isNaN(d.getTime());
+  const color = STATUS_COLOR[a.status] ?? '#888';
+  const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
   return (
-    <View style={s.infoRow}>
-      <Ionicons name={icon as any} size={14} color="#999" style={{ width: 18 }} />
-      <Text style={s.infoLabel}>{label}</Text>
-      <Text style={s.infoValue}>{value}</Text>
+    <View style={s.apptCard}>
+      <View style={[s.apptDateBox, { backgroundColor: PURPLE + '15' }]}>
+        <Text style={s.apptDay}>{valid ? d.getDate() : 'â€”'}</Text>
+        <Text style={s.apptMon}>{valid ? MONTHS[d.getMonth()] : ''}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.apptDoctor}>{a.doctor_name || 'Doctor TBD'}</Text>
+        {!!a.department_name && <Text style={s.apptDept}>{a.department_name}</Text>}
+        {!!a.hospital_name && (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="business-outline" size={11} color="#999" />
+            <Text style={s.apptSub}> {a.hospital_name}</Text>
+          </View>
+        )}
+        {valid && (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="time-outline" size={11} color="#999" />
+            <Text style={s.apptSub}> {timeStr(a.appointment_date)}</Text>
+          </View>
+        )}
+      </View>
+      <View style={[s.statusPill, { backgroundColor: bg, borderColor: color }]}>
+        <Text style={[s.statusTxt, { color }]}>{a.status.replace('_',' ')}</Text>
+      </View>
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: '#f5f5f5' },
-  content:      { padding: 16 },
-  center:       { flex: 1, alignItems: 'center', justifyContent: 'center' },
+// â”€â”€ Personal info row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function PIRow({ icon, label, value }: { icon: string; label: string; value?: string | null }) {
+  if (!value) return null;
+  return (
+    <View style={s.piRow}>
+      <Ionicons name={icon as any} size={14} color="#bbb" style={{ width: 18 }} />
+      <Text style={s.piLabel}>{label}</Text>
+      <Text style={s.piValue}>{value}</Text>
+    </View>
+  );
+}
 
-  // Hero
-  hero:         { backgroundColor: PURPLE, borderRadius: 16, padding: 18, marginBottom: 16 },
-  heroRow:      { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar:       { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' },
-  avatarText:   { color: '#fff', fontSize: 18, fontWeight: '800' },
-  heroText:     { flex: 1 },
-  greeting:     { color: 'rgba(255,255,255,0.75)', fontSize: 13 },
-  heroName:     { color: '#fff', fontSize: 20, fontWeight: '800' },
-  bloodBadge:   { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
-  bloodText:    { color: '#fff', fontWeight: '700', fontSize: 12 },
-  abhaBanner:   { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, backgroundColor: '#e8f5e9', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  abhaText:     { fontSize: 12, color: '#2e7d32', fontWeight: '600' },
+// â”€â”€ Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const s = StyleSheet.create({
+  scroll:   { flex: 1, backgroundColor: '#f0f0f5' },
+  content:  { paddingBottom: 32 },
+  center:   { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  // Banner
+  banner:        { backgroundColor: PURPLE, paddingTop: 20, paddingBottom: 20, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  bannerLeft:    { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  avatarCircle:  { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)' },
+  avatarImg:     { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)' },
+  avatarTxt:     { color: '#fff', fontSize: 22, fontWeight: '800' },
+  bannerName:    { color: '#fff', fontSize: 17, fontWeight: '800' },
+  patientId:     { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
+  patientBadge:  { marginTop: 5, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+  patientBadgeTxt: { color: '#fff', fontSize: 11, fontWeight: '600' },
+  bannerRight:   { alignItems: 'flex-end', gap: 6 },
+  bloodBadge:    { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+  bloodTxt:      { color: '#fff', fontSize: 12, fontWeight: '700' },
+  abhaBadge:     { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#e8f5e9', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  abhaTxt:       { color: GREEN, fontSize: 11, fontWeight: '700' },
+
+  // Action row
+  actionRow:    { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginTop: 14, marginBottom: 4 },
+  actionBtn:    { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#fff', borderRadius: 10, paddingVertical: 12, borderWidth: 1.5, borderColor: PURPLE, elevation: 1, shadowColor: PURPLE, shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  actionBtnTxt: { color: PURPLE, fontWeight: '700', fontSize: 13 },
 
   // Emergency
-  emergencyCard:     { backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: '#ffcdd2', elevation: 2, shadowColor: '#c62828', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
-  emergencyHeader:   { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  emergencyTitle:    { fontSize: 14, fontWeight: '800', color: '#c62828', textTransform: 'uppercase', letterSpacing: 0.5 },
-  emergencyBtns:     { flexDirection: 'row', gap: 10 },
-  ambulanceBtn:      { flex: 1, backgroundColor: '#c62828', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  ambulanceBtnText:  { color: '#fff', fontWeight: '800', fontSize: 13, textAlign: 'center' },
-  emergencyApptBtn:  { flex: 1, backgroundColor: '#fff', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 2, borderColor: '#c62828' },
-  emergencyApptBtnText: { color: '#c62828', fontWeight: '800', fontSize: 13, textAlign: 'center' },
+  emergencyCard:  { marginHorizontal: 16, marginTop: 12, backgroundColor: '#fff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#ffcdd2', elevation: 2, shadowColor: RED, shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  emergencyRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  emergencyTitle: { fontSize: 13, fontWeight: '800', color: RED, textTransform: 'uppercase', letterSpacing: 0.5 },
+  emergencyBtns:  { flexDirection: 'row', gap: 10 },
+  ambulanceBtn:   { flex: 1, backgroundColor: RED, borderRadius: 10, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  ambulanceTxt:   { color: '#fff', fontWeight: '800', fontSize: 13 },
+  erApptBtn:      { flex: 1, backgroundColor: '#fff', borderRadius: 10, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 2, borderColor: RED },
+  erApptTxt:      { color: RED, fontWeight: '800', fontSize: 13 },
 
-  // Stats
-  statsRow:     { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  statCard:     { flex: 1, borderRadius: 12, padding: 14, alignItems: 'center', gap: 4 },
-  statNum:      { fontSize: 22, fontWeight: '800', color: PURPLE },
-  statLabel:    { fontSize: 11, color: '#888', textAlign: 'center' },
+  // Section wrapper
+  section:   { marginHorizontal: 16, marginTop: 16 },
+  secHdr:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  secTitle:  { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  secAction: { fontSize: 12, fontWeight: '600' },
+  secRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  upcomingLabel: { fontSize: 13, fontWeight: '700', color: '#444' },
 
-  // Section
-  section:      { marginBottom: 16 },
-  sectionHeader:{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  sectionTitle: { fontSize: 12, fontWeight: '700', color: PURPLE, letterSpacing: 0.5 },
+  // Vitals grid
+  vitalsGrid: { flexDirection: 'row', gap: 8 },
 
-  // Empty state
-  emptyCard:    { backgroundColor: '#fff', borderRadius: 12, padding: 24, alignItems: 'center', gap: 8 },
-  emptyText:    { color: '#bbb', fontSize: 13 },
+  // Health report
+  healthCard:     { marginHorizontal: 16, marginTop: 14, backgroundColor: '#fff', borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14, elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  healthScoreBox: { alignItems: 'center', justifyContent: 'center' },
+  healthRing:     { width: 72, height: 72, borderRadius: 36, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
+  healthPct:      { fontSize: 18, fontWeight: '900' },
+  healthTitle:    { fontSize: 14, fontWeight: '800', color: '#222' },
+  healthSub:      { fontSize: 11, color: '#aaa', marginTop: 2 },
+  healthStatus:   { fontSize: 12, fontWeight: '600', marginTop: 4 },
+
+  // Week strip
+  weekStrip:        { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 12, padding: 8, gap: 2, justifyContent: 'space-between', elevation: 1, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, marginBottom: 12 },
+  weekDay:          { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 8 },
+  weekDayActive:    { backgroundColor: PURPLE },
+  weekDayLabel:     { fontSize: 10, fontWeight: '600', color: '#aaa' },
+  weekDayLabelActive:{ color: 'rgba(255,255,255,0.8)' },
+  weekDayNum:       { fontSize: 15, fontWeight: '800', color: '#333', marginTop: 2 },
+  weekDayNumActive: { color: '#fff' },
+  weekDot:          { width: 5, height: 5, borderRadius: 3, backgroundColor: PURPLE, marginTop: 3 },
 
   // Appointment card
-  apptCard:     { backgroundColor: '#fff', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 8, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  apptDateBox:  { width: 42, borderRadius: 8, alignItems: 'center', paddingVertical: 6 },
-  apptDay:      { fontSize: 18, fontWeight: '800', color: PURPLE },
-  apptMon:      { fontSize: 10, fontWeight: '600', color: PURPLE },
-  apptBody:     { flex: 1, gap: 2 },
-  apptDoctor:   { fontSize: 14, fontWeight: '700', color: '#222' },
-  apptDept:     { fontSize: 12, color: PURPLE },
-  apptRow:      { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
-  apptHosp:     { fontSize: 11, color: '#999' },
-  apptTime:     { fontSize: 11, color: '#999' },
-  statusBadge:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1, alignSelf: 'flex-start' },
-  statusText:   { fontSize: 10, fontWeight: '700' },
+  apptCard:    { backgroundColor: '#fff', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  apptDateBox: { width: 40, borderRadius: 8, alignItems: 'center', paddingVertical: 6 },
+  apptDay:     { fontSize: 17, fontWeight: '800', color: PURPLE },
+  apptMon:     { fontSize: 9, fontWeight: '700', color: PURPLE },
+  apptDoctor:  { fontSize: 14, fontWeight: '700', color: '#222' },
+  apptDept:    { fontSize: 11, color: PURPLE },
+  apptSub:     { fontSize: 11, color: '#999' },
+  statusPill:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1, alignSelf: 'flex-start' },
+  statusTxt:   { fontSize: 10, fontWeight: '700', textTransform: 'capitalize' },
 
-  // Prescription card
-  rxCard:       { backgroundColor: '#fff', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  rxIcon:       { width: 38, height: 38, borderRadius: 10, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center' },
-  rxBody:       { flex: 1 },
-  rxText:       { fontSize: 13, color: '#333', lineHeight: 18 },
-  rxDate:       { fontSize: 11, color: '#aaa', marginTop: 3 },
+  // Notifications
+  notifRow:      { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  notifDot:      { width: 9, height: 9, borderRadius: 5 },
+  notifText:     { fontSize: 13, color: '#333', fontWeight: '600' },
+  notifSub:      { fontSize: 11, color: '#aaa', marginTop: 1 },
+  notifBadge:    { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, borderWidth: 1, alignSelf: 'flex-start' },
+  notifBadgeTxt: { fontSize: 10, fontWeight: '700' },
 
-  // Info card
-  infoCard:     { backgroundColor: '#fff', borderRadius: 12, padding: 14, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  infoRow:      { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' },
-  infoLabel:    { flex: 1, fontSize: 13, color: '#888' },
-  infoValue:    { fontSize: 13, color: '#333', fontWeight: '600', textAlign: 'right', maxWidth: '55%' },
+  // Empty small
+  emptySmall:    { backgroundColor: '#fff', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
+  emptySmallTxt: { color: '#bbb', fontSize: 13 },
+
+  // Personal info
+  infoCard:  { backgroundColor: '#fff', borderRadius: 12, padding: 14, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  piRow:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' },
+  piLabel:   { flex: 1, fontSize: 13, color: '#888' },
+  piValue:   { fontSize: 13, color: '#333', fontWeight: '600', textAlign: 'right', maxWidth: '55%' },
 });
