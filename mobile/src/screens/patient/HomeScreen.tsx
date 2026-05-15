@@ -490,6 +490,7 @@ export default function HomeScreen() {
 
 // â”€â”€ Appointment row component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function ApptRow({ a }: { a: Appointment }) {
+  const { t } = useTranslation();
   const d = new Date(a.appointment_date);
   const valid = !isNaN(d.getTime());
   const color = STATUS_COLOR[a.status] ?? '#888';
@@ -497,11 +498,11 @@ function ApptRow({ a }: { a: Appointment }) {
   return (
     <View style={s.apptCard}>
       <View style={[s.apptDateBox, { backgroundColor: PURPLE + '15' }]}>
-        <Text style={s.apptDay}>{valid ? d.getDate() : 'â€”'}</Text>
+        <Text style={s.apptDay}>{valid ? d.getDate() : '—'}</Text>
         <Text style={s.apptMon}>{valid ? MONTHS[d.getMonth()] : ''}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={s.apptDoctor}>{a.doctor_name || 'Doctor TBD'}</Text>
+        <Text style={s.apptDoctor}>{a.doctor_name || t('appt.doctor')}</Text>
         {!!a.department_name && <Text style={s.apptDept}>{a.department_name}</Text>}
         {!!a.hospital_name && (
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -517,7 +518,7 @@ function ApptRow({ a }: { a: Appointment }) {
         )}
       </View>
       <View style={[s.statusPill, { backgroundColor: bg, borderColor: color }]}>
-        <Text style={[s.statusTxt, { color }]}>{a.status.replace('_',' ')}</Text>
+        <Text style={[s.statusTxt, { color }]}>{t(`status.${a.status}` as any, a.status.replace('_',' '))}</Text>
       </View>
     </View>
   );

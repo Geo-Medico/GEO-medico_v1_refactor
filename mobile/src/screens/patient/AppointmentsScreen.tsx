@@ -131,15 +131,16 @@ function ApptRow({ item, onPress }: { item: Appointment; onPress: () => void }) 
 }
 
 function TableHeader() {
+  const { t } = useTranslation();
   return (
     <View style={[s.row, s.headerRow]}>
-      <View style={s.colRef}><Text style={s.hdr}>Appt Ref</Text></View>
-      <View style={s.colDate}><Text style={s.hdr}>Date &amp; Time</Text></View>
-      <View style={s.colType}><Text style={s.hdr}>Type</Text></View>
-      <View style={s.colProvider}><Text style={s.hdr}>Provider</Text></View>
-      <View style={s.colReason}><Text style={s.hdr}>Reason</Text></View>
-      <View style={s.colStatus}><Text style={s.hdr}>Status</Text></View>
-      <View style={s.colBooking}><Text style={s.hdr}>Booking</Text></View>
+      <View style={s.colRef}><Text style={s.hdr}>{t('appt.ref')}</Text></View>
+      <View style={s.colDate}><Text style={s.hdr}>{t('appt.dateTime')}</Text></View>
+      <View style={s.colType}><Text style={s.hdr}>{t('appt.type')}</Text></View>
+      <View style={s.colProvider}><Text style={s.hdr}>{t('appt.provider')}</Text></View>
+      <View style={s.colReason}><Text style={s.hdr}>{t('appt.reason')}</Text></View>
+      <View style={s.colStatus}><Text style={s.hdr}>{t('appt.status')}</Text></View>
+      <View style={s.colBooking}><Text style={s.hdr}>{t('appt.booking')}</Text></View>
     </View>
   );
 }
@@ -219,7 +220,7 @@ export default function AppointmentsScreen() {
       <View style={s.pageHeader}>
         <View>
           <Text style={s.pageTitle}>{t('nav.appointments')}</Text>
-          <Text style={s.pageRole}>Role: patient</Text>
+          <Text style={s.pageRole}>{t('appt.role')}</Text>
         </View>
         <TouchableOpacity
           style={s.bookBtn}
