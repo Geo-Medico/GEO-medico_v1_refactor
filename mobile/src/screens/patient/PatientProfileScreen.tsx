@@ -21,6 +21,17 @@ import {
 
 const PURPLE = '#6a0dad';
 
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/** Parse YYYY-MM-DD or ISO string without timezone conversion so the DB date is shown as-is */
+function formatDate(raw: string): string {
+  const datePart = raw.split('T')[0]; // '1978-07-01'
+  const parts = datePart.split('-');
+  if (parts.length !== 3) return raw;
+  const [y, m, d] = parts.map(Number);
+  return `${String(d).padStart(2, '0')} ${MONTHS[m - 1]} ${y}`;
+}
+
 // ── Small reusable components ──────────────────────────────────────────────
 
 function InfoRow({ label, value }: { label: string; value?: string | null }) {
@@ -143,9 +154,19 @@ export default function PatientProfileScreen() {
     >
       {/* ── Avatar banner ── */}
       <View style={s.banner}>
-        <View style={s.avatar}>
-          <Text style={s.avatarText}>{fullName.charAt(0).toUpperCase()}</Text>
-        </View>
+        {profile?.avatar || profile?.profilePicture || profile?.avatarUrl || user?.avatarUrl ? (
+          <Image
+            source={{ uri: profile?.avatar ?? profile?.profilePicture ?? profile?.avatarUrl ?? (user as any)?.avatarUrl }}
+            style={s.avatarImg}
+          />
+        ) : (
+          <View style={s.avatar}>
+            <Text style={s.avatarText}>
+              {(profile?.firstName?.charAt(0) ?? fullName.charAt(0)).toUpperCase()}
+              {profile?.lastName?.charAt(0)?.toUpperCase() ?? ''}
+            </Text>
+          </View>
+        )}
         <Text style={s.name}>{fullName}</Text>
         <Text style={s.role}>Patient</Text>
         {profile?.bloodGroup && <Chip label={`Blood: ${profile.bloodGroup}`} color="#c62828" />}
@@ -155,7 +176,7 @@ export default function PatientProfileScreen() {
       <SectionCard title="Personal Information">
         <InfoRow label="Email"          value={profile?.email ?? user?.email} />
         <InfoRow label="Phone"          value={profile?.phone ?? user?.phone} />
-        <InfoRow label="Date of Birth"  value={profile?.dateOfBirth} />
+        <InfoRow label="Date of Birth"  value={profile?.dateOfBirth ? formatDate(profile.dateOfBirth) : undefined} />
         <InfoRow label="Gender"         value={profile?.gender} />
         <InfoRow label="Blood Group"    value={profile?.bloodGroup} />
       </SectionCard>
@@ -171,11 +192,11 @@ export default function PatientProfileScreen() {
       )}
 
       {/* ── Emergency contact ── */}
-      {profile?.emergencyContactName && (
+      {profile?.emergencyContact?.name && (
         <SectionCard title="Emergency Contact">
-          <InfoRow label="Name"         value={profile?.emergencyContactName} />
-          <InfoRow label="Relationship" value={profile?.emergencyContactRelationship} />
-          <InfoRow label="Phone"        value={profile?.emergencyPhone} />
+          <InfoRow label="Name"         value={profile?.emergencyContact?.name} />
+          <InfoRow label="Relationship" value={profile?.emergencyContact?.relationship} />
+          <InfoRow label="Phone"        value={profile?.emergencyContact?.phone} />
         </SectionCard>
       )}
 
@@ -262,7 +283,11 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     marginBottom: 10, borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)',
   },
-  avatarText: { color: '#fff', fontSize: 34, fontWeight: '800' },
+  avatarImg: {
+    width: 80, height: 80, borderRadius: 40,
+    marginBottom: 10, borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)',
+  },
+  avatarText: { color: '#fff', fontSize: 28, fontWeight: '800' },
   name:  { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 3 },
   role:  { color: 'rgba(255,255,255,0.75)', fontSize: 13, marginBottom: 8 },
   chip: {

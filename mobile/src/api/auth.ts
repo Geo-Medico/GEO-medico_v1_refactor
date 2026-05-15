@@ -17,6 +17,7 @@ export interface User {
   role: string;
   phone?: string;
   avatar?: string;
+  avatarUrl?: string;   // backend sends this key from JWT user response
 }
 
 export interface OtpResponse {

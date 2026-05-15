@@ -2,8 +2,14 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import PatientProfileScreen from '../screens/patient/PatientProfileScreen';
+import AppointmentsScreen from '../screens/patient/AppointmentsScreen';
+import MedicalRecordsScreen from '../screens/patient/MedicalRecordsScreen';
+import HomeScreen from '../screens/patient/HomeScreen';
 
 export type PatientTabParamList = {
+  Home: undefined;
+  Appointments: undefined;
+  Records: undefined;
   Profile: undefined;
 };
 
@@ -21,17 +27,19 @@ export default function PatientNavigator() {
         headerTitleStyle: { fontWeight: '700' },
         tabBarIcon: ({ focused, color, size }) => {
           const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
-            Profile: focused ? 'person' : 'person-outline',
+            Home:         focused ? 'home'           : 'home-outline',
+            Appointments: focused ? 'calendar'       : 'calendar-outline',
+            Records:      focused ? 'folder-open'    : 'folder-open-outline',
+            Profile:      focused ? 'person'         : 'person-outline',
           };
           return <Ionicons name={icons[route.name]} size={size} color={color} />;
         },
       })}
     >
-      <Tab.Screen
-        name="Profile"
-        component={PatientProfileScreen}
-        options={{ title: 'My Profile', tabBarLabel: 'Profile' }}
-      />
+      <Tab.Screen name="Home"         component={HomeScreen}          options={{ title: 'Home' }} />
+      <Tab.Screen name="Appointments" component={AppointmentsScreen}  options={{ title: 'Appointments' }} />
+      <Tab.Screen name="Records"      component={MedicalRecordsScreen} options={{ title: 'Medical Records', tabBarLabel: 'Records' }} />
+      <Tab.Screen name="Profile"      component={PatientProfileScreen} options={{ title: 'My Profile', tabBarLabel: 'Profile' }} />
     </Tab.Navigator>
   );
 }

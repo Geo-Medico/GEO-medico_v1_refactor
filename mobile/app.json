@@ -5,8 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "sdkVersion": "54.0.0",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
@@ -36,15 +35,7 @@
       ]
     },
     "plugins": [
-      "expo-secure-store",
-      "expo-camera",
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/notification-icon.png",
-          "color": "#6a0dad"
-        }
-      ]
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {

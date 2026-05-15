@@ -1,12 +1,14 @@
 import api from './client';
 
 export interface PatientProfile {
-  id: number;
+  id: number;        // aliased from userId at runtime
   userId: number;
+  patientId?: number;
   firstName: string;
   lastName: string;
   email?: string;
   phone?: string;
+  phoneNumber?: string;
   dateOfBirth?: string;
   gender?: string;
   bloodGroup?: string;
@@ -14,13 +16,20 @@ export interface PatientProfile {
   city?: string;
   state?: string;
   pincode?: string;
-  emergencyContactName?: string;
-  emergencyContactRelationship?: string;
-  emergencyPhone?: string;
   abhaNumber?: string;
   abhaAddress?: string;
   abhaVerified?: boolean;
   abhaLinkedAt?: string;
+  avatar?: string;
+  avatarUrl?: string;
+  emergencyContact?: {
+    name?: string;
+    relationship?: string;
+    phone?: string;
+  };
+  chronicConditions?: string[];
+  permanentMedications?: string[];
+  knownAllergies?: string[];
 }
 
 export interface AbhaCardStatus {
@@ -33,7 +42,11 @@ export interface AbhaCardStatus {
 
 /** Fetch the current patient's full profile. GET /api/patients/me */
 export const getMyProfile = (): Promise<PatientProfile> =>
-  api.get<{ profile: PatientProfile }>('/patients/me').then((r) => r.data.profile);
+  api.get<{ profile: PatientProfile }>('/patients/me').then((r) => {
+    const p = r.data.profile as any;
+    // API returns userId (numeric user id) but not id — alias so callers can use profile.id
+    return { ...p, id: p.userId ?? p.id };
+  });
 
 /** Update the current patient's profile. PUT /api/patients/me */
 export const updateMyProfile = (data: Partial<PatientProfile>): Promise<PatientProfile> =>
@@ -47,3 +60,97 @@ export const getAbhaCardStatus = (): Promise<AbhaCardStatus> =>
 /** Download ABHA card as base64 PNG data URI. GET /api/abha/card */
 export const getAbhaCard = (): Promise<string> =>
   api.get<{ card: string }>('/abha/card').then((r) => r.data.card);
+
+// ── Appointments ──────────────────────────────────────────────────────────
+
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show';
+
+export interface Appointment {
+  id: number;
+  appointment_date: string;
+  status: AppointmentStatus;
+  type?: string;
+  reason?: string;
+  notes?: string;
+  doctor_name?: string;      // flat joined string e.g. "Dr. Name (Dept)"
+  hospital_name?: string;    // flat joined string
+  department_name?: string;
+  patient_id?: number;
+  doctor_id?: number;
+}
+
+/** GET /api/appointments?patientId=<id>&role=patient */
+export const getMyAppointments = (patientId?: number): Promise<Appointment[]> => {
+  const params = new URLSearchParams({ role: 'patient' });
+  if (patientId) params.set('patientId', String(patientId));
+  return api.get<{ appointments: Appointment[] }>(`/appointments?${params}`)
+     .then((r) => (r.data.appointments ?? []));
+};
+
+// ── Prescriptions ─────────────────────────────────────────────────────────
+
+export interface Prescription {
+  id: number;
+  patient_id?: number;
+  doctor_id?: number;
+  appointment_id?: number;
+  visit_date?: string;
+  prescription_text?: string;
+  ai_symptoms?: string;
+  ai_history?: string;
+  ai_meds?: string;
+  created_at: string;
+}
+
+/** GET /api/prescriptions?patientId=<id> */
+export const getMyPrescriptions = (patientId?: number): Promise<Prescription[]> => {
+  const params = patientId ? `?patientId=${patientId}` : '';
+  return api.get<{ records: Prescription[] }>(`/prescriptions${params}`)
+     .then((r) => r.data.records ?? []);
+};
+
+// ── Vitals ────────────────────────────────────────────────────────────────
+
+export interface Vital {
+  id: number;
+  patient_id?: number;
+  visit_date?: string;
+  bp?: string;       // e.g. "120/80 mmHg"
+  hr?: number;       // bpm
+  spo2?: number;     // %
+  temp?: number;     // °C
+  weight?: number;   // kg
+  height?: number;   // cm
+  notes?: string;
+  created_at?: string;
+}
+
+/** GET /api/vitals?patientId=<id> */
+export const getMyVitals = (patientId?: number): Promise<Vital[]> => {
+  const params = patientId ? `?patientId=${patientId}` : '';
+  return api.get<{ records: Vital[] }>(`/vitals${params}`)
+     .then((r) => r.data.records ?? []);
+};
+
+// ── Medical Records ───────────────────────────────────────────────────────
+
+export interface MedicalRecord {
+  id: number;
+  patient_id?: number;
+  doctor_id?: number;
+  record_type: string;
+  title: string;
+  description?: string;
+  diagnosis?: string;
+  visit_date?: string;
+  file_url?: string;
+  file_type?: string;
+  created_at: string;
+}
+
+/** GET /api/medical-records?patientId=<id> */
+export const getMyMedicalRecords = (patientId?: number): Promise<MedicalRecord[]> => {
+  const params = patientId ? `?patientId=${patientId}` : '';
+  return api.get<{ records: MedicalRecord[] }>(`/medical-records${params}`)
+     .then((r) => r.data.records ?? []);
+};
