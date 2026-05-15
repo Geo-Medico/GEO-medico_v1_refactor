@@ -7,11 +7,11 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Appointment, AppointmentStatus, getMyAppointments, getMyProfile } from '../../api/patients';
+import BookAppointmentModal from '../../components/BookAppointmentModal';
 
 const BLUE   = '#1976d2';
 const GREEN  = '#2e7d32';
@@ -136,6 +136,7 @@ export default function AppointmentsScreen() {
   const [loading, setLoading]         = useState(true);
   const [refreshing, setRefreshing]   = useState(false);
   const [error, setError]             = useState('');
+  const [showBookModal, setShowBookModal] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -199,7 +200,7 @@ export default function AppointmentsScreen() {
         <TouchableOpacity
           style={s.bookBtn}
           activeOpacity={0.85}
-          onPress={() => Alert.alert('Book Appointment', 'Visit geomedico.com to book a new appointment.')}
+          onPress={() => setShowBookModal(true)}
         >
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={s.bookBtnTxt}>+ BOOK APPOINTMENT</Text>
@@ -257,6 +258,12 @@ export default function AppointmentsScreen() {
           </View>
         </ScrollView>
       )}
+
+      <BookAppointmentModal
+        visible={showBookModal}
+        onClose={() => setShowBookModal(false)}
+        onBooked={() => { setShowBookModal(false); load(); }}
+      />
     </View>
   );
 }

@@ -9,6 +9,7 @@ import {
   getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals,
   PatientProfile, Appointment, Prescription, Vital,
 } from '../../api/patients';
+import BookAppointmentModal from '../../components/BookAppointmentModal';
 
 const PURPLE = '#6a0dad';
 const BLUE   = '#1565c0';
@@ -136,6 +137,7 @@ export default function HomeScreen() {
   const [loading,       setLoading]       = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
   const [selDay,        setSelDay]        = useState(new Date());
+  const [showBookModal, setShowBookModal] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -209,6 +211,7 @@ export default function HomeScreen() {
   }
 
   return (
+  <View style={{ flex: 1 }}>
     <ScrollView
       style={s.scroll}
       contentContainerStyle={s.content}
@@ -258,7 +261,7 @@ export default function HomeScreen() {
         <TouchableOpacity
           style={s.bookBtn}
           activeOpacity={0.85}
-          onPress={() => Alert.alert('Book Appointment', 'Use the Appointments tab or visit geomedico.com to book a new appointment.')}
+          onPress={() => setShowBookModal(true)}
         >
           <Ionicons name="calendar-outline" size={17} color="#fff" />
           <Text style={s.bookBtnTxt}>Book a new Appointment</Text>
@@ -405,6 +408,13 @@ export default function HomeScreen() {
 
       <View style={{ height: 28 }} />
     </ScrollView>
+
+    <BookAppointmentModal
+      visible={showBookModal}
+      onClose={() => setShowBookModal(false)}
+      onBooked={() => { setShowBookModal(false); load(); }}
+    />
+  </View>
   );
 }
 
