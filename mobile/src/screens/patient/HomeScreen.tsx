@@ -152,7 +152,7 @@ export default function HomeScreen() {
       setProfile(p);
       const [appts, vit] = await Promise.allSettled([
         getMyAppointments(p?.id),
-        getMyVitals(p?.id),
+        getMyVitals(p?.id, p?.patientId ?? undefined),
       ]);
       if (appts.status === 'fulfilled') setAppointments(appts.value);
       if (vit.status  === 'fulfilled') setVitals(vit.value);
@@ -166,10 +166,23 @@ export default function HomeScreen() {
 
   const now      = new Date();
   const weekDays = useMemo(() => getWeekDays(now), []);
-  const latest   = vitals.length > 0
-    ? vitals.sort((a, b) => new Date(b.visit_date ?? b.created_at ?? '').getTime()
-                          - new Date(a.visit_date ?? a.created_at ?? '').getTime())[0]
-    : null;
+  const latest = useMemo(() => {
+    if (!vitals.length) return null;
+    const sorted = [...vitals].sort(
+      (a, b) => new Date(b.visit_date ?? b.created_at ?? '').getTime()
+              - new Date(a.visit_date ?? a.created_at ?? '').getTime()
+    );
+    // Build a merged vital: most-recent non-null value per field
+    const merged: typeof sorted[0] = { ...sorted[0] };
+    const fields = ['bp', 'hr', 'spo2', 'temp', 'weight', 'height', 'glucose'] as const;
+    for (const f of fields) {
+      if (merged[f] == null || merged[f] === '') {
+        const found = sorted.find(v => v[f] != null && v[f] !== '');
+        if (found) (merged as any)[f] = found[f];
+      }
+    }
+    return merged;
+  }, [vitals]);
   const healthScore = calcHealthScore(latest);
 
   // Appointments for the selected day

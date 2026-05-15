@@ -129,11 +129,20 @@ export interface Vital {
   created_at?: string;
 }
 
-/** GET /api/vitals?patientId=<id> */
-export const getMyVitals = (patientId?: number): Promise<Vital[]> => {
-  const params = patientId ? `?patientId=${patientId}` : '';
-  return api.get<{ records: Vital[] }>(`/vitals${params}`)
-     .then((r) => r.data.records ?? []);
+/** GET /api/vitals — tries both userId and patientId to maximise hits */
+export const getMyVitals = async (userId?: number, patientId?: number): Promise<Vital[]> => {
+  const ids = [...new Set([userId, patientId].filter(Boolean) as number[])];
+  if (!ids.length) return [];
+  const results = await Promise.all(
+    ids.map(id =>
+      api.get<{ records: Vital[] }>(`/vitals?patientId=${id}`)
+        .then(r => r.data.records ?? [])
+        .catch(() => [] as Vital[])
+    )
+  );
+  // Merge, de-duplicate by id
+  const seen = new Set<number>();
+  return results.flat().filter(v => { if (seen.has(v.id)) return false; seen.add(v.id); return true; });
 };
 
 // ── Medical Records ───────────────────────────────────────────────────────
