@@ -63,7 +63,8 @@ export const getAbhaCard = (): Promise<string> =>
 
 // ── Appointments ──────────────────────────────────────────────────────────
 
-export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show';
+export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'
+  | 'served' | 'scheduled' | 'no-show' | 'proposed';
 
 export interface Appointment {
   id: number;

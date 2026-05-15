@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Appointment, AppointmentStatus, getMyAppointments, getMyProfile } from '../../api/patients';
 import BookAppointmentModal from '../../components/BookAppointmentModal';
+import AppointmentDetailModal from '../../components/AppointmentDetailModal';
 
 const BLUE   = '#1976d2';
 const GREEN  = '#2e7d32';
@@ -19,12 +20,16 @@ const RED    = '#c62828';
 const PURPLE = '#6a0dad';
 const GRAY   = '#616161';
 
-const STATUS_CFG: Record<AppointmentStatus, { label: string; color: string; bg: string }> = {
+const STATUS_CFG: Partial<Record<AppointmentStatus, { label: string; color: string; bg: string }>> = {
   pending:   { label: 'Pending',   color: '#e65100', bg: '#fff3e0' },
+  proposed:  { label: 'Proposed',  color: '#e65100', bg: '#fff3e0' },
+  scheduled: { label: 'Scheduled', color: BLUE,      bg: '#e3f2fd' },
   confirmed: { label: 'Confirmed', color: GREEN,     bg: '#e8f5e9' },
-  completed: { label: 'served',    color: GREEN,     bg: '#e8f5e9' },
-  cancelled: { label: 'cancelled', color: GRAY,      bg: '#f5f5f5' },
-  no_show:   { label: 'no-show',   color: GRAY,      bg: '#f5f5f5' },
+  completed: { label: 'Served',    color: GREEN,     bg: '#e8f5e9' },
+  served:    { label: 'Served',    color: GREEN,     bg: '#e8f5e9' },
+  cancelled: { label: 'Cancelled', color: GRAY,      bg: '#f5f5f5' },
+  no_show:   { label: 'No-show',   color: GRAY,      bg: '#f5f5f5' },
+  'no-show': { label: 'No-show',   color: GRAY,      bg: '#f5f5f5' },
 };
 
 type TabKey = 'upcoming' | 'served' | 'cancelled' | 'all';
@@ -36,16 +41,20 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'all',       label: 'All'       },
 ];
 
+const UPCOMING_STATUSES  = ['pending', 'confirmed', 'scheduled', 'proposed'];
+const SERVED_STATUSES    = ['completed', 'served', 'no_show', 'no-show'];
+const CANCELLED_STATUSES = ['cancelled'];
+
 function tabFilter(all: Appointment[], tab: TabKey): Appointment[] {
   switch (tab) {
     case 'upcoming':
-      return all.filter(a => ['pending', 'confirmed'].includes(a.status))
+      return all.filter(a => UPCOMING_STATUSES.includes(a.status))
                 .sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime());
     case 'served':
-      return all.filter(a => ['completed', 'no_show'].includes(a.status))
+      return all.filter(a => SERVED_STATUSES.includes(a.status))
                 .sort((a, b) => new Date(b.appointment_date).getTime() - new Date(a.appointment_date).getTime());
     case 'cancelled':
-      return all.filter(a => a.status === 'cancelled')
+      return all.filter(a => CANCELLED_STATUSES.includes(a.status))
                 .sort((a, b) => new Date(b.appointment_date).getTime() - new Date(a.appointment_date).getTime());
     case 'all':
       return [...all].sort((a, b) => new Date(b.appointment_date).getTime() - new Date(a.appointment_date).getTime());
@@ -69,7 +78,7 @@ function fmtDateTime(dateStr: string): string {
 }
 
 function StatusBadge({ status }: { status: AppointmentStatus }) {
-  const cfg = STATUS_CFG[status] ?? STATUS_CFG.pending;
+  const cfg = STATUS_CFG[status] ?? { label: status, color: GRAY, bg: '#f5f5f5' };
   return (
     <View style={[s.badge, { backgroundColor: cfg.bg }]}>
       <Text style={[s.badgeTxt, { color: cfg.color }]}>{cfg.label}</Text>
@@ -77,7 +86,7 @@ function StatusBadge({ status }: { status: AppointmentStatus }) {
   );
 }
 
-function ApptRow({ item }: { item: Appointment }) {
+function ApptRow({ item, onPress }: { item: Appointment; onPress: () => void }) {
   const ref      = fmtRef(item);
   const dateTime = fmtDateTime(item.appointment_date);
   const type     = item.type ?? 'consultation';
@@ -87,7 +96,7 @@ function ApptRow({ item }: { item: Appointment }) {
   const booking  = item.booking_type ?? 'Individual/Clinical';
 
   return (
-    <View style={s.row}>
+    <TouchableOpacity style={s.row} onPress={onPress} activeOpacity={0.75}>
       <View style={s.colRef}>
         <Text style={s.refTxt}>{ref}</Text>
       </View>
@@ -112,7 +121,7 @@ function ApptRow({ item }: { item: Appointment }) {
       <View style={s.colBooking}>
         <Text style={s.bookingTxt}>{booking}</Text>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -137,6 +146,7 @@ export default function AppointmentsScreen() {
   const [refreshing, setRefreshing]   = useState(false);
   const [error, setError]             = useState('');
   const [showBookModal, setShowBookModal] = useState(false);
+  const [detailAppt, setDetailAppt]   = useState<Appointment | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -155,9 +165,9 @@ export default function AppointmentsScreen() {
   useEffect(() => { load(); }, [load]);
 
   const counts = useMemo(() => ({
-    upcoming:  all.filter(a => ['pending', 'confirmed'].includes(a.status)).length,
-    served:    all.filter(a => ['completed', 'no_show'].includes(a.status)).length,
-    cancelled: all.filter(a => a.status === 'cancelled').length,
+    upcoming:  all.filter(a => UPCOMING_STATUSES.includes(a.status)).length,
+    served:    all.filter(a => SERVED_STATUSES.includes(a.status)).length,
+    cancelled: all.filter(a => CANCELLED_STATUSES.includes(a.status)).length,
     all:       all.length,
   }), [all]);
 
@@ -244,7 +254,7 @@ export default function AppointmentsScreen() {
               keyExtractor={item => String(item.id)}
               renderItem={({ item, index }) => (
                 <View style={index % 2 === 0 ? s.rowEven : s.rowOdd}>
-                  <ApptRow item={item} />
+                  <ApptRow item={item} onPress={() => setDetailAppt(item)} />
                 </View>
               )}
               refreshControl={
@@ -263,6 +273,11 @@ export default function AppointmentsScreen() {
         visible={showBookModal}
         onClose={() => setShowBookModal(false)}
         onBooked={() => { setShowBookModal(false); load(); }}
+      />
+      <AppointmentDetailModal
+        visible={!!detailAppt}
+        appointment={detailAppt}
+        onClose={() => setDetailAppt(null)}
       />
     </View>
   );
