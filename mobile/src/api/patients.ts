@@ -67,6 +67,7 @@ export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancell
 
 export interface Appointment {
   id: number;
+  appointment_ref?: string;  // e.g. "APMT35692 89724"
   appointment_date: string;
   status: AppointmentStatus;
   type?: string;
@@ -77,6 +78,7 @@ export interface Appointment {
   department_name?: string;
   patient_id?: number;
   doctor_id?: number;
+  booking_type?: string;     // e.g. "Individual/Clinical"
 }
 
 /** GET /api/appointments?patientId=<id>&role=patient */
