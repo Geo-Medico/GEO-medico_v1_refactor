@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
   TextInput, ActivityIndicator, Alert, KeyboardAvoidingView,
-  Platform, Pressable, Linking,
+  Platform, Pressable, Linking, Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -586,6 +586,11 @@ export default function EmergencyScreen() {
             <Text style={s.headerSub}>Book provider + ambulance in one flow</Text>
           </View>
         </View>
+        <Image
+          source={require('../../../assets/icon.png')}
+          style={{ width: 32, height: 32, borderRadius: 8, marginLeft: 'auto' }}
+          resizeMode="contain"
+        />
       </View>
 
       <ScrollView style={s.root} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">

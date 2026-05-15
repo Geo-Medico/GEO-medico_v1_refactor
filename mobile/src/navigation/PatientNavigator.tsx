@@ -1,4 +1,5 @@
 import React from 'react';
+import { Image } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import PatientProfileScreen from '../screens/patient/PatientProfileScreen';
@@ -15,6 +16,14 @@ export type PatientTabParamList = {
 
 const Tab = createBottomTabNavigator<PatientTabParamList>();
 
+const GeoMedicoLogo = () => (
+  <Image
+    source={require('../../assets/icon.png')}
+    style={{ width: 34, height: 34, marginRight: 12 }}
+    resizeMode="contain"
+  />
+);
+
 export default function PatientNavigator() {
   return (
     <Tab.Navigator
@@ -25,6 +34,7 @@ export default function PatientNavigator() {
         headerStyle: { backgroundColor: '#6a0dad' },
         headerTintColor: '#fff',
         headerTitleStyle: { fontWeight: '700' },
+        headerRight: () => <GeoMedicoLogo />,
         tabBarIcon: ({ focused, color, size }) => {
           const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
             Home:         focused ? 'home'           : 'home-outline',

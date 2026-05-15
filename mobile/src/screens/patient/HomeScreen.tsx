@@ -1,7 +1,7 @@
 ﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Linking, Alert, Image,
+  ActivityIndicator, RefreshControl, Linking, Alert, Image, Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -315,6 +315,9 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* ── Medical ID Card ─────────────────────────────────────────────── */}
+      <MedicalCard profile={profile} fullName={fullName} initials={initials} avatarUri={avatarUri} />
+
       {/* â”€â”€ Health Records (vitals grid) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <View style={s.section}>
         <SectionHdr icon="pulse" title="Health Records" />
@@ -501,6 +504,110 @@ function ApptRow({ a }: { a: Appointment }) {
   );
 }
 
+// ── Medical ID Card ───────────────────────────────────────────────────────────
+function MedicalCard({ profile, fullName, initials, avatarUri }: {
+  profile: any; fullName: string; initials: string; avatarUri?: string | null;
+}) {
+  if (!profile) return null;
+
+  const patientId = profile.patientId ?? profile.id ?? '';
+  const qrData    = encodeURIComponent(
+    `GEOMEDICO PATIENT CARD\nName: ${fullName}\nID: ${patientId}\nBlood: ${profile.bloodGroup || 'N/A'}\nABHA: ${profile.abhaNumber || 'N/A'}`
+  );
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&format=png&data=${qrData}`;
+
+  const handleShare = async () => {
+    const lines = [
+      '── GeoMedico Patient Card ──',
+      `Name  : ${fullName}`,
+      `ID    : #${patientId}`,
+      profile.dateOfBirth ? `DOB   : ${profile.dateOfBirth}` : null,
+      profile.bloodGroup  ? `Blood : ${profile.bloodGroup}` : null,
+      profile.abhaNumber  ? `ABHA  : ${profile.abhaNumber}` : null,
+      '',
+      'Scan QR at any GeoMedico facility to access records.',
+    ].filter((l): l is string => l !== null);
+    try {
+      await Share.share({ message: lines.join('\n'), title: 'GeoMedico Patient Card' });
+    } catch {}
+  };
+
+  const handleDownloadQR = () => Linking.openURL(qrUrl);
+
+  return (
+    <View style={s.medCard}>
+      {/* Card header */}
+      <View style={s.medCardHeader}>
+        <Image source={require('../../../assets/icon.png')} style={s.medCardLogo} resizeMode="contain" />
+        <View style={{ flex: 1 }}>
+          <Text style={s.medCardBrand}>GeoMedico</Text>
+          <Text style={s.medCardSub}>Patient Medical Card</Text>
+        </View>
+        <View style={[s.medCardChip, { backgroundColor: GREEN }]}>
+          <Text style={s.medCardChipTxt}>ACTIVE</Text>
+        </View>
+      </View>
+
+      {/* Card body: info + QR side by side */}
+      <View style={s.medCardBody}>
+        <View style={s.medCardInfo}>
+          {/* Avatar */}
+          <View style={s.medCardAvatarWrap}>
+            {avatarUri
+              ? <Image source={{ uri: avatarUri }} style={s.medCardAvatar} />
+              : <View style={[s.medCardAvatar, s.medCardAvatarFallback]}>
+                  <Text style={s.medCardAvatarTxt}>{initials}</Text>
+                </View>
+            }
+          </View>
+          <Text style={s.medCardName} numberOfLines={2}>{fullName}</Text>
+          <View style={s.medCardRow}>
+            <Text style={s.medCardLbl}>ID  </Text>
+            <Text style={s.medCardVal}>#{patientId}</Text>
+          </View>
+          {profile.dateOfBirth && (
+            <View style={s.medCardRow}>
+              <Text style={s.medCardLbl}>DOB </Text>
+              <Text style={s.medCardVal}>{profile.dateOfBirth}</Text>
+            </View>
+          )}
+          {profile.bloodGroup && (
+            <View style={s.medCardRow}>
+              <Ionicons name="water" size={11} color={RED} />
+              <Text style={[s.medCardVal, { color: RED, marginLeft: 3 }]}>{profile.bloodGroup}</Text>
+            </View>
+          )}
+          {profile.abhaNumber && (
+            <View style={[s.medCardRow, s.medCardAbhaRow]}>
+              <Ionicons name="shield-checkmark" size={11} color={GREEN} />
+              <Text style={[s.medCardVal, { color: GREEN, marginLeft: 3, fontSize: 10 }]}>ABHA Linked</Text>
+            </View>
+          )}
+        </View>
+
+        {/* QR code */}
+        <View style={s.medCardQRWrap}>
+          <Image source={{ uri: qrUrl }} style={s.medCardQR} resizeMode="contain" />
+          <Text style={s.medCardQRHint}>Scan at facility</Text>
+        </View>
+      </View>
+
+      {/* Footer buttons */}
+      <View style={s.medCardFooter}>
+        <TouchableOpacity style={s.medCardBtn} onPress={handleShare} activeOpacity={0.8}>
+          <Ionicons name="share-social-outline" size={15} color={PURPLE} />
+          <Text style={[s.medCardBtnTxt, { color: PURPLE }]}>Share Card</Text>
+        </TouchableOpacity>
+        <View style={s.medCardDivider} />
+        <TouchableOpacity style={s.medCardBtn} onPress={handleDownloadQR} activeOpacity={0.8}>
+          <Ionicons name="download-outline" size={15} color={BLUE} />
+          <Text style={[s.medCardBtnTxt, { color: BLUE }]}>Save QR</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 // â”€â”€ Personal info row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function PIRow({ icon, label, value }: { icon: string; label: string; value?: string | null }) {
   if (!value) return null;
@@ -600,4 +707,31 @@ const s = StyleSheet.create({
   piRow:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' },
   piLabel:   { flex: 1, fontSize: 13, color: '#888' },
   piValue:   { fontSize: 13, color: '#333', fontWeight: '600', textAlign: 'right', maxWidth: '55%' },
+
+  // Medical ID Card
+  medCard:          { marginHorizontal: 16, marginTop: 14, backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', elevation: 4, shadowColor: PURPLE, shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, borderWidth: 1, borderColor: '#e8d5f5' },
+  medCardHeader:    { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: PURPLE, paddingHorizontal: 14, paddingVertical: 10 },
+  medCardLogo:      { width: 34, height: 34, borderRadius: 8 },
+  medCardBrand:     { color: '#fff', fontSize: 15, fontWeight: '800' },
+  medCardSub:       { color: 'rgba(255,255,255,0.75)', fontSize: 11 },
+  medCardChip:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  medCardChipTxt:   { color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  medCardBody:      { flexDirection: 'row', padding: 14, gap: 14 },
+  medCardInfo:      { flex: 1, gap: 4 },
+  medCardAvatarWrap:{ marginBottom: 6 },
+  medCardAvatar:    { width: 48, height: 48, borderRadius: 24 },
+  medCardAvatarFallback: { backgroundColor: PURPLE + '22', alignItems: 'center', justifyContent: 'center' },
+  medCardAvatarTxt: { color: PURPLE, fontSize: 18, fontWeight: '800' },
+  medCardName:      { fontSize: 15, fontWeight: '800', color: '#1a1a2e', marginBottom: 4, flexShrink: 1 },
+  medCardRow:       { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
+  medCardLbl:       { fontSize: 11, color: '#999', fontWeight: '500' },
+  medCardVal:       { fontSize: 12, color: '#333', fontWeight: '700' },
+  medCardAbhaRow:   { backgroundColor: '#e8f5e9', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 2 },
+  medCardQRWrap:    { alignItems: 'center', justifyContent: 'center', gap: 4 },
+  medCardQR:        { width: 120, height: 120, borderRadius: 8, backgroundColor: '#f9f9f9' },
+  medCardQRHint:    { fontSize: 10, color: '#aaa', fontWeight: '500' },
+  medCardFooter:    { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#f0e8fa' },
+  medCardBtn:       { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12 },
+  medCardBtnTxt:    { fontSize: 13, fontWeight: '700' },
+  medCardDivider:   { width: 1, backgroundColor: '#f0e8fa', marginVertical: 8 },
 });
