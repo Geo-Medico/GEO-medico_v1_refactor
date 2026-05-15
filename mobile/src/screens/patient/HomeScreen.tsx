@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import {
-  getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals,
+  getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords,
   PatientProfile, Appointment, Prescription, Vital,
 } from '../../api/patients';
 import BookAppointmentModal from '../../components/BookAppointmentModal';
@@ -141,6 +141,7 @@ export default function HomeScreen() {
   const [profile,       setProfile]       = useState<PatientProfile | null>(null);
   const [appointments,  setAppointments]  = useState<Appointment[]>([]);
   const [vitals,        setVitals]        = useState<Vital[]>([]);
+  const [glucoseFromRec, setGlucoseFromRec] = useState<string | null>(null);
   const [loading,       setLoading]       = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
   const [selDay,        setSelDay]        = useState(new Date());
@@ -150,12 +151,38 @@ export default function HomeScreen() {
     try {
       const p = await getMyProfile().catch(() => null);
       setProfile(p);
-      const [appts, vit] = await Promise.allSettled([
+      const ids = [...new Set([p?.id, p?.patientId].filter(Boolean) as number[])];
+      const [appts, vit, recs] = await Promise.allSettled([
         getMyAppointments(p?.id),
         getMyVitals(p?.id, p?.patientId ?? undefined),
+        ids.length ? getMyMedicalRecords(ids[0]) : Promise.resolve([]),
       ]);
       if (appts.status === 'fulfilled') setAppointments(appts.value);
       if (vit.status  === 'fulfilled') setVitals(vit.value);
+      if (recs.status === 'fulfilled') {
+        // Scan all records newest-first for a glucose lab result
+        const sorted = [...recs.value].sort(
+          (a, b) => new Date(b.visit_date ?? b.created_at).getTime()
+                  - new Date(a.visit_date ?? a.created_at).getTime()
+        );
+        let glucose: string | null = null;
+        for (const rec of sorted) {
+          if (!rec.lab_results) continue;
+          const labs: any[] = Array.isArray(rec.lab_results)
+            ? rec.lab_results
+            : (() => { try { return JSON.parse(rec.lab_results); } catch { return []; } })();
+          const hit = labs.find((l: any) => {
+            const name = (l.name || l.test || l.lab || '').toLowerCase();
+            return name.includes('glucose') || name.includes('fbg') || name.includes('blood sugar');
+          });
+          if (hit) {
+            const val = hit.result ?? hit.value ?? '';
+            const unit = hit.unit ?? 'mg/dL';
+            if (val !== '') { glucose = `${val} ${unit}`.trim(); break; }
+          }
+        }
+        setGlucoseFromRec(glucose);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -297,7 +324,7 @@ export default function HomeScreen() {
           <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
             value={latest?.temp != null ? latest.temp : '--'} unit="°C" />
           <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
-            value={latest?.glucose != null ? latest.glucose : '--'} unit="mg/dL" />
+            value={glucoseFromRec ?? (latest?.glucose != null ? latest.glucose : '--')} unit="mg/dL" />
         </View>
         <View style={[s.vitalsGrid, { marginTop: 8 }]}>
           <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"

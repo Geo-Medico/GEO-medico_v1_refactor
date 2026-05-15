@@ -158,6 +158,7 @@ export interface MedicalRecord {
   visit_date?: string;
   file_url?: string;
   file_type?: string;
+  lab_results?: any;   // JSONB: string[] | {name,result,value,unit}[]
   created_at: string;
 }
 
