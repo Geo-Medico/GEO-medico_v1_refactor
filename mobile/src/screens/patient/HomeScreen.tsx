@@ -4,6 +4,9 @@ import {
   ActivityIndicator, RefreshControl, Linking, Alert, Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { PatientStackParamList } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
 import {
   getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords, getMyLabs,
@@ -137,6 +140,7 @@ function SectionHdr({ icon, title, color = PURPLE, action, onAction }: {
 // â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function HomeScreen() {
   const { user } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<PatientStackParamList>>();
 
   const [profile,       setProfile]       = useState<PatientProfile | null>(null);
   const [appointments,  setAppointments]  = useState<Appointment[]>([]);
@@ -296,7 +300,7 @@ export default function HomeScreen() {
         <TouchableOpacity
           style={s.emergencyBtn}
           activeOpacity={0.85}
-          onPress={() => Linking.openURL('https://geomedico.com/emergency-flow')}
+          onPress={() => navigation.navigate('Emergency')}
         >
           <Ionicons name="car-sport" size={17} color="#fff" />
           <Text style={s.emergencyBtnTxt}>EMERGENCY CARE</Text>

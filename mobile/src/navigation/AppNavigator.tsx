@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import AuthNavigator from './AuthNavigator';
 import PatientNavigator from './PatientNavigator';
+import EmergencyScreen from '../screens/patient/EmergencyScreen';
 import { ActivityIndicator, View } from 'react-native';
 
 export type RootStackParamList = {
@@ -11,7 +12,22 @@ export type RootStackParamList = {
   PatientApp: undefined;
 };
 
+export type PatientStackParamList = {
+  PatientTabs: undefined;
+  Emergency: undefined;
+};
+
 const Root = createNativeStackNavigator<RootStackParamList>();
+const PatientStack = createNativeStackNavigator<PatientStackParamList>();
+
+function PatientStackNavigator() {
+  return (
+    <PatientStack.Navigator screenOptions={{ headerShown: false }}>
+      <PatientStack.Screen name="PatientTabs" component={PatientNavigator} />
+      <PatientStack.Screen name="Emergency"   component={EmergencyScreen} />
+    </PatientStack.Navigator>
+  );
+}
 
 export default function AppNavigator() {
   const { user, isLoading } = useAuth();
@@ -28,7 +44,7 @@ export default function AppNavigator() {
     <NavigationContainer>
       <Root.Navigator screenOptions={{ headerShown: false }}>
         {user ? (
-          <Root.Screen name="PatientApp" component={PatientNavigator} />
+          <Root.Screen name="PatientApp" component={PatientStackNavigator} />
         ) : (
           <Root.Screen name="Auth" component={AuthNavigator} />
         )}
