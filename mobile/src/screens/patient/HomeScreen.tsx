@@ -52,7 +52,7 @@ function calcHealthScore(v: Vital | null): number {
 
 // â”€â”€ BMI calc â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function calcBMI(v: Vital | null): string {
-  if (!v || !v.weight || !v.height || v.height === 0) return 'â€”';
+  if (!v || !v.weight || !v.height || v.height === 0) return '--';
   return (v.weight / Math.pow(v.height / 100, 2)).toFixed(1);
 }
 
@@ -273,19 +273,19 @@ export default function HomeScreen() {
         <SectionHdr icon="pulse" title="Health Records" />
         <View style={s.vitalsGrid}>
           <VitalCard icon="heart" color={RED} bg="#fff0f0" label="Heart Rate"
-            value={latest?.hr != null ? String(latest.hr) : 'â€”'} unit="Bpm" />
+            value={latest?.hr != null ? String(latest.hr) : '--'} unit="Bpm" />
           <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
-            value={latest?.temp != null ? String(latest.temp) : 'â€”'} unit="Â°C" />
+            value={latest?.temp != null ? String(latest.temp) : '--'} unit="°C" />
           <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
-            value="â€”" unit="mg/dL" />
+            value="--" unit="mg/dL" />
         </View>
         <View style={[s.vitalsGrid, { marginTop: 8 }]}>
           <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"
-            value={latest?.spo2 != null ? String(latest.spo2) : 'â€”'} unit="%" />
+            value={latest?.spo2 != null ? String(latest.spo2) : '--'} unit="%" />
           <VitalCard icon="fitness" color={PURPLE} bg="#f5f0ff" label="Blood Pressure"
-            value={latest?.bp ? latest.bp.replace(/\s?mmHg/i,'') : 'â€”'} unit="mmHg" />
+            value={latest?.bp ? latest.bp.replace(/\s?mmHg/i,'') : '--'} unit="mmHg" />
           <VitalCard icon="body" color={GREEN} bg="#f0faf0" label="BMI"
-            value={calcBMI(latest)} unit="kg/mÂ²" />
+            value={calcBMI(latest)} unit="kg/m²" />
         </View>
       </View>
 
