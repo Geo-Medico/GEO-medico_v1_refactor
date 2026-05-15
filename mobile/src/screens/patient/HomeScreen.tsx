@@ -10,6 +10,7 @@ import type { PatientStackParamList } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
 import {
   getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords, getMyLabs,
+  getMyCardToken,
   PatientProfile, Appointment, Prescription, Vital,
 } from '../../api/patients';
 import BookAppointmentModal from '../../components/BookAppointmentModal';
@@ -151,18 +152,21 @@ export default function HomeScreen() {
   const [selDay,        setSelDay]        = useState(new Date());
   const [showBookModal, setShowBookModal] = useState(false);
   const [showMedCard,   setShowMedCard]   = useState(false);
+  const [cardToken,     setCardToken]     = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const p = await getMyProfile().catch(() => null);
       setProfile(p);
-      const [appts, vit, labs] = await Promise.allSettled([
+      const [appts, vit, labs, tok] = await Promise.allSettled([
         getMyAppointments(p?.id),
         getMyVitals(p?.id, p?.patientId ?? undefined),
         getMyLabs(p?.id, p?.patientId ?? undefined),
+        getMyCardToken(),
       ]);
       if (appts.status === 'fulfilled') setAppointments(appts.value);
       if (vit.status  === 'fulfilled') setVitals(vit.value);
+      if (tok.status  === 'fulfilled') setCardToken(tok.value);
       if (labs.status === 'fulfilled') {
         // Sort newest-first, find most recent glucose lab result
         const sorted = [...labs.value].sort(
@@ -328,6 +332,7 @@ export default function HomeScreen() {
         fullName={fullName}
         initials={initials}
         avatarUri={avatarUri}
+        cardToken={cardToken}
       />
 
       {/* â”€â”€ Health Records (vitals grid) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
@@ -528,9 +533,10 @@ function calcAge(dob?: string): number | null {
   return age;
 }
 
-function MedicalCardModal({ visible, onClose, profile, fullName, initials, avatarUri }: {
+function MedicalCardModal({ visible, onClose, profile, fullName, initials, avatarUri, cardToken }: {
   visible: boolean; onClose: () => void;
   profile: any; fullName: string; initials: string; avatarUri?: string | null;
+  cardToken?: string | null;
 }) {
   if (!profile) return null;
 
@@ -543,8 +549,11 @@ function MedicalCardModal({ visible, onClose, profile, fullName, initials, avata
   const address = [profile.address, profile.city, profile.state].filter(Boolean).join(', ') || '—';
   const regDate = profile.abhaLinkedAt ? fmtDate(profile.abhaLinkedAt) : '—';
 
-  const qrData = encodeURIComponent(`${formId}|${fullName}|${profile.bloodGroup || ''}|${profile.abhaNumber || ''}`);
-  const qrUrl  = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&format=png&data=${qrData}`;
+  // Match web app exactly: use cardToken for scan-to-login URL, fallback to login page
+  const scanUrl = cardToken
+    ? `https://geomedico.com/scan-login?token=${encodeURIComponent(cardToken)}`
+    : 'https://geomedico.com/login';
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&format=png&data=${encodeURIComponent(scanUrl)}`;
 
   const handleDownload = async () => {
     const lines = [

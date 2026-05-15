@@ -61,6 +61,12 @@ export const getAbhaCardStatus = (): Promise<AbhaCardStatus> =>
 export const getAbhaCard = (): Promise<string> =>
   api.get<{ card: string }>('/abha/card').then((r) => r.data.card);
 
+/** Fetch the patient's QR card token for scan-to-login. GET /api/patients/me/card-token */
+export const getMyCardToken = (): Promise<string | null> =>
+  api.get<{ cardToken: string }>('/patients/me/card-token')
+     .then((r) => r.data.cardToken)
+     .catch(() => null);
+
 // ── Appointments ──────────────────────────────────────────────────────────
 
 export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'
