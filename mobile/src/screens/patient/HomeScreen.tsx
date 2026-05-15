@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Modal,
   ActivityIndicator, RefreshControl, Linking, Alert, Image, Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -150,6 +150,7 @@ export default function HomeScreen() {
   const [refreshing,    setRefreshing]    = useState(false);
   const [selDay,        setSelDay]        = useState(new Date());
   const [showBookModal, setShowBookModal] = useState(false);
+  const [showMedCard,   setShowMedCard]   = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -292,6 +293,10 @@ export default function HomeScreen() {
               <Text style={s.abhaTxt}>ABHA</Text>
             </View>
           )}
+          <TouchableOpacity style={s.myCardBtn} onPress={() => setShowMedCard(true)} activeOpacity={0.8}>
+            <Ionicons name="card" size={13} color="#fff" />
+            <Text style={s.myCardBtnTxt}>MY CARD</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -315,8 +320,15 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* ── Medical ID Card ─────────────────────────────────────────────── */}
-      <MedicalCard profile={profile} fullName={fullName} initials={initials} avatarUri={avatarUri} />
+      {/* ── Medical ID Card Modal ───────────────────────────────────────── */}
+      <MedicalCardModal
+        visible={showMedCard}
+        onClose={() => setShowMedCard(false)}
+        profile={profile}
+        fullName={fullName}
+        initials={initials}
+        avatarUri={avatarUri}
+      />
 
       {/* â”€â”€ Health Records (vitals grid) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <View style={s.section}>
@@ -504,106 +516,137 @@ function ApptRow({ a }: { a: Appointment }) {
   );
 }
 
-// ── Medical ID Card ───────────────────────────────────────────────────────────
-function MedicalCard({ profile, fullName, initials, avatarUri }: {
+// ── Medical ID Card Modal ─────────────────────────────────────────────────────
+function calcAge(dob?: string): number | null {
+  if (!dob) return null;
+  const b = new Date(dob);
+  if (isNaN(b.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - b.getFullYear();
+  const m = today.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < b.getDate())) age--;
+  return age;
+}
+
+function MedicalCardModal({ visible, onClose, profile, fullName, initials, avatarUri }: {
+  visible: boolean; onClose: () => void;
   profile: any; fullName: string; initials: string; avatarUri?: string | null;
 }) {
   if (!profile) return null;
 
-  const patientId = profile.patientId ?? profile.id ?? '';
-  const qrData    = encodeURIComponent(
-    `GEOMEDICO PATIENT CARD\nName: ${fullName}\nID: ${patientId}\nBlood: ${profile.bloodGroup || 'N/A'}\nABHA: ${profile.abhaNumber || 'N/A'}`
-  );
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&format=png&data=${qrData}`;
+  const rawId   = profile.patientId ?? profile.id ?? 0;
+  const year2   = new Date().getFullYear().toString().slice(2);
+  const formId  = `GEO${year2}PT${String(rawId).padStart(6, '0')}`;
+  const age     = calcAge(profile.dateOfBirth);
+  const sex     = profile.gender ? profile.gender.charAt(0).toUpperCase() : '';
+  const ageSex  = [age != null ? `${age} YRS` : null, sex || null].filter(Boolean).join(' / ') || '—';
+  const address = [profile.address, profile.city, profile.state].filter(Boolean).join(', ') || '—';
+  const regDate = profile.abhaLinkedAt ? fmtDate(profile.abhaLinkedAt) : '—';
 
-  const handleShare = async () => {
+  const qrData = encodeURIComponent(`${formId}|${fullName}|${profile.bloodGroup || ''}|${profile.abhaNumber || ''}`);
+  const qrUrl  = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&format=png&data=${qrData}`;
+
+  const handleDownload = async () => {
     const lines = [
-      '── GeoMedico Patient Card ──',
-      `Name  : ${fullName}`,
-      `ID    : #${patientId}`,
-      profile.dateOfBirth ? `DOB   : ${profile.dateOfBirth}` : null,
-      profile.bloodGroup  ? `Blood : ${profile.bloodGroup}` : null,
-      profile.abhaNumber  ? `ABHA  : ${profile.abhaNumber}` : null,
+      '╔══════════════════════════╗',
+      '║  GeoMedico Patient Card  ║',
+      '╚══════════════════════════╝',
+      `ID        : ${formId}`,
+      `NAME      : ${fullName.toUpperCase()}`,
+      `AGE/SEX   : ${ageSex}`,
+      `ADDRESS   : ${address}`,
+      `BLOOD GRP : ${profile.bloodGroup || '—'}`,
+      `REG DATE  : ${regDate}`,
+      profile.abhaNumber ? `ABHA NO   : ${profile.abhaNumber}` : null,
       '',
-      'Scan QR at any GeoMedico facility to access records.',
+      'geomedico.com | Medical SaaS Solutions – Global Reach',
+      'Scan QR at any GeoMedico facility for instant login.',
     ].filter((l): l is string => l !== null);
     try {
-      await Share.share({ message: lines.join('\n'), title: 'GeoMedico Patient Card' });
+      await Share.share({ message: lines.join('\n'), title: 'GeoMedico Registration Card' });
     } catch {}
   };
 
-  const handleDownloadQR = () => Linking.openURL(qrUrl);
-
   return (
-    <View style={s.medCard}>
-      {/* Card header */}
-      <View style={s.medCardHeader}>
-        <Image source={require('../../../assets/icon.png')} style={s.medCardLogo} resizeMode="contain" />
-        <View style={{ flex: 1 }}>
-          <Text style={s.medCardBrand}>GeoMedico</Text>
-          <Text style={s.medCardSub}>Patient Medical Card</Text>
-        </View>
-        <View style={[s.medCardChip, { backgroundColor: GREEN }]}>
-          <Text style={s.medCardChipTxt}>ACTIVE</Text>
-        </View>
-      </View>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={s.overlay}>
+        <View style={s.regCard}>
 
-      {/* Card body: info + QR side by side */}
-      <View style={s.medCardBody}>
-        <View style={s.medCardInfo}>
-          {/* Avatar */}
-          <View style={s.medCardAvatarWrap}>
-            {avatarUri
-              ? <Image source={{ uri: avatarUri }} style={s.medCardAvatar} />
-              : <View style={[s.medCardAvatar, s.medCardAvatarFallback]}>
-                  <Text style={s.medCardAvatarTxt}>{initials}</Text>
+          {/* ── Blue header ── */}
+          <View style={s.regCardHeader}>
+            <Image source={require('../../../assets/icon.png')} style={s.regCardLogoImg} resizeMode="contain" />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={s.regCardTitle}>REGISTRATION</Text>
+              <Text style={s.regCardTitle}>CARD</Text>
+            </View>
+            <Text style={s.regCardBrand}>GeoMedico</Text>
+          </View>
+
+          {/* ── Patient ID strip ── */}
+          <View style={s.regIdStrip}>
+            <Text style={s.regIdTxt}>{formId}</Text>
+          </View>
+
+          {/* ── Info rows ── */}
+          <View style={s.regBody}>
+            <RegRow label="NAME" value={fullName.toUpperCase()} bold />
+            <RegRow label="AGE/SEX" value={ageSex} />
+            <RegRow label="ADD" value={address} />
+            <View style={s.regDivider} />
+            <View style={s.regTwoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.regLbl}>Blood Group</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  {profile.bloodGroup
+                    ? <>
+                        <Ionicons name="water" size={13} color={RED} />
+                        <Text style={[s.regVal, { color: RED }]}>{profile.bloodGroup}</Text>
+                      </>
+                    : <Text style={s.regVal}>—</Text>
+                  }
                 </View>
-            }
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.regLbl}>RegDate</Text>
+                <Text style={s.regVal}>{regDate}</Text>
+              </View>
+            </View>
           </View>
-          <Text style={s.medCardName} numberOfLines={2}>{fullName}</Text>
-          <View style={s.medCardRow}>
-            <Text style={s.medCardLbl}>ID  </Text>
-            <Text style={s.medCardVal}>#{patientId}</Text>
-          </View>
-          {profile.dateOfBirth && (
-            <View style={s.medCardRow}>
-              <Text style={s.medCardLbl}>DOB </Text>
-              <Text style={s.medCardVal}>{profile.dateOfBirth}</Text>
-            </View>
-          )}
-          {profile.bloodGroup && (
-            <View style={s.medCardRow}>
-              <Ionicons name="water" size={11} color={RED} />
-              <Text style={[s.medCardVal, { color: RED, marginLeft: 3 }]}>{profile.bloodGroup}</Text>
-            </View>
-          )}
-          {profile.abhaNumber && (
-            <View style={[s.medCardRow, s.medCardAbhaRow]}>
-              <Ionicons name="shield-checkmark" size={11} color={GREEN} />
-              <Text style={[s.medCardVal, { color: GREEN, marginLeft: 3, fontSize: 10 }]}>ABHA Linked</Text>
-            </View>
-          )}
-        </View>
 
-        {/* QR code */}
-        <View style={s.medCardQRWrap}>
-          <Image source={{ uri: qrUrl }} style={s.medCardQR} resizeMode="contain" />
-          <Text style={s.medCardQRHint}>Scan at facility</Text>
+          {/* ── QR code ── */}
+          <View style={s.regQRSection}>
+            <Image source={{ uri: qrUrl }} style={s.regQR} resizeMode="contain" />
+            <Text style={s.regQRHint}>Scan to login instantly · No password required</Text>
+          </View>
+
+          {/* ── Blue footer ── */}
+          <View style={s.regFooterBar}>
+            <Text style={s.regFooterTxt}>geomedico.com  |  Medical SaaS Solutions – Global Reach</Text>
+          </View>
+
+          {/* ── Action buttons ── */}
+          <View style={s.regActions}>
+            <TouchableOpacity style={s.regDownloadBtn} onPress={handleDownload} activeOpacity={0.85}>
+              <Ionicons name="download-outline" size={16} color="#fff" />
+              <Text style={s.regDownloadTxt}>DOWNLOAD CARD</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.regCloseBtn} onPress={onClose} activeOpacity={0.85}>
+              <Ionicons name="close" size={16} color="#555" />
+              <Text style={s.regCloseTxt}>CLOSE</Text>
+            </TouchableOpacity>
+          </View>
+
         </View>
       </View>
+    </Modal>
+  );
+}
 
-      {/* Footer buttons */}
-      <View style={s.medCardFooter}>
-        <TouchableOpacity style={s.medCardBtn} onPress={handleShare} activeOpacity={0.8}>
-          <Ionicons name="share-social-outline" size={15} color={PURPLE} />
-          <Text style={[s.medCardBtnTxt, { color: PURPLE }]}>Share Card</Text>
-        </TouchableOpacity>
-        <View style={s.medCardDivider} />
-        <TouchableOpacity style={s.medCardBtn} onPress={handleDownloadQR} activeOpacity={0.8}>
-          <Ionicons name="download-outline" size={15} color={BLUE} />
-          <Text style={[s.medCardBtnTxt, { color: BLUE }]}>Save QR</Text>
-        </TouchableOpacity>
-      </View>
+function RegRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <View style={s.regRow}>
+      <Text style={s.regLbl}>{label}:</Text>
+      <Text style={[s.regVal, bold && { fontWeight: '800', color: '#111' }]} numberOfLines={2}>{value}</Text>
     </View>
   );
 }
@@ -708,30 +751,33 @@ const s = StyleSheet.create({
   piLabel:   { flex: 1, fontSize: 13, color: '#888' },
   piValue:   { fontSize: 13, color: '#333', fontWeight: '600', textAlign: 'right', maxWidth: '55%' },
 
-  // Medical ID Card
-  medCard:          { marginHorizontal: 16, marginTop: 14, backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', elevation: 4, shadowColor: PURPLE, shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, borderWidth: 1, borderColor: '#e8d5f5' },
-  medCardHeader:    { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: PURPLE, paddingHorizontal: 14, paddingVertical: 10 },
-  medCardLogo:      { width: 34, height: 34, borderRadius: 8 },
-  medCardBrand:     { color: '#fff', fontSize: 15, fontWeight: '800' },
-  medCardSub:       { color: 'rgba(255,255,255,0.75)', fontSize: 11 },
-  medCardChip:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  medCardChipTxt:   { color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  medCardBody:      { flexDirection: 'row', padding: 14, gap: 14 },
-  medCardInfo:      { flex: 1, gap: 4 },
-  medCardAvatarWrap:{ marginBottom: 6 },
-  medCardAvatar:    { width: 48, height: 48, borderRadius: 24 },
-  medCardAvatarFallback: { backgroundColor: PURPLE + '22', alignItems: 'center', justifyContent: 'center' },
-  medCardAvatarTxt: { color: PURPLE, fontSize: 18, fontWeight: '800' },
-  medCardName:      { fontSize: 15, fontWeight: '800', color: '#1a1a2e', marginBottom: 4, flexShrink: 1 },
-  medCardRow:       { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
-  medCardLbl:       { fontSize: 11, color: '#999', fontWeight: '500' },
-  medCardVal:       { fontSize: 12, color: '#333', fontWeight: '700' },
-  medCardAbhaRow:   { backgroundColor: '#e8f5e9', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 2 },
-  medCardQRWrap:    { alignItems: 'center', justifyContent: 'center', gap: 4 },
-  medCardQR:        { width: 120, height: 120, borderRadius: 8, backgroundColor: '#f9f9f9' },
-  medCardQRHint:    { fontSize: 10, color: '#aaa', fontWeight: '500' },
-  medCardFooter:    { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#f0e8fa' },
-  medCardBtn:       { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12 },
-  medCardBtnTxt:    { fontSize: 13, fontWeight: '700' },
-  medCardDivider:   { width: 1, backgroundColor: '#f0e8fa', marginVertical: 8 },
+  // MY CARD button in banner
+  myCardBtn:     { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', marginTop: 4 },
+  myCardBtnTxt:  { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+
+  // Registration Card Modal
+  overlay:        { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  regCard:        { width: '100%', maxWidth: 360, backgroundColor: '#fff', borderRadius: 12, overflow: 'hidden', elevation: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  regCardHeader:  { flexDirection: 'row', alignItems: 'center', backgroundColor: BLUE, paddingHorizontal: 14, paddingVertical: 12 },
+  regCardLogoImg: { width: 38, height: 38, borderRadius: 8 },
+  regCardTitle:   { color: '#fff', fontSize: 13, fontWeight: '900', lineHeight: 16, letterSpacing: 0.5 },
+  regCardBrand:   { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
+  regIdStrip:     { backgroundColor: '#e8f0fe', paddingVertical: 9, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#c5d5f8' },
+  regIdTxt:       { fontSize: 17, fontWeight: '900', color: '#1a237e', letterSpacing: 2 },
+  regBody:        { padding: 14, gap: 8 },
+  regRow:         { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  regLbl:         { fontSize: 11, color: '#888', fontWeight: '600', minWidth: 60 },
+  regVal:         { fontSize: 13, color: '#333', fontWeight: '600', flex: 1 },
+  regDivider:     { height: 1, backgroundColor: '#f0f0f0', marginVertical: 4 },
+  regTwoCol:      { flexDirection: 'row', gap: 12 },
+  regQRSection:   { alignItems: 'center', paddingVertical: 16, backgroundColor: '#fafafa', borderTopWidth: 1, borderTopColor: '#f0f0f0' },
+  regQR:          { width: 160, height: 160 },
+  regQRHint:      { fontSize: 11, color: '#999', marginTop: 8 },
+  regFooterBar:   { backgroundColor: BLUE, paddingVertical: 10, alignItems: 'center' },
+  regFooterTxt:   { color: '#fff', fontSize: 11, fontWeight: '600', textAlign: 'center' },
+  regActions:     { flexDirection: 'row', padding: 12, gap: 10 },
+  regDownloadBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: BLUE, borderRadius: 8, paddingVertical: 12 },
+  regDownloadTxt: { color: '#fff', fontWeight: '800', fontSize: 13, letterSpacing: 0.3 },
+  regCloseBtn:    { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 8, paddingVertical: 12, borderWidth: 1.5, borderColor: '#ddd' },
+  regCloseTxt:    { color: '#555', fontWeight: '700', fontSize: 13 },
 });
