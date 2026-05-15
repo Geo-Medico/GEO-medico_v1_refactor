@@ -587,8 +587,8 @@ export default function EmergencyScreen() {
           </View>
         </View>
         <Image
-          source={require('../../../assets/icon.png')}
-          style={{ width: 32, height: 32, borderRadius: 8, marginLeft: 'auto' }}
+          source={require('../../../assets/logo.png')}
+          style={{ width: 80, height: 32, borderRadius: 0, marginLeft: 'auto' }}
           resizeMode="contain"
         />
       </View>

@@ -18,8 +18,8 @@ const Tab = createBottomTabNavigator<PatientTabParamList>();
 
 const GeoMedicoLogo = () => (
   <Image
-    source={require('../../assets/icon.png')}
-    style={{ width: 34, height: 34, marginRight: 12 }}
+    source={require('../../assets/logo.png')}
+    style={{ width: 80, height: 34, marginRight: 10 }}
     resizeMode="contain"
   />
 );

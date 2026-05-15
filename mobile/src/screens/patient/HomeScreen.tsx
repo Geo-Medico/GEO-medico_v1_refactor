@@ -583,7 +583,7 @@ function MedicalCardModal({ visible, onClose, profile, fullName, initials, avata
 
           {/* ── Blue header ── */}
           <View style={s.regCardHeader}>
-            <Image source={require('../../../assets/icon.png')} style={s.regCardLogoImg} resizeMode="contain" />
+            <Image source={require('../../../assets/logo.png')} style={s.regCardLogoImg} resizeMode="contain" />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={s.regCardTitle}>REGISTRATION</Text>
               <Text style={s.regCardTitle}>CARD</Text>
@@ -768,7 +768,7 @@ const s = StyleSheet.create({
   overlay:        { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   regCard:        { width: '100%', maxWidth: 360, backgroundColor: '#fff', borderRadius: 12, overflow: 'hidden', elevation: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   regCardHeader:  { flexDirection: 'row', alignItems: 'center', backgroundColor: BLUE, paddingHorizontal: 14, paddingVertical: 12 },
-  regCardLogoImg: { width: 38, height: 38, borderRadius: 8 },
+  regCardLogoImg: { width: 60, height: 40, borderRadius: 0 },
   regCardTitle:   { color: '#fff', fontSize: 13, fontWeight: '900', lineHeight: 16, letterSpacing: 0.5 },
   regCardBrand:   { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
   regIdStrip:     { backgroundColor: '#e8f0fe', paddingVertical: 9, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#c5d5f8' },
