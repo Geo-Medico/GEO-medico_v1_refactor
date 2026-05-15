@@ -245,7 +245,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* -- Action buttons -- */}
+      {/* -- Action buttons -- */
       <View style={s.actionRow}>
         <TouchableOpacity
           style={s.emergencyBtn}
@@ -264,3 +264,282 @@ export default function HomeScreen() {
           <Text style={s.bookBtnTxt}>Book a new Appointment</Text>
         </TouchableOpacity>
       </View>
+
+      {/* â”€â”€ Health Records (vitals grid) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      <View style={s.section}>
+        <SectionHdr icon="pulse" title="Health Records" />
+        <View style={s.vitalsGrid}>
+          <VitalCard icon="heart" color={RED} bg="#fff0f0" label="Heart Rate"
+            value={latest?.hr != null ? String(latest.hr) : 'â€”'} unit="Bpm" />
+          <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
+            value={latest?.temp != null ? String(latest.temp) : 'â€”'} unit="Â°C" />
+          <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
+            value="â€”" unit="mg/dL" />
+        </View>
+        <View style={[s.vitalsGrid, { marginTop: 8 }]}>
+          <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"
+            value={latest?.spo2 != null ? String(latest.spo2) : 'â€”'} unit="%" />
+          <VitalCard icon="fitness" color={PURPLE} bg="#f5f0ff" label="Blood Pressure"
+            value={latest?.bp ? latest.bp.replace(/\s?mmHg/i,'') : 'â€”'} unit="mmHg" />
+          <VitalCard icon="body" color={GREEN} bg="#f0faf0" label="BMI"
+            value={calcBMI(latest)} unit="kg/mÂ²" />
+        </View>
+      </View>
+
+      {/* â”€â”€ Overall Health Report â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {latest && (
+        <View style={s.healthCard}>
+          <View style={s.healthScoreBox}>
+            <View style={[s.healthRing, { borderColor: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
+              <Text style={[s.healthPct, { color: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
+                {healthScore}%
+              </Text>
+            </View>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.healthTitle}>Overall Report</Text>
+            {lastVisit && <Text style={s.healthSub}>Last visit: {lastVisit}</Text>}
+            <Text style={[s.healthStatus, { color: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
+              Your health is {healthScore}% {healthScore >= 70 ? 'Normal' : healthScore >= 40 ? 'Fair' : 'Needs Attention'}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* â”€â”€ Appointments calendar strip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      <View style={s.section}>
+        <SectionHdr icon="calendar" title="Appointments" />
+
+        {/* Week strip */}
+        <View style={s.weekStrip}>
+          {weekDays.map(day => {
+            const isToday   = sameDay(day, now);
+            const isSelected = sameDay(day, selDay);
+            const hasDot    = daysWithAppts.has(day.toDateString());
+            return (
+              <TouchableOpacity
+                key={day.toISOString()}
+                style={[s.weekDay, isSelected && s.weekDayActive]}
+                onPress={() => setSelDay(day)}
+                activeOpacity={0.7}
+              >
+                <Text style={[s.weekDayLabel, isSelected && s.weekDayLabelActive]}>
+                  {DAYS_SHORT[day.getDay()]}
+                </Text>
+                <Text style={[s.weekDayNum, isSelected && s.weekDayNumActive, isToday && !isSelected && { color: PURPLE }]}>
+                  {day.getDate()}
+                </Text>
+                {hasDot && <View style={[s.weekDot, isSelected && { backgroundColor: '#fff' }]} />}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Selected day appointments */}
+        <View style={s.secRow}>
+          <Text style={s.upcomingLabel}>
+            {sameDay(selDay, now) ? 'Today' : `${DAYS_SHORT[selDay.getDay()]} ${selDay.getDate()} ${MONTHS[selDay.getMonth()]}`}
+          </Text>
+        </View>
+        {dayAppts.length === 0 ? (
+          <View style={s.emptySmall}>
+            <Text style={s.emptySmallTxt}>No appointments this day</Text>
+          </View>
+        ) : (
+          dayAppts.map(a => <ApptRow key={a.id} a={a} />)
+        )}
+
+        {/* Upcoming */}
+        {upcoming.length > 0 && (
+          <>
+            <Text style={[s.upcomingLabel, { marginTop: 14 }]}>Upcoming</Text>
+            {upcoming.map(a => <ApptRow key={a.id} a={a} />)}
+          </>
+        )}
+      </View>
+
+      {/* â”€â”€ Notifications / Recent Activity â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {recentActivity.length > 0 && (
+        <View style={s.section}>
+          <SectionHdr icon="notifications-outline" title="Recent Activity" />
+          {recentActivity.map(a => {
+            const color = STATUS_COLOR[a.status] ?? '#888';
+            const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
+            return (
+              <View key={a.id} style={s.notifRow}>
+                <View style={[s.notifDot, { backgroundColor: color }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.notifText}>
+                    Appointment with {a.doctor_name || 'Doctor'}
+                  </Text>
+                  <Text style={s.notifSub}>
+                    {fmtDate(a.appointment_date)}  Â·  {a.status.replace('_', '-')}
+                  </Text>
+                </View>
+                <View style={[s.notifBadge, { backgroundColor: bg, borderColor: color }]}>
+                  <Text style={[s.notifBadgeTxt, { color }]}>{a.status.replace('_', '-')}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {/* â”€â”€ Personal Information â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {profile && (
+        <View style={s.section}>
+          <SectionHdr icon="person-outline" title="Personal Information" color={BLUE} />
+          <View style={s.infoCard}>
+            <PIRow icon="mail-outline"      label="Email"        value={profile.email ?? (user as any)?.email} />
+            <PIRow icon="call-outline"      label="Phone"        value={profile.phone ?? profile.phoneNumber} />
+            <PIRow icon="calendar-outline"  label="Date of Birth" value={profile.dateOfBirth ? fmtDate(profile.dateOfBirth) : undefined} />
+            <PIRow icon="person-outline"    label="Gender"       value={profile.gender} />
+            <PIRow icon="water-outline"     label="Blood Group"  value={profile.bloodGroup} />
+            {(profile.city || profile.state) && (
+              <PIRow icon="location-outline" label="Location"
+                value={[profile.city, profile.state].filter(Boolean).join(', ')} />
+            )}
+          </View>
+        </View>
+      )}
+
+      <View style={{ height: 28 }} />
+    </ScrollView>
+  );
+}
+
+// â”€â”€ Appointment row component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function ApptRow({ a }: { a: Appointment }) {
+  const d = new Date(a.appointment_date);
+  const valid = !isNaN(d.getTime());
+  const color = STATUS_COLOR[a.status] ?? '#888';
+  const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
+  return (
+    <View style={s.apptCard}>
+      <View style={[s.apptDateBox, { backgroundColor: PURPLE + '15' }]}>
+        <Text style={s.apptDay}>{valid ? d.getDate() : 'â€”'}</Text>
+        <Text style={s.apptMon}>{valid ? MONTHS[d.getMonth()] : ''}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.apptDoctor}>{a.doctor_name || 'Doctor TBD'}</Text>
+        {!!a.department_name && <Text style={s.apptDept}>{a.department_name}</Text>}
+        {!!a.hospital_name && (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="business-outline" size={11} color="#999" />
+            <Text style={s.apptSub}> {a.hospital_name}</Text>
+          </View>
+        )}
+        {valid && (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="time-outline" size={11} color="#999" />
+            <Text style={s.apptSub}> {timeStr(a.appointment_date)}</Text>
+          </View>
+        )}
+      </View>
+      <View style={[s.statusPill, { backgroundColor: bg, borderColor: color }]}>
+        <Text style={[s.statusTxt, { color }]}>{a.status.replace('_',' ')}</Text>
+      </View>
+    </View>
+  );
+}
+
+// â”€â”€ Personal info row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function PIRow({ icon, label, value }: { icon: string; label: string; value?: string | null }) {
+  if (!value) return null;
+  return (
+    <View style={s.piRow}>
+      <Ionicons name={icon as any} size={14} color="#bbb" style={{ width: 18 }} />
+      <Text style={s.piLabel}>{label}</Text>
+      <Text style={s.piValue}>{value}</Text>
+    </View>
+  );
+}
+
+// â”€â”€ Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const s = StyleSheet.create({
+  scroll:   { flex: 1, backgroundColor: '#f0f0f5' },
+  content:  { paddingBottom: 32 },
+  center:   { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  // Banner
+  banner:        { backgroundColor: PURPLE, paddingTop: 20, paddingBottom: 20, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  bannerLeft:    { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  avatarCircle:  { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)' },
+  avatarImg:     { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)' },
+  avatarTxt:     { color: '#fff', fontSize: 22, fontWeight: '800' },
+  bannerName:    { color: '#fff', fontSize: 17, fontWeight: '800' },
+  patientId:     { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
+  patientBadge:  { marginTop: 5, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+  patientBadgeTxt: { color: '#fff', fontSize: 11, fontWeight: '600' },
+  bannerRight:   { alignItems: 'flex-end', gap: 6 },
+  bloodBadge:    { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+  bloodTxt:      { color: '#fff', fontSize: 12, fontWeight: '700' },
+  abhaBadge:     { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#e8f5e9', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  abhaTxt:       { color: GREEN, fontSize: 11, fontWeight: '700' },
+
+  // Action row (top buttons)
+  actionRow:      { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginTop: 14, marginBottom: 4 },
+  emergencyBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: RED, borderRadius: 10, paddingVertical: 13, elevation: 3, shadowColor: RED, shadowOpacity: 0.35, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
+  emergencyBtnTxt:{ color: '#fff', fontWeight: '900', fontSize: 13, letterSpacing: 0.3 },
+  bookBtn:        { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: BLUE, borderRadius: 10, paddingVertical: 13, elevation: 3, shadowColor: BLUE, shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 2 } },
+  bookBtnTxt:     { color: '#fff', fontWeight: '700', fontSize: 13 },
+
+  // Section wrapper
+  section:   { marginHorizontal: 16, marginTop: 16 },
+  secHdr:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  secTitle:  { fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  secAction: { fontSize: 12, fontWeight: '600' },
+  secRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  upcomingLabel: { fontSize: 13, fontWeight: '700', color: '#444' },
+
+  // Vitals grid
+  vitalsGrid: { flexDirection: 'row', gap: 8 },
+
+  // Health report
+  healthCard:     { marginHorizontal: 16, marginTop: 14, backgroundColor: '#fff', borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 14, elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  healthScoreBox: { alignItems: 'center', justifyContent: 'center' },
+  healthRing:     { width: 72, height: 72, borderRadius: 36, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
+  healthPct:      { fontSize: 18, fontWeight: '900' },
+  healthTitle:    { fontSize: 14, fontWeight: '800', color: '#222' },
+  healthSub:      { fontSize: 11, color: '#aaa', marginTop: 2 },
+  healthStatus:   { fontSize: 12, fontWeight: '600', marginTop: 4 },
+
+  // Week strip
+  weekStrip:        { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 12, padding: 8, gap: 2, justifyContent: 'space-between', elevation: 1, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, marginBottom: 12 },
+  weekDay:          { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 8 },
+  weekDayActive:    { backgroundColor: PURPLE },
+  weekDayLabel:     { fontSize: 10, fontWeight: '600', color: '#aaa' },
+  weekDayLabelActive:{ color: 'rgba(255,255,255,0.8)' },
+  weekDayNum:       { fontSize: 15, fontWeight: '800', color: '#333', marginTop: 2 },
+  weekDayNumActive: { color: '#fff' },
+  weekDot:          { width: 5, height: 5, borderRadius: 3, backgroundColor: PURPLE, marginTop: 3 },
+
+  // Appointment card
+  apptCard:    { backgroundColor: '#fff', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  apptDateBox: { width: 40, borderRadius: 8, alignItems: 'center', paddingVertical: 6 },
+  apptDay:     { fontSize: 17, fontWeight: '800', color: PURPLE },
+  apptMon:     { fontSize: 9, fontWeight: '700', color: PURPLE },
+  apptDoctor:  { fontSize: 14, fontWeight: '700', color: '#222' },
+  apptDept:    { fontSize: 11, color: PURPLE },
+  apptSub:     { fontSize: 11, color: '#999' },
+  statusPill:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1, alignSelf: 'flex-start' },
+  statusTxt:   { fontSize: 10, fontWeight: '700', textTransform: 'capitalize' },
+
+  // Notifications
+  notifRow:      { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  notifDot:      { width: 9, height: 9, borderRadius: 5 },
+  notifText:     { fontSize: 13, color: '#333', fontWeight: '600' },
+  notifSub:      { fontSize: 11, color: '#aaa', marginTop: 1 },
+  notifBadge:    { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, borderWidth: 1, alignSelf: 'flex-start' },
+  notifBadgeTxt: { fontSize: 10, fontWeight: '700' },
+
+  // Empty small
+  emptySmall:    { backgroundColor: '#fff', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
+  emptySmallTxt: { color: '#bbb', fontSize: 13 },
+
+  // Personal info
+  infoCard:  { backgroundColor: '#fff', borderRadius: 12, padding: 14, elevation: 1, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  piRow:     { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' },
+  piLabel:   { flex: 1, fontSize: 13, color: '#888' },
+  piValue:   { fontSize: 13, color: '#333', fontWeight: '600', textAlign: 'right', maxWidth: '55%' },
+});
