@@ -119,11 +119,12 @@ export interface Vital {
   patient_id?: number;
   visit_date?: string;
   bp?: string;       // e.g. "120/80 mmHg"
-  hr?: number;       // bpm
-  spo2?: number;     // %
-  temp?: number;     // °C
-  weight?: number;   // kg
-  height?: number;   // cm
+  hr?: string;       // bpm
+  spo2?: string;     // %
+  temp?: string;     // °C
+  weight?: string;   // kg
+  height?: string;   // cm
+  glucose?: string;  // mg/dL
   notes?: string;
   created_at?: string;
 }

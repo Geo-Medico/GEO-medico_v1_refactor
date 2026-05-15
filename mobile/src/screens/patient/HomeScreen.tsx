@@ -36,15 +36,20 @@ function timeStr(raw?: string) {
 function calcHealthScore(v: Vital | null): number {
   if (!v) return 0;
   let ok = 0, total = 0;
-  if (v.hr)   { total++; if (v.hr >= 60 && v.hr <= 100) ok++; }
-  if (v.spo2) { total++; if (v.spo2 >= 95) ok++; }
-  if (v.temp) { total++; if (v.temp >= 36.5 && v.temp <= 37.5) ok++; }
+  const hr   = v.hr   != null ? parseFloat(v.hr)   : NaN;
+  const spo2 = v.spo2 != null ? parseFloat(v.spo2) : NaN;
+  const temp = v.temp != null ? parseFloat(v.temp) : NaN;
+  if (!isNaN(hr))   { total++; if (hr >= 60 && hr <= 100) ok++; }
+  if (!isNaN(spo2)) { total++; if (spo2 >= 95) ok++; }
+  if (!isNaN(temp)) { total++; if (temp >= 36.5 && temp <= 37.5) ok++; }
   if (v.bp) {
     const [sys, dia] = v.bp.replace(/[^0-9/]/g, '').split('/').map(Number);
     if (sys && dia) { total++; if (sys >= 90 && sys <= 130 && dia >= 60 && dia <= 85) ok++; }
   }
-  if (v.weight && v.height && v.height > 0) {
-    const bmi = v.weight / Math.pow(v.height / 100, 2);
+  const weight = v.weight != null ? parseFloat(v.weight) : NaN;
+  const height = v.height != null ? parseFloat(v.height) : NaN;
+  if (!isNaN(weight) && !isNaN(height) && height > 0) {
+    const bmi = weight / Math.pow(height / 100, 2);
     total++; if (bmi >= 18.5 && bmi <= 24.9) ok++;
   }
   return total === 0 ? 0 : Math.round((ok / total) * 100);
@@ -52,8 +57,10 @@ function calcHealthScore(v: Vital | null): number {
 
 // â”€â”€ BMI calc â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function calcBMI(v: Vital | null): string {
-  if (!v || !v.weight || !v.height || v.height === 0) return '--';
-  return (v.weight / Math.pow(v.height / 100, 2)).toFixed(1);
+  if (!v || !v.weight || !v.height) return '--';
+  const w = parseFloat(v.weight), h = parseFloat(v.height);
+  if (isNaN(w) || isNaN(h) || h === 0) return '--';
+  return (w / Math.pow(h / 100, 2)).toFixed(1);
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -273,15 +280,15 @@ export default function HomeScreen() {
         <SectionHdr icon="pulse" title="Health Records" />
         <View style={s.vitalsGrid}>
           <VitalCard icon="heart" color={RED} bg="#fff0f0" label="Heart Rate"
-            value={latest?.hr != null ? String(latest.hr) : '--'} unit="Bpm" />
+            value={latest?.hr != null ? latest.hr : '--'} unit="Bpm" />
           <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
-            value={latest?.temp != null ? String(latest.temp) : '--'} unit="°C" />
+            value={latest?.temp != null ? latest.temp : '--'} unit="°C" />
           <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
-            value="--" unit="mg/dL" />
+            value={latest?.glucose != null ? latest.glucose : '--'} unit="mg/dL" />
         </View>
         <View style={[s.vitalsGrid, { marginTop: 8 }]}>
           <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"
-            value={latest?.spo2 != null ? String(latest.spo2) : '--'} unit="%" />
+            value={latest?.spo2 != null ? latest.spo2 : '--'} unit="%" />
           <VitalCard icon="fitness" color={PURPLE} bg="#f5f0ff" label="Blood Pressure"
             value={latest?.bp ? latest.bp.replace(/\s?mmHg/i,'') : '--'} unit="mmHg" />
           <VitalCard icon="body" color={GREEN} bg="#f0faf0" label="BMI"

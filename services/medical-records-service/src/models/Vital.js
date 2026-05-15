@@ -69,8 +69,8 @@ class VitalModel {
         const res = await client.query(
           `INSERT INTO vitals (
              medical_record_id, patient_id, doctor_id, appointment_id, visit_date,
-             bp, hr, spo2, temp, weight, height, notes
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+             bp, hr, spo2, temp, weight, height, glucose, notes
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            RETURNING *`,
           [
             medicalRecordId || null,
@@ -84,6 +84,7 @@ class VitalModel {
             vitals.temp || null,
             vitals.weight || null,
             vitals.height || null,
+            vitals.glucose || null,
             vitals.notes || null,
           ]
         );
@@ -117,6 +118,7 @@ class VitalModel {
       temp: 'temp',
       weight: 'weight',
       height: 'height',
+      glucose: 'glucose',
       notes: 'notes',
     };
 
