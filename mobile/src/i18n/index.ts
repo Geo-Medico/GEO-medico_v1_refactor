@@ -35,6 +35,8 @@ export async function initI18n(): Promise<void> {
         fallbackLng: 'en',
         interpolation: { escapeValue: false },
         compatibilityJSON: 'v4',
+        keySeparator: false,
+        nsSeparator: false,
       });
   } else {
     await i18n.changeLanguage(lang);

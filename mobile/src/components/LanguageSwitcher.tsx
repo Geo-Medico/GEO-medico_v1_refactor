@@ -5,8 +5,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { setStoredLang, LangCode } from '../i18n';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LangCode } from '../i18n';
 import { SUPPORTED_LANGUAGES } from '../i18n/translations';
+import { LANG_STORAGE_KEY } from '../i18n';
 
 interface Props {
   accentColor?: string;
@@ -17,9 +19,12 @@ export default function LanguageSwitcher({ accentColor = '#6a0dad' }: Props) {
   const [open, setOpen] = useState(false);
   const current = SUPPORTED_LANGUAGES.find(l => l.code === i18n.language) ?? SUPPORTED_LANGUAGES[0];
 
-  const handleSelect = async (code: LangCode) => {
+  const handleSelect = (code: LangCode) => {
     setOpen(false);
-    await setStoredLang(code);
+    // Change language immediately via the hook's i18n instance,
+    // then persist in the background
+    i18n.changeLanguage(code);
+    AsyncStorage.setItem(LANG_STORAGE_KEY, code).catch(() => {});
   };
 
   return (
