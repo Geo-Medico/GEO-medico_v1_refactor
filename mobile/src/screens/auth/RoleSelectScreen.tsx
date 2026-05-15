@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
+import LanguageSwitcher from '../../components/LanguageSwitcher';
 
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'RoleSelect'> };
 
@@ -103,6 +104,9 @@ export default function RoleSelectScreen({ navigation }: Props) {
         />
         <Text style={s.tagline}>{t('role.select.title')}</Text>
         <Text style={s.sub}>{t('role.select.sub')}</Text>
+        <View style={s.langRow}>
+          <LanguageSwitcher accentColor="#a78bfa" />
+        </View>
       </View>
 
       {/* Role tiles */}
@@ -144,6 +148,7 @@ const s = StyleSheet.create({
   logo:       { width: 160, height: 60, marginBottom: 12 },
   tagline:    { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 0.3 },
   sub:        { color: 'rgba(255,255,255,0.6)', fontSize: 13, marginTop: 4 },
+  langRow:    { marginTop: 14 },
   grid:       { flexDirection: 'row', flexWrap: 'wrap', padding: 16, gap: 12, justifyContent: 'center', paddingBottom: 24 },
   tile:       { width: TILE_W, borderRadius: 16, padding: 16, borderWidth: 1.5, elevation: 2, shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   iconCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
