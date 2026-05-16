@@ -67,6 +67,19 @@ export const getMyCardToken = (): Promise<string | null> =>
      .then((r) => r.data.cardToken)
      .catch(() => null);
 
+// ── ABHA Aadhaar OTP Linking ───────────────────────────────────────────────
+
+/** Step 1: Send OTP to Aadhaar-linked mobile. POST /api/abha/aadhaar/init */
+export const initiateAadhaarOtp = (aadhaar: string): Promise<{ txnId: string; message: string }> =>
+  api.post('/abha/aadhaar/init', { aadhaar }).then((r) => r.data);
+
+/** Step 2: Verify OTP and create/link ABHA account. POST /api/abha/aadhaar/verify */
+export const verifyAadhaarOtp = (
+  txnId: string,
+  otp: string,
+): Promise<{ abhaNumber: string; abhaAddress: string; message: string }> =>
+  api.post('/abha/aadhaar/verify', { txnId, otp }).then((r) => r.data);
+
 // ── Appointments ──────────────────────────────────────────────────────────
 
 export type AppointmentStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show'

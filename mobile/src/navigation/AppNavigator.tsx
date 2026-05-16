@@ -4,6 +4,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import AuthNavigator from './AuthNavigator';
 import PatientNavigator from './PatientNavigator';
+import DoctorNavigator from './DoctorNavigator';
+import HospitalNavigator from './HospitalNavigator';
 import EmergencyScreen from '../screens/patient/EmergencyScreen';
 import ComingSoonScreen from '../screens/common/ComingSoonScreen';
 import { ActivityIndicator, View } from 'react-native';
@@ -11,6 +13,8 @@ import { ActivityIndicator, View } from 'react-native';
 export type RootStackParamList = {
   Auth: undefined;
   PatientApp: undefined;
+  DoctorApp: undefined;
+  HospitalApp: undefined;
   OtherPortal: undefined;
 };
 
@@ -24,6 +28,8 @@ const PatientStack = createNativeStackNavigator<PatientStackParamList>();
 
 /** Roles that have a full patient portal */
 const PATIENT_ROLES = new Set(['patient']);
+const DOCTOR_ROLES  = new Set(['doctor']);
+const HOSPITAL_ROLES = new Set(['hospital_admin']);
 
 function PatientStackNavigator() {
   return (
@@ -45,7 +51,9 @@ export default function AppNavigator() {
     );
   }
 
-  const isPatient = user && PATIENT_ROLES.has(user.role);
+  const isPatient  = user && PATIENT_ROLES.has(user.role);
+  const isDoctor   = user && DOCTOR_ROLES.has(user.role);
+  const isHospital = user && HOSPITAL_ROLES.has(user.role);
 
   return (
     <NavigationContainer>
@@ -54,6 +62,10 @@ export default function AppNavigator() {
           <Root.Screen name="Auth"        component={AuthNavigator} />
         ) : isPatient ? (
           <Root.Screen name="PatientApp"  component={PatientStackNavigator} />
+        ) : isDoctor ? (
+          <Root.Screen name="DoctorApp"   component={DoctorNavigator} />
+        ) : isHospital ? (
+          <Root.Screen name="HospitalApp" component={HospitalNavigator} />
         ) : (
           <Root.Screen name="OtherPortal" component={ComingSoonScreen} />
         )}
