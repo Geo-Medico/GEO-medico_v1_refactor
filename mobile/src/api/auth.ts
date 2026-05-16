@@ -46,3 +46,27 @@ export const loginWithPassword = (
 export const verifyOtp = (mfaToken: string, otp: string): Promise<OtpResponse> =>
   api.post<OtpResponse>('/auth/verify-otp', { mfaToken, otp })
      .then((r) => r.data);
+
+export interface RegisterPayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  phone?: string;
+  dateOfBirth?: string;   // ISO-8601, e.g. "1990-05-15"
+  gender?: string;
+  role: 'patient';
+}
+
+export interface RegisterResponse {
+  message: string;
+  userId?: number;
+}
+
+/**
+ * Register a new patient account.
+ * Backend: POST /api/auth/register
+ */
+export const registerPatient = (payload: RegisterPayload): Promise<RegisterResponse> =>
+  api.post<RegisterResponse>('/auth/register', payload)
+     .then((r) => r.data);
