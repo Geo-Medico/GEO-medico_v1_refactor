@@ -61,6 +61,7 @@ export interface RegisterPayload {
 export interface RegisterResponse {
   message: string;
   userId?: number;
+  pending?: boolean;
 }
 
 /**
@@ -69,4 +70,58 @@ export interface RegisterResponse {
  */
 export const registerPatient = (payload: RegisterPayload): Promise<RegisterResponse> =>
   api.post<RegisterResponse>('/auth/register', payload)
+     .then((r) => r.data);
+
+// ── Doctor registration ───────────────────────────────────────────────────────
+export interface RegisterDoctorPayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  phone?: string;
+  specialization?: string;
+  licenseNumber?: string;
+  hprId?: string;
+  hospitalAffiliation?: string;
+  role: 'doctor';
+}
+
+export const registerDoctor = (payload: RegisterDoctorPayload): Promise<RegisterResponse> =>
+  api.post<RegisterResponse>('/auth/register', payload).then((r) => r.data);
+
+// ── Hospital registration ─────────────────────────────────────────────────────
+export interface RegisterHospitalPayload {
+  orgName: string;
+  contactPersonName: string;
+  email: string;
+  phone: string;
+  hospitalRegistrationNumber?: string;
+  hfrId?: string;
+  address?: string;
+  yearsInOperation?: string;
+  departments?: string;
+  password: string;
+  role: 'hospital';
+}
+
+export const registerHospital = (payload: RegisterHospitalPayload): Promise<RegisterResponse> =>
+  api.post<RegisterResponse>('/auth/register', { ...payload, firstName: payload.contactPersonName, lastName: '' })
+     .then((r) => r.data);
+
+// ── Lab registration ──────────────────────────────────────────────────────────
+export interface RegisterLabPayload {
+  orgName: string;
+  contactPersonName: string;
+  email: string;
+  phone: string;
+  licenseNumber?: string;
+  address?: string;
+  specialization?: string;
+  additionalNotes?: string;
+  password: string;
+  role: 'lab';
+}
+
+export const registerLab = (payload: RegisterLabPayload): Promise<RegisterResponse> =>
+  api.post<RegisterResponse>('/auth/register', { ...payload, firstName: payload.contactPersonName, lastName: '' })
      .then((r) => r.data);

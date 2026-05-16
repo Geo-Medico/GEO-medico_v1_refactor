@@ -18,7 +18,7 @@ import { RouteProp } from '@react-navigation/native';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
-import { registerPatient } from '../../api/auth';
+import { registerPatient, registerDoctor, registerHospital, registerLab } from '../../api/auth';
 
 type Props = {
   navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'>;
@@ -32,7 +32,11 @@ export default function LoginScreen({ navigation, route }: Props) {
   const { t } = useTranslation();
   const { role = 'patient', roleLabel = 'Patient', roleColor = '#6a0dad' } = route.params ?? {};
 
-  const isPatient = role === 'patient';
+  const isPatient  = role === 'patient';
+  const isDoctor   = role === 'doctor';
+  const isHospital = role === 'hospital_admin';
+  const isLab      = role === 'lab';
+  const hasRegTab  = isPatient || isDoctor || isHospital || isLab;
 
   // â”€â”€ Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [activeTab, setActiveTab] = useState<'signin' | 'register'>('signin');
@@ -58,6 +62,55 @@ export default function LoginScreen({ navigation, route }: Props) {
   const [regLoading, setRegLoading] = useState(false);
   const [regError, setRegError]     = useState('');
   const [regSuccess, setRegSuccess] = useState('');
+
+  // ── Doctor register state ─────────────────────────────────────────────────
+  const [dFirstName, setDFirstName]           = useState('');
+  const [dLastName, setDLastName]             = useState('');
+  const [dEmail, setDEmail]                   = useState('');
+  const [dPhone, setDPhone]                   = useState('');
+  const [dSpecialization, setDSpecialization] = useState('');
+  const [dLicense, setDLicense]               = useState('');
+  const [dHprId, setDHprId]                   = useState('');
+  const [dAffiliation, setDAffiliation]       = useState('');
+  const [dPassword, setDPassword]             = useState('');
+  const [dConfirm, setDConfirm]               = useState('');
+  const [showDPwd, setShowDPwd]               = useState(false);
+  const [dRegLoading, setDRegLoading]         = useState(false);
+  const [dRegError, setDRegError]             = useState('');
+  const [dRegSuccess, setDRegSuccess]         = useState('');
+
+  // ── Hospital register state ───────────────────────────────────────────────
+  const [hHospName, setHHospName]     = useState('');
+  const [hContact, setHContact]       = useState('');
+  const [hEmail, setHEmail]           = useState('');
+  const [hPhone, setHPhone]           = useState('');
+  const [hRegNo, setHRegNo]           = useState('');
+  const [hHfrId, setHHfrId]           = useState('');
+  const [hAddress, setHAddress]       = useState('');
+  const [hYears, setHYears]           = useState('');
+  const [hDepts, setHDepts]           = useState('');
+  const [hPassword, setHPassword]     = useState('');
+  const [hConfirm, setHConfirm]       = useState('');
+  const [showHPwd, setShowHPwd]       = useState(false);
+  const [hRegLoading, setHRegLoading] = useState(false);
+  const [hRegError, setHRegError]     = useState('');
+  const [hRegSuccess, setHRegSuccess] = useState('');
+
+  // ── Lab register state ────────────────────────────────────────────────────
+  const [lLabName, setLLabName]               = useState('');
+  const [lContact, setLContact]               = useState('');
+  const [lEmail, setLEmail]                   = useState('');
+  const [lPhone, setLPhone]                   = useState('');
+  const [lLicense, setLLicense]               = useState('');
+  const [lAddress, setLAddress]               = useState('');
+  const [lSpecialization, setLSpecialization] = useState('');
+  const [lNotes, setLNotes]                   = useState('');
+  const [lPassword, setLPassword]             = useState('');
+  const [lConfirm, setLConfirm]               = useState('');
+  const [showLPwd, setShowLPwd]               = useState(false);
+  const [lRegLoading, setLRegLoading]         = useState(false);
+  const [lRegError, setLRegError]             = useState('');
+  const [lRegSuccess, setLRegSuccess]         = useState('');
 
   // â”€â”€ Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleLogin = async () => {
@@ -123,6 +176,92 @@ export default function LoginScreen({ navigation, route }: Props) {
     }
   };
 
+  const handleDoctorRegister = async () => {
+    if (!dFirstName.trim() || !dLastName.trim() || !dEmail.trim() || !dPassword.trim()) {
+      setDRegError(t('reg.errorRequired'));
+      return;
+    }
+    if (dPassword.length < 8) { setDRegError(t('reg.errorShortPwd')); return; }
+    if (dPassword !== dConfirm) { setDRegError(t('reg.errorMismatch')); return; }
+    setDRegError('');
+    setDRegLoading(true);
+    try {
+      await registerDoctor({
+        firstName: dFirstName.trim(), lastName: dLastName.trim(),
+        email: dEmail.trim().toLowerCase(), password: dPassword,
+        phone: dPhone.trim() || undefined,
+        specialization: dSpecialization.trim() || undefined,
+        licenseNumber: dLicense.trim() || undefined,
+        hprId: dHprId.trim() || undefined,
+        hospitalAffiliation: dAffiliation.trim() || undefined,
+        role: 'doctor',
+      });
+      setDRegSuccess(t('dreg.success'));
+      setDRegLoading(false);
+      setTimeout(() => { setDRegSuccess(''); setEmail(dEmail.trim().toLowerCase()); setActiveTab('signin'); }, 2000);
+    } catch (e: any) {
+      setDRegLoading(false);
+      setDRegError(e?.response?.data?.error || e?.response?.data?.message || e.message || 'Registration failed.');
+    }
+  };
+
+  const handleHospitalRegister = async () => {
+    if (!hHospName.trim() || !hContact.trim() || !hEmail.trim() || !hPhone.trim() || !hPassword.trim()) {
+      setHRegError(t('reg.errorRequired'));
+      return;
+    }
+    if (hPassword.length < 8) { setHRegError(t('reg.errorShortPwd')); return; }
+    if (hPassword !== hConfirm) { setHRegError(t('reg.errorMismatch')); return; }
+    setHRegError('');
+    setHRegLoading(true);
+    try {
+      await registerHospital({
+        orgName: hHospName.trim(), contactPersonName: hContact.trim(),
+        email: hEmail.trim().toLowerCase(), phone: hPhone.trim(), password: hPassword,
+        hospitalRegistrationNumber: hRegNo.trim() || undefined,
+        hfrId: hHfrId.trim() || undefined,
+        address: hAddress.trim() || undefined,
+        yearsInOperation: hYears.trim() || undefined,
+        departments: hDepts.trim() || undefined,
+        role: 'hospital',
+      });
+      setHRegSuccess(t('hreg.success'));
+      setHRegLoading(false);
+      setTimeout(() => { setHRegSuccess(''); setEmail(hEmail.trim().toLowerCase()); setActiveTab('signin'); }, 2000);
+    } catch (e: any) {
+      setHRegLoading(false);
+      setHRegError(e?.response?.data?.error || e?.response?.data?.message || e.message || 'Registration failed.');
+    }
+  };
+
+  const handleLabRegister = async () => {
+    if (!lLabName.trim() || !lContact.trim() || !lEmail.trim() || !lPhone.trim() || !lPassword.trim()) {
+      setLRegError(t('reg.errorRequired'));
+      return;
+    }
+    if (lPassword.length < 8) { setLRegError(t('reg.errorShortPwd')); return; }
+    if (lPassword !== lConfirm) { setLRegError(t('reg.errorMismatch')); return; }
+    setLRegError('');
+    setLRegLoading(true);
+    try {
+      await registerLab({
+        orgName: lLabName.trim(), contactPersonName: lContact.trim(),
+        email: lEmail.trim().toLowerCase(), phone: lPhone.trim(), password: lPassword,
+        licenseNumber: lLicense.trim() || undefined,
+        address: lAddress.trim() || undefined,
+        specialization: lSpecialization.trim() || undefined,
+        additionalNotes: lNotes.trim() || undefined,
+        role: 'lab',
+      });
+      setLRegSuccess(t('lreg.success'));
+      setLRegLoading(false);
+      setTimeout(() => { setLRegSuccess(''); setEmail(lEmail.trim().toLowerCase()); setActiveTab('signin'); }, 2000);
+    } catch (e: any) {
+      setLRegLoading(false);
+      setLRegError(e?.response?.data?.error || e?.response?.data?.message || e.message || 'Registration failed.');
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: '#f1f8f1' }]}
@@ -149,7 +288,7 @@ export default function LoginScreen({ navigation, route }: Props) {
         <View style={styles.card}>
 
           {/* Tab bar â€” patients only */}
-          {isPatient && (
+          {hasRegTab && (
             <View style={styles.tabBar}>
               <TouchableOpacity
                 style={[styles.tab, activeTab === 'signin' && styles.tabActive]}
@@ -166,7 +305,7 @@ export default function LoginScreen({ navigation, route }: Props) {
                 activeOpacity={0.85}
               >
                 <Text style={[styles.tabTxt, activeTab === 'register' && styles.tabTxtActive]}>
-                  {t('reg.tab')}
+                  {isDoctor ? t('dreg.tab') : isHospital ? t('hreg.tab') : isLab ? t('lreg.tab') : t('reg.tab')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -175,7 +314,7 @@ export default function LoginScreen({ navigation, route }: Props) {
           <View style={styles.formArea}>
 
             {/* â”€â”€ Sign-in form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-            {(!isPatient || activeTab === 'signin') && (
+            {(!hasRegTab || activeTab === 'signin') && (
               <>
                 <Text style={[styles.title, { color: '#2e7d32' }]}>{t('login.welcomeBack')}</Text>
                 <Text style={styles.subtitle}>{t('login.subtitle')}</Text>
@@ -225,7 +364,7 @@ export default function LoginScreen({ navigation, route }: Props) {
                   }
                 </TouchableOpacity>
 
-                {isPatient && (
+                {hasRegTab && (
                   <View style={styles.switchRow}>
                     <Text style={styles.switchTxt}>New here? </Text>
                     <TouchableOpacity onPress={() => setActiveTab('register')}>
@@ -373,6 +512,238 @@ export default function LoginScreen({ navigation, route }: Props) {
                   <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
                   <TouchableOpacity onPress={() => setActiveTab('signin')}>
                     <Text style={[styles.switchLink, { color: '#2e7d32' }]}>{t('reg.signInHere')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {/* ── Doctor register form ─────────────────────────────────── */}
+            {isDoctor && activeTab === 'register' && (
+              <>
+                <Text style={[styles.regTitle, { color: '#1565c0' }]}>{t('dreg.title')}</Text>
+                <Text style={styles.regSubtitle}>{t('dreg.subtitle')}</Text>
+
+                {!!dRegError   && <View style={styles.errorBox}><Text style={styles.errorText}>{dRegError}</Text></View>}
+                {!!dRegSuccess && <View style={styles.successBox}><Text style={styles.successText}>{dRegSuccess}</Text></View>}
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('reg.firstName')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.firstName')} placeholderTextColor="#aaa" value={dFirstName} onChangeText={setDFirstName} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('reg.lastName')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.lastName')} placeholderTextColor="#aaa" value={dLastName} onChangeText={setDLastName} />
+                  </View>
+                </View>
+
+                <Text style={styles.label}>{t('login.email')} *</Text>
+                <TextInput style={styles.input} placeholder={t('login.emailPlaceholder')} placeholderTextColor="#aaa" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={dEmail} onChangeText={setDEmail} />
+
+                <Text style={styles.label}>{t('reg.phone')}</Text>
+                <TextInput style={styles.input} placeholder="+91 9876543210" placeholderTextColor="#aaa" keyboardType="phone-pad" value={dPhone} onChangeText={setDPhone} />
+
+                <Text style={styles.label}>{t('dreg.specialization')}</Text>
+                <TextInput style={styles.input} placeholder={t('dreg.specializationPlaceholder')} placeholderTextColor="#aaa" value={dSpecialization} onChangeText={setDSpecialization} />
+
+                <Text style={styles.label}>{t('dreg.licenseNumber')}</Text>
+                <TextInput style={styles.input} placeholder={t('dreg.licenseNumber')} placeholderTextColor="#aaa" value={dLicense} onChangeText={setDLicense} />
+
+                <Text style={styles.label}>{t('dreg.hprId')}</Text>
+                <TextInput style={styles.input} placeholder="HPR-XXXX-XXXX" placeholderTextColor="#aaa" value={dHprId} onChangeText={setDHprId} />
+                <Text style={styles.hint}>{t('dreg.hprHint')}</Text>
+
+                <Text style={styles.label}>{t('dreg.hospitalAffiliation')}</Text>
+                <TextInput style={styles.input} placeholder={t('dreg.hospitalAffiliation')} placeholderTextColor="#aaa" value={dAffiliation} onChangeText={setDAffiliation} />
+
+                <Text style={styles.label}>{t('reg.password')} *</Text>
+                <View style={styles.pwdRow}>
+                  <TextInput style={[styles.input, styles.pwdInput]} placeholder={t('reg.password')} placeholderTextColor="#aaa" secureTextEntry={!showDPwd} value={dPassword} onChangeText={setDPassword} />
+                  <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowDPwd(p => !p)}>
+                    <Ionicons name={showDPwd ? 'eye-off' : 'eye'} size={20} color="#888" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.hint}>{t('reg.passwordHint')}</Text>
+
+                <Text style={styles.label}>{t('reg.confirmPassword')} *</Text>
+                <TextInput style={styles.input} placeholder={t('reg.confirmPassword')} placeholderTextColor="#aaa" secureTextEntry value={dConfirm} onChangeText={setDConfirm} />
+
+                <TouchableOpacity
+                  style={[styles.button, { backgroundColor: '#1565c0', marginTop: 6 }, dRegLoading && styles.buttonDisabled]}
+                  onPress={handleDoctorRegister} disabled={dRegLoading} activeOpacity={0.85}
+                >
+                  {dRegLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('dreg.submit')}</Text>}
+                </TouchableOpacity>
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
+                  <TouchableOpacity onPress={() => setActiveTab('signin')}>
+                    <Text style={[styles.switchLink, { color: '#1565c0' }]}>{t('reg.signInHere')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {/* ── Hospital register form ───────────────────────────────── */}
+            {isHospital && activeTab === 'register' && (
+              <>
+                <Text style={[styles.regTitle, { color: '#00695c' }]}>{t('hreg.title')}</Text>
+                <Text style={styles.regSubtitle}>{t('hreg.subtitle')}</Text>
+
+                {!!hRegError   && <View style={styles.errorBox}><Text style={styles.errorText}>{hRegError}</Text></View>}
+                {!!hRegSuccess && <View style={styles.successBox}><Text style={styles.successText}>{hRegSuccess}</Text></View>}
+
+                <Text style={styles.label}>{t('hreg.hospitalName')} *</Text>
+                <TextInput style={styles.input} placeholder={t('hreg.hospitalName')} placeholderTextColor="#aaa" value={hHospName} onChangeText={setHHospName} />
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('hreg.contactPerson')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('hreg.contactPerson')} placeholderTextColor="#aaa" value={hContact} onChangeText={setHContact} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('hreg.workEmail')} *</Text>
+                    <TextInput style={styles.input} placeholder="work@hospital.com" placeholderTextColor="#aaa" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={hEmail} onChangeText={setHEmail} />
+                  </View>
+                </View>
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('hreg.phone')} *</Text>
+                    <TextInput style={styles.input} placeholder="+91 9876543210" placeholderTextColor="#aaa" keyboardType="phone-pad" value={hPhone} onChangeText={setHPhone} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('hreg.regNumber')}</Text>
+                    <TextInput style={styles.input} placeholder="REG-XXXX" placeholderTextColor="#aaa" value={hRegNo} onChangeText={setHRegNo} />
+                  </View>
+                </View>
+
+                <Text style={styles.label}>{t('hreg.hfrId')}</Text>
+                <TextInput style={styles.input} placeholder="HFR-XXXX-XXXX" placeholderTextColor="#aaa" value={hHfrId} onChangeText={setHHfrId} />
+                <Text style={styles.hint}>{t('hreg.hfrHint')}</Text>
+
+                <Text style={styles.label}>{t('hreg.address')}</Text>
+                <TextInput style={styles.input} placeholder={t('hreg.address')} placeholderTextColor="#aaa" value={hAddress} onChangeText={setHAddress} />
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('hreg.yearsInOp')}</Text>
+                    <TextInput style={styles.input} placeholder="e.g. 10" placeholderTextColor="#aaa" keyboardType="numeric" value={hYears} onChangeText={setHYears} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('hreg.departments')}</Text>
+                    <TextInput style={styles.input} placeholder={t('hreg.departmentsHint')} placeholderTextColor="#aaa" value={hDepts} onChangeText={setHDepts} />
+                  </View>
+                </View>
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('reg.password')} *</Text>
+                    <View style={styles.pwdRow}>
+                      <TextInput style={[styles.input, styles.pwdInput]} placeholder={t('reg.password')} placeholderTextColor="#aaa" secureTextEntry={!showHPwd} value={hPassword} onChangeText={setHPassword} />
+                      <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowHPwd(p => !p)}>
+                        <Ionicons name={showHPwd ? 'eye-off' : 'eye'} size={20} color="#888" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('reg.confirmPassword')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.confirmPassword')} placeholderTextColor="#aaa" secureTextEntry value={hConfirm} onChangeText={setHConfirm} />
+                  </View>
+                </View>
+                <Text style={styles.hint}>{t('reg.passwordHint')}</Text>
+
+                <TouchableOpacity
+                  style={[styles.button, { backgroundColor: '#00695c', marginTop: 6 }, hRegLoading && styles.buttonDisabled]}
+                  onPress={handleHospitalRegister} disabled={hRegLoading} activeOpacity={0.85}
+                >
+                  {hRegLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('hreg.submit')}</Text>}
+                </TouchableOpacity>
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
+                  <TouchableOpacity onPress={() => setActiveTab('signin')}>
+                    <Text style={[styles.switchLink, { color: '#00695c' }]}>{t('reg.signInHere')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {/* ── Lab register form ────────────────────────────────────── */}
+            {isLab && activeTab === 'register' && (
+              <>
+                <Text style={[styles.regTitle, { color: '#e65100' }]}>{t('lreg.title')}</Text>
+                <Text style={styles.regSubtitle}>{t('lreg.subtitle')}</Text>
+
+                {!!lRegError   && <View style={styles.errorBox}><Text style={styles.errorText}>{lRegError}</Text></View>}
+                {!!lRegSuccess && <View style={styles.successBox}><Text style={styles.successText}>{lRegSuccess}</Text></View>}
+
+                <Text style={styles.label}>{t('lreg.labName')} *</Text>
+                <TextInput style={styles.input} placeholder={t('lreg.labName')} placeholderTextColor="#aaa" value={lLabName} onChangeText={setLLabName} />
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('lreg.contactPerson')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('lreg.contactPerson')} placeholderTextColor="#aaa" value={lContact} onChangeText={setLContact} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('lreg.workEmail')} *</Text>
+                    <TextInput style={styles.input} placeholder="work@lab.com" placeholderTextColor="#aaa" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={lEmail} onChangeText={setLEmail} />
+                  </View>
+                </View>
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('lreg.phone')} *</Text>
+                    <TextInput style={styles.input} placeholder="+91 9876543210" placeholderTextColor="#aaa" keyboardType="phone-pad" value={lPhone} onChangeText={setLPhone} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('lreg.licenseNumber')}</Text>
+                    <TextInput style={styles.input} placeholder="LIC-XXXX" placeholderTextColor="#aaa" value={lLicense} onChangeText={setLLicense} />
+                  </View>
+                </View>
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('reg.password')} *</Text>
+                    <View style={styles.pwdRow}>
+                      <TextInput style={[styles.input, styles.pwdInput]} placeholder={t('reg.password')} placeholderTextColor="#aaa" secureTextEntry={!showLPwd} value={lPassword} onChangeText={setLPassword} />
+                      <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowLPwd(p => !p)}>
+                        <Ionicons name={showLPwd ? 'eye-off' : 'eye'} size={20} color="#888" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('reg.confirmPassword')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.confirmPassword')} placeholderTextColor="#aaa" secureTextEntry value={lConfirm} onChangeText={setLConfirm} />
+                  </View>
+                </View>
+                <Text style={styles.hint}>{t('reg.passwordHint')}</Text>
+
+                <Text style={styles.label}>{t('lreg.address')}</Text>
+                <TextInput style={styles.input} placeholder={t('lreg.address')} placeholderTextColor="#aaa" value={lAddress} onChangeText={setLAddress} />
+
+                <Text style={styles.label}>{t('lreg.specialization')}</Text>
+                <TextInput style={styles.input} placeholder={t('lreg.specializationPlaceholder')} placeholderTextColor="#aaa" value={lSpecialization} onChangeText={setLSpecialization} />
+
+                <Text style={styles.label}>{t('lreg.notes')}</Text>
+                <TextInput
+                  style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
+                  placeholder={t('lreg.notes')} placeholderTextColor="#aaa"
+                  multiline numberOfLines={3} value={lNotes} onChangeText={setLNotes}
+                />
+
+                <TouchableOpacity
+                  style={[styles.button, { backgroundColor: '#e65100', marginTop: 6 }, lRegLoading && styles.buttonDisabled]}
+                  onPress={handleLabRegister} disabled={lRegLoading} activeOpacity={0.85}
+                >
+                  {lRegLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('lreg.submit')}</Text>}
+                </TouchableOpacity>
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
+                  <TouchableOpacity onPress={() => setActiveTab('signin')}>
+                    <Text style={[styles.switchLink, { color: '#e65100' }]}>{t('reg.signInHere')}</Text>
                   </TouchableOpacity>
                 </View>
               </>
