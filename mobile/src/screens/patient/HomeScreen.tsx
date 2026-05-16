@@ -446,11 +446,11 @@ export default function HomeScreen() {
                     {t('home.apptWith', { doctor: a.doctor_name || t('appt.doctor') })}
                   </Text>
                   <Text style={s.notifSub}>
-                    {fmtDate(a.appointment_date)}  ·  {t(`status.${a.status}` as any, a.status.replace('_', '-'))}
+                    {fmtDate(a.appointment_date)}  ·  {t(`status.${a.status.toLowerCase()}` as any, a.status.replace('_', '-'))}
                   </Text>
                 </View>
                 <View style={[s.notifBadge, { backgroundColor: bg, borderColor: color }]}>
-                  <Text style={[s.notifBadgeTxt, { color }]}>{t(`status.${a.status}` as any, a.status.replace('_', '-'))}</Text>
+                  <Text style={[s.notifBadgeTxt, { color }]}>{t(`status.${a.status.toLowerCase()}` as any, a.status.replace('_', '-'))}</Text>
                 </View>
               </View>
             );
@@ -493,6 +493,9 @@ function ApptRow({ a }: { a: Appointment }) {
   const { t } = useTranslation();
   const d = new Date(a.appointment_date);
   const valid = !isNaN(d.getTime());
+  const deptLabel = a.department_name
+    ? t(('dept.' + a.department_name.toLowerCase().trim().replace(/[\s&,/]+/g, '_').replace(/_+/g, '_')) as any, a.department_name)
+    : '';
   const color = STATUS_COLOR[a.status] ?? '#888';
   const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
   return (
@@ -503,7 +506,7 @@ function ApptRow({ a }: { a: Appointment }) {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.apptDoctor}>{a.doctor_name || t('appt.doctor')}</Text>
-        {!!a.department_name && <Text style={s.apptDept}>{a.department_name}</Text>}
+        {!!deptLabel && <Text style={s.apptDept}>{deptLabel}</Text>}
         {!!a.hospital_name && (
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Ionicons name="business-outline" size={11} color="#999" />
@@ -518,7 +521,7 @@ function ApptRow({ a }: { a: Appointment }) {
         )}
       </View>
       <View style={[s.statusPill, { backgroundColor: bg, borderColor: color }]}>
-        <Text style={[s.statusTxt, { color }]}>{t(`status.${a.status}` as any, a.status.replace('_',' '))}</Text>
+        <Text style={[s.statusTxt, { color }]}>{t(`status.${a.status.toLowerCase()}` as any, a.status.replace('_',' '))}</Text>
       </View>
     </View>
   );
