@@ -140,3 +140,18 @@ export interface RegisterAmbulancePayload {
 
 export const registerAmbulance = (payload: RegisterAmbulancePayload): Promise<RegisterResponse> =>
   api.post<RegisterResponse>('/auth/register', payload).then((r) => r.data);
+
+// ── Asha Didi registration ────────────────────────────────────────────────────
+export interface RegisterAshaPayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  phone?: string;
+  village?: string;
+  ashaWorkerId?: string;
+  role: 'asha';
+}
+
+export const registerAsha = (payload: RegisterAshaPayload): Promise<RegisterResponse> =>
+  api.post<RegisterResponse>('/auth/register', payload).then((r) => r.data);

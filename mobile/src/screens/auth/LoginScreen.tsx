@@ -18,7 +18,7 @@ import { RouteProp } from '@react-navigation/native';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
-import { registerPatient, registerDoctor, registerHospital, registerLab, registerAmbulance } from '../../api/auth';
+import { registerPatient, registerDoctor, registerHospital, registerLab, registerAmbulance, registerAsha } from '../../api/auth';
 
 type Props = {
   navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'>;
@@ -37,7 +37,8 @@ export default function LoginScreen({ navigation, route }: Props) {
   const isHospital = role === 'hospital_admin';
   const isLab      = role === 'lab';
   const isAmbulance = role === 'ambulance';
-  const hasRegTab  = isPatient || isDoctor || isHospital || isLab || isAmbulance;
+  const isAsha     = role === 'asha';
+  const hasRegTab  = isPatient || isDoctor || isHospital || isLab || isAmbulance || isAsha;
 
   // â”€â”€ Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [activeTab, setActiveTab] = useState<'signin' | 'register'>('signin');
@@ -126,6 +127,34 @@ export default function LoginScreen({ navigation, route }: Props) {
   const [aRegLoading, setARegLoading]     = useState(false);
   const [aRegError, setARegError]         = useState('');
   const [aRegSuccess, setARegSuccess]     = useState('');
+
+  // ── Asha Didi register state ──────────────────────────────────────────────
+  const [asFirstName, setAsFirstName]   = useState('');
+  const [asLastName, setAsLastName]     = useState('');
+  const [asEmail, setAsEmail]           = useState('');
+  const [asPhone, setAsPhone]           = useState('');
+  const [asWorkerId, setAsWorkerId]     = useState('');
+  const [asVillage, setAsVillage]       = useState('');
+  const [asPassword, setAsPassword]     = useState('');
+  const [asConfirm, setAsConfirm]       = useState('');
+  const [showAsPwd, setShowAsPwd]       = useState(false);
+  const [asRegLoading, setAsRegLoading] = useState(false);
+  const [asRegError, setAsRegError]     = useState('');
+  const [asRegSuccess, setAsRegSuccess] = useState('');
+
+  // ── Asha Didi register state ──────────────────────────────────────────────
+  const [asFirstName, setAsFirstName]   = useState('');
+  const [asLastName, setAsLastName]     = useState('');
+  const [asEmail, setAsEmail]           = useState('');
+  const [asPhone, setAsPhone]           = useState('');
+  const [asWorkerId, setAsWorkerId]     = useState('');
+  const [asVillage, setAsVillage]       = useState('');
+  const [asPassword, setAsPassword]     = useState('');
+  const [asConfirm, setAsConfirm]       = useState('');
+  const [showAsPwd, setShowAsPwd]       = useState(false);
+  const [asRegLoading, setAsRegLoading] = useState(false);
+  const [asRegError, setAsRegError]     = useState('');
+  const [asRegSuccess, setAsRegSuccess] = useState('');
 
   // â”€â”€ Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleLogin = async () => {
@@ -304,6 +333,33 @@ export default function LoginScreen({ navigation, route }: Props) {
     }
   };
 
+  const handleAshaRegister = async () => {
+    if (!asFirstName.trim() || !asLastName.trim() || !asEmail.trim() || !asPassword.trim()) {
+      setAsRegError(t('reg.errorRequired'));
+      return;
+    }
+    if (asPassword.length < 8) { setAsRegError(t('reg.errorShortPwd')); return; }
+    if (asPassword !== asConfirm) { setAsRegError(t('reg.errorMismatch')); return; }
+    setAsRegError('');
+    setAsRegLoading(true);
+    try {
+      await registerAsha({
+        firstName: asFirstName.trim(), lastName: asLastName.trim(),
+        email: asEmail.trim().toLowerCase(), password: asPassword,
+        phone: asPhone.trim() || undefined,
+        village: asVillage.trim() || undefined,
+        ashaWorkerId: asWorkerId.trim() || undefined,
+        role: 'asha',
+      });
+      setAsRegSuccess(t('ashareg.success'));
+      setAsRegLoading(false);
+      setTimeout(() => { setAsRegSuccess(''); setEmail(asEmail.trim().toLowerCase()); setActiveTab('signin'); }, 2000);
+    } catch (e: any) {
+      setAsRegLoading(false);
+      setAsRegError(e?.response?.data?.error || e?.response?.data?.message || e.message || 'Registration failed.');
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: '#f1f8f1' }]}
@@ -347,7 +403,7 @@ export default function LoginScreen({ navigation, route }: Props) {
                 activeOpacity={0.85}
               >
                 <Text style={[styles.tabTxt, activeTab === 'register' && styles.tabTxtActive]}>
-                  {isDoctor ? t('dreg.tab') : isHospital ? t('hreg.tab') : isLab ? t('lreg.tab') : isAmbulance ? t('areg.tab') : t('reg.tab')}
+                  {isDoctor ? t('dreg.tab') : isHospital ? t('hreg.tab') : isLab ? t('lreg.tab') : isAmbulance ? t('areg.tab') : isAsha ? t('ashareg.tab') : t('reg.tab')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -846,6 +902,66 @@ export default function LoginScreen({ navigation, route }: Props) {
                   <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
                   <TouchableOpacity onPress={() => setActiveTab('signin')}>
                     <Text style={[styles.switchLink, { color: '#c62828' }]}>{t('reg.signInHere')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {/* ── Asha Didi register form ──────────────────────────────── */}
+            {isAsha && activeTab === 'register' && (
+              <>
+                <Text style={[styles.regTitle, { color: '#558b2f' }]}>{t('ashareg.title')}</Text>
+                <Text style={styles.regSubtitle}>{t('ashareg.subtitle')}</Text>
+
+                {!!asRegError   && <View style={styles.errorBox}><Text style={styles.errorText}>{asRegError}</Text></View>}
+                {!!asRegSuccess && <View style={styles.successBox}><Text style={styles.successText}>{asRegSuccess}</Text></View>}
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('reg.firstName')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.firstName')} placeholderTextColor="#aaa" value={asFirstName} onChangeText={setAsFirstName} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('reg.lastName')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.lastName')} placeholderTextColor="#aaa" value={asLastName} onChangeText={setAsLastName} />
+                  </View>
+                </View>
+
+                <Text style={styles.label}>{t('login.email')} *</Text>
+                <TextInput style={styles.input} placeholder={t('login.emailPlaceholder')} placeholderTextColor="#aaa" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={asEmail} onChangeText={setAsEmail} />
+
+                <Text style={styles.label}>{t('reg.phone')}</Text>
+                <TextInput style={styles.input} placeholder="+91 9876543210" placeholderTextColor="#aaa" keyboardType="phone-pad" value={asPhone} onChangeText={setAsPhone} />
+
+                <Text style={styles.label}>{t('ashareg.workerId')}</Text>
+                <TextInput style={styles.input} placeholder="ASHA-XXXX" placeholderTextColor="#aaa" value={asWorkerId} onChangeText={setAsWorkerId} />
+
+                <Text style={styles.label}>{t('ashareg.village')}</Text>
+                <TextInput style={styles.input} placeholder="e.g. Rampur, District XYZ" placeholderTextColor="#aaa" value={asVillage} onChangeText={setAsVillage} />
+
+                <Text style={styles.label}>{t('reg.password')} *</Text>
+                <View style={styles.pwdRow}>
+                  <TextInput style={[styles.input, styles.pwdInput]} placeholder={t('reg.password')} placeholderTextColor="#aaa" secureTextEntry={!showAsPwd} value={asPassword} onChangeText={setAsPassword} />
+                  <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowAsPwd(p => !p)}>
+                    <Ionicons name={showAsPwd ? 'eye-off' : 'eye'} size={20} color="#888" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.hint}>{t('reg.passwordHint')}</Text>
+
+                <Text style={styles.label}>{t('reg.confirmPassword')} *</Text>
+                <TextInput style={styles.input} placeholder={t('reg.confirmPassword')} placeholderTextColor="#aaa" secureTextEntry value={asConfirm} onChangeText={setAsConfirm} />
+
+                <TouchableOpacity
+                  style={[styles.button, { backgroundColor: '#558b2f', marginTop: 6 }, asRegLoading && styles.buttonDisabled]}
+                  onPress={handleAshaRegister} disabled={asRegLoading} activeOpacity={0.85}
+                >
+                  {asRegLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('ashareg.submit')}</Text>}
+                </TouchableOpacity>
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
+                  <TouchableOpacity onPress={() => setActiveTab('signin')}>
+                    <Text style={[styles.switchLink, { color: '#558b2f' }]}>{t('reg.signInHere')}</Text>
                   </TouchableOpacity>
                 </View>
               </>
