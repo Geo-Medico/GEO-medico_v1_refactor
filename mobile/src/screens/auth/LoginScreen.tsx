@@ -142,20 +142,6 @@ export default function LoginScreen({ navigation, route }: Props) {
   const [asRegError, setAsRegError]     = useState('');
   const [asRegSuccess, setAsRegSuccess] = useState('');
 
-  // ── Asha Didi register state ──────────────────────────────────────────────
-  const [asFirstName, setAsFirstName]   = useState('');
-  const [asLastName, setAsLastName]     = useState('');
-  const [asEmail, setAsEmail]           = useState('');
-  const [asPhone, setAsPhone]           = useState('');
-  const [asWorkerId, setAsWorkerId]     = useState('');
-  const [asVillage, setAsVillage]       = useState('');
-  const [asPassword, setAsPassword]     = useState('');
-  const [asConfirm, setAsConfirm]       = useState('');
-  const [showAsPwd, setShowAsPwd]       = useState(false);
-  const [asRegLoading, setAsRegLoading] = useState(false);
-  const [asRegError, setAsRegError]     = useState('');
-  const [asRegSuccess, setAsRegSuccess] = useState('');
-
   // â”€â”€ Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
