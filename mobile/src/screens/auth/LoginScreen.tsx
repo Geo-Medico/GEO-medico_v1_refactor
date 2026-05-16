@@ -18,7 +18,7 @@ import { RouteProp } from '@react-navigation/native';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
-import { registerPatient, registerDoctor, registerHospital, registerLab } from '../../api/auth';
+import { registerPatient, registerDoctor, registerHospital, registerLab, registerAmbulance } from '../../api/auth';
 
 type Props = {
   navigation: NativeStackNavigationProp<AuthStackParamList, 'Login'>;
@@ -36,7 +36,8 @@ export default function LoginScreen({ navigation, route }: Props) {
   const isDoctor   = role === 'doctor';
   const isHospital = role === 'hospital_admin';
   const isLab      = role === 'lab';
-  const hasRegTab  = isPatient || isDoctor || isHospital || isLab;
+  const isAmbulance = role === 'ambulance';
+  const hasRegTab  = isPatient || isDoctor || isHospital || isLab || isAmbulance;
 
   // â”€â”€ Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [activeTab, setActiveTab] = useState<'signin' | 'register'>('signin');
@@ -111,6 +112,20 @@ export default function LoginScreen({ navigation, route }: Props) {
   const [lRegLoading, setLRegLoading]         = useState(false);
   const [lRegError, setLRegError]             = useState('');
   const [lRegSuccess, setLRegSuccess]         = useState('');
+
+  // ── Ambulance register state ──────────────────────────────────────────────
+  const [aFirstName, setAFirstName]       = useState('');
+  const [aLastName, setALastName]         = useState('');
+  const [aEmail, setAEmail]               = useState('');
+  const [aPhone, setAPhone]               = useState('');
+  const [aVehicleNo, setAVehicleNo]       = useState('');
+  const [aDrivingLic, setADrivingLic]     = useState('');
+  const [aPassword, setAPassword]         = useState('');
+  const [aConfirm, setAConfirm]           = useState('');
+  const [showAPwd, setShowAPwd]           = useState(false);
+  const [aRegLoading, setARegLoading]     = useState(false);
+  const [aRegError, setARegError]         = useState('');
+  const [aRegSuccess, setARegSuccess]     = useState('');
 
   // â”€â”€ Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleLogin = async () => {
@@ -262,6 +277,33 @@ export default function LoginScreen({ navigation, route }: Props) {
     }
   };
 
+  const handleAmbulanceRegister = async () => {
+    if (!aFirstName.trim() || !aLastName.trim() || !aEmail.trim() || !aPassword.trim()) {
+      setARegError(t('reg.errorRequired'));
+      return;
+    }
+    if (aPassword.length < 8) { setARegError(t('reg.errorShortPwd')); return; }
+    if (aPassword !== aConfirm) { setARegError(t('reg.errorMismatch')); return; }
+    setARegError('');
+    setARegLoading(true);
+    try {
+      await registerAmbulance({
+        firstName: aFirstName.trim(), lastName: aLastName.trim(),
+        email: aEmail.trim().toLowerCase(), password: aPassword,
+        phone: aPhone.trim() || undefined,
+        vehicleNumber: aVehicleNo.trim() || undefined,
+        drivingLicense: aDrivingLic.trim() || undefined,
+        role: 'ambulance',
+      });
+      setARegSuccess(t('areg.success'));
+      setARegLoading(false);
+      setTimeout(() => { setARegSuccess(''); setEmail(aEmail.trim().toLowerCase()); setActiveTab('signin'); }, 2000);
+    } catch (e: any) {
+      setARegLoading(false);
+      setARegError(e?.response?.data?.error || e?.response?.data?.message || e.message || 'Registration failed.');
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: '#f1f8f1' }]}
@@ -305,7 +347,7 @@ export default function LoginScreen({ navigation, route }: Props) {
                 activeOpacity={0.85}
               >
                 <Text style={[styles.tabTxt, activeTab === 'register' && styles.tabTxtActive]}>
-                  {isDoctor ? t('dreg.tab') : isHospital ? t('hreg.tab') : isLab ? t('lreg.tab') : t('reg.tab')}
+                  {isDoctor ? t('dreg.tab') : isHospital ? t('hreg.tab') : isLab ? t('lreg.tab') : isAmbulance ? t('areg.tab') : t('reg.tab')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -744,6 +786,66 @@ export default function LoginScreen({ navigation, route }: Props) {
                   <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
                   <TouchableOpacity onPress={() => setActiveTab('signin')}>
                     <Text style={[styles.switchLink, { color: '#e65100' }]}>{t('reg.signInHere')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {/* ── Ambulance register form ──────────────────────────────── */}
+            {isAmbulance && activeTab === 'register' && (
+              <>
+                <Text style={[styles.regTitle, { color: '#c62828' }]}>{t('areg.title')}</Text>
+                <Text style={styles.regSubtitle}>{t('areg.subtitle')}</Text>
+
+                {!!aRegError   && <View style={styles.errorBox}><Text style={styles.errorText}>{aRegError}</Text></View>}
+                {!!aRegSuccess && <View style={styles.successBox}><Text style={styles.successText}>{aRegSuccess}</Text></View>}
+
+                <View style={styles.row2}>
+                  <View style={styles.col2}>
+                    <Text style={styles.label}>{t('reg.firstName')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.firstName')} placeholderTextColor="#aaa" value={aFirstName} onChangeText={setAFirstName} />
+                  </View>
+                  <View style={[styles.col2, { marginLeft: 10 }]}>
+                    <Text style={styles.label}>{t('reg.lastName')} *</Text>
+                    <TextInput style={styles.input} placeholder={t('reg.lastName')} placeholderTextColor="#aaa" value={aLastName} onChangeText={setALastName} />
+                  </View>
+                </View>
+
+                <Text style={styles.label}>{t('login.email')} *</Text>
+                <TextInput style={styles.input} placeholder={t('login.emailPlaceholder')} placeholderTextColor="#aaa" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={aEmail} onChangeText={setAEmail} />
+
+                <Text style={styles.label}>{t('reg.phone')}</Text>
+                <TextInput style={styles.input} placeholder="+91 9876543210" placeholderTextColor="#aaa" keyboardType="phone-pad" value={aPhone} onChangeText={setAPhone} />
+
+                <Text style={styles.label}>{t('areg.vehicleNumber')}</Text>
+                <TextInput style={styles.input} placeholder="MH01AB1234" placeholderTextColor="#aaa" autoCapitalize="characters" value={aVehicleNo} onChangeText={setAVehicleNo} />
+
+                <Text style={styles.label}>{t('areg.drivingLicense')}</Text>
+                <TextInput style={styles.input} placeholder="DL-XXXXXX" placeholderTextColor="#aaa" autoCapitalize="characters" value={aDrivingLic} onChangeText={setADrivingLic} />
+
+                <Text style={styles.label}>{t('reg.password')} *</Text>
+                <View style={styles.pwdRow}>
+                  <TextInput style={[styles.input, styles.pwdInput]} placeholder={t('reg.password')} placeholderTextColor="#aaa" secureTextEntry={!showAPwd} value={aPassword} onChangeText={setAPassword} />
+                  <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowAPwd(p => !p)}>
+                    <Ionicons name={showAPwd ? 'eye-off' : 'eye'} size={20} color="#888" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.hint}>{t('reg.passwordHint')}</Text>
+
+                <Text style={styles.label}>{t('reg.confirmPassword')} *</Text>
+                <TextInput style={styles.input} placeholder={t('reg.confirmPassword')} placeholderTextColor="#aaa" secureTextEntry value={aConfirm} onChangeText={setAConfirm} />
+
+                <TouchableOpacity
+                  style={[styles.button, { backgroundColor: '#c62828', marginTop: 6 }, aRegLoading && styles.buttonDisabled]}
+                  onPress={handleAmbulanceRegister} disabled={aRegLoading} activeOpacity={0.85}
+                >
+                  {aRegLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('areg.submit')}</Text>}
+                </TouchableOpacity>
+
+                <View style={styles.switchRow}>
+                  <Text style={styles.switchTxt}>{t('reg.alreadyHave')} </Text>
+                  <TouchableOpacity onPress={() => setActiveTab('signin')}>
+                    <Text style={[styles.switchLink, { color: '#c62828' }]}>{t('reg.signInHere')}</Text>
                   </TouchableOpacity>
                 </View>
               </>
