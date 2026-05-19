@@ -2,20 +2,23 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
-const ROLE_META: Record<string, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  doctor:        { label: 'Doctor',          color: '#1565c0', icon: 'medkit' },
-  hospital_admin:{ label: 'Hospital Admin',  color: '#00695c', icon: 'business' },
-  lab:           { label: 'Lab',             color: '#e65100', icon: 'flask' },
-  pharmacy:      { label: 'Pharmacy',        color: '#ad1457', icon: 'medical' },
-  ambulance:     { label: 'Ambulance Driver',color: '#c62828', icon: 'car-sport' },
-  asha:          { label: 'Asha Didi',       color: '#558b2f', icon: 'heart' },
+const ROLE_META: Record<string, { color: string; icon: keyof typeof Ionicons.glyphMap; roleKey: string }> = {
+  doctor:        { color: '#1565c0', icon: 'medkit',    roleKey: 'role.doctor.label'    },
+  hospital_admin:{ color: '#00695c', icon: 'business',  roleKey: 'role.hospital.label'  },
+  lab:           { color: '#e65100', icon: 'flask',     roleKey: 'role.lab.label'       },
+  pharmacy:      { color: '#ad1457', icon: 'medical',   roleKey: 'role.pharmacy.label'  },
+  ambulance:     { color: '#c62828', icon: 'car-sport', roleKey: 'role.ambulance.label' },
+  asha:          { color: '#558b2f', icon: 'heart',     roleKey: 'role.asha.label'      },
 };
 
 export default function ComingSoonScreen() {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
   const role  = user?.role ?? 'unknown';
-  const meta  = ROLE_META[role] ?? { label: role, color: '#6a0dad', icon: 'grid' as any };
+  const meta  = ROLE_META[role] ?? { color: '#6a0dad', icon: 'grid' as any, roleKey: '' };
+  const roleLabel = meta.roleKey ? t(meta.roleKey as any, role) : role;
 
   return (
     <View style={s.root}>
@@ -26,18 +29,18 @@ export default function ComingSoonScreen() {
       </View>
 
       <View style={[s.pill, { backgroundColor: meta.color }]}>
-        <Text style={s.pillTxt}>{meta.label} Portal</Text>
+        <Text style={s.pillTxt}>{roleLabel} Portal</Text>
       </View>
 
-      <Text style={s.heading}>Coming Soon</Text>
+      <Text style={s.heading}>{t('comingSoon.heading')}</Text>
       <Text style={s.sub}>
-        The {meta.label} portal is under active development.{'\n'}
+        {t('comingSoon.sub', { role: roleLabel })}{'\n'}
         You are logged in as <Text style={{ fontWeight: '800' }}>{user?.firstName} {user?.lastName}</Text>.
       </Text>
 
       <TouchableOpacity style={[s.logoutBtn, { borderColor: meta.color }]} onPress={logout} activeOpacity={0.8}>
         <Ionicons name="log-out-outline" size={17} color={meta.color} />
-        <Text style={[s.logoutTxt, { color: meta.color }]}>Sign Out</Text>
+        <Text style={[s.logoutTxt, { color: meta.color }]}>{t('comingSoon.signOut')}</Text>
       </TouchableOpacity>
 
       <Text style={s.footer}>GeoMedico · Medical SaaS Solutions</Text>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Image } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import PatientProfileScreen from '../screens/patient/PatientProfileScreen';
 import AppointmentsScreen from '../screens/patient/AppointmentsScreen';
 import MedicalRecordsScreen from '../screens/patient/MedicalRecordsScreen';
@@ -25,6 +26,7 @@ const GeoMedicoLogo = () => (
 );
 
 export default function PatientNavigator() {
+  const { t } = useTranslation();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -46,10 +48,10 @@ export default function PatientNavigator() {
         },
       })}
     >
-      <Tab.Screen name="Home"         component={HomeScreen}          options={{ title: 'Home' }} />
-      <Tab.Screen name="Appointments" component={AppointmentsScreen}  options={{ title: 'Appointments' }} />
-      <Tab.Screen name="Records"      component={MedicalRecordsScreen} options={{ title: 'Medical Records', tabBarLabel: 'Records' }} />
-      <Tab.Screen name="Profile"      component={PatientProfileScreen} options={{ title: 'My Profile', tabBarLabel: 'Profile' }} />
+      <Tab.Screen name="Home"         component={HomeScreen}          options={{ title: t('nav.home'), tabBarLabel: t('nav.home') }} />
+      <Tab.Screen name="Appointments" component={AppointmentsScreen}  options={{ title: t('nav.appointments'), tabBarLabel: t('nav.appointments') }} />
+      <Tab.Screen name="Records"      component={MedicalRecordsScreen} options={{ title: t('records.title'), tabBarLabel: t('nav.records') }} />
+      <Tab.Screen name="Profile"      component={PatientProfileScreen} options={{ title: t('profile.title'), tabBarLabel: t('nav.profile') }} />
     </Tab.Navigator>
   );
 }

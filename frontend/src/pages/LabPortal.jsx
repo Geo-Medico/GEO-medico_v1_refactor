@@ -170,6 +170,66 @@ const CATEGORY_FIELDS = {
   ],
 };
 
+// ── result fields keyed by test-name keywords (checked before CATEGORY_FIELDS) ─
+const TEST_RESULT_FIELDS = {
+  ecg: [
+    { key: 'heart_rate',     label: 'Heart Rate (bpm)',      type: 'number', placeholder: 'e.g. 72' },
+    { key: 'rhythm',         label: 'Rhythm',                type: 'select', options: ['Normal Sinus Rhythm', 'Sinus Tachycardia', 'Sinus Bradycardia', 'Sinus Arrhythmia', 'Atrial Fibrillation', 'Atrial Flutter', 'Junctional Rhythm', 'SVT', 'Ventricular Tachycardia', 'Ventricular Fibrillation', '1st Degree AV Block', '2nd Degree AV Block – Mobitz I', '2nd Degree AV Block – Mobitz II', 'Complete Heart Block (3rd Degree)', 'Paced Rhythm', 'Other'] },
+    { key: 'pr_interval',    label: 'PR Interval (ms)',      type: 'number', placeholder: 'Normal: 120–200' },
+    { key: 'qrs_duration',   label: 'QRS Duration (ms)',     type: 'number', placeholder: 'Normal: 80–120' },
+    { key: 'qt_interval',    label: 'QT Interval (ms)',      type: 'number', placeholder: 'e.g. 420' },
+    { key: 'qtc',            label: 'QTc (ms)',              type: 'number', placeholder: 'Normal <440 (M) <460 (F)' },
+    { key: 'axis',           label: 'Electrical Axis',       type: 'select', options: ['Normal (–30° to +90°)', 'Left Axis Deviation', 'Right Axis Deviation', 'Extreme Axis Deviation'] },
+    { key: 'st_changes',     label: 'ST Changes',            type: 'select', options: ['Normal', 'ST Elevation', 'ST Depression', 'ST Elevation + Depression'] },
+    { key: 't_wave',         label: 'T Wave Changes',        type: 'select', options: ['Normal', 'T Wave Inversion', 'Peaked T Waves', 'Flat T Waves', 'Biphasic T Waves'] },
+    { key: 'bbb',            label: 'Bundle Branch Block',   type: 'select', options: ['None', 'LBBB', 'RBBB', 'Incomplete LBBB', 'Incomplete RBBB', 'LAFB', 'LPFB'] },
+    { key: 'ectopics',       label: 'Ectopics',              type: 'select', options: ['None', 'Occasional APCs', 'Frequent APCs', 'Occasional VPCs', 'Frequent VPCs', 'Bigeminy', 'Trigeminy', 'Couplets'] },
+    { key: 'interpretation', label: 'ECG Interpretation',    type: 'text',   placeholder: 'e.g. Normal ECG / Abnormal — ST elevation in V1-V4' },
+  ],
+  xray: [
+    { key: 'view',               label: 'View / Projection',       type: 'select', options: ['PA (Postero-anterior)', 'AP (Antero-posterior)', 'Lateral', 'AP Erect', 'AP Supine', 'Decubitus'] },
+    { key: 'lung_fields',        label: 'Lung Fields',             type: 'select', options: ['Clear', 'Haziness / Opacity', 'Consolidation', 'Pleural Effusion', 'Pneumothorax', 'Pulmonary Oedema', 'Nodule / Mass', 'Hyperinflation', 'Fibrosis'] },
+    { key: 'cardiac_silhouette', label: 'Cardiac Silhouette',      type: 'select', options: ['Normal (CTR < 50%)', 'Mildly enlarged', 'Moderately enlarged', 'Grossly enlarged', 'Pericardial effusion'] },
+    { key: 'mediastinum',        label: 'Mediastinum',             type: 'select', options: ['Normal', 'Widened', 'Shifted left', 'Shifted right'] },
+    { key: 'hilar',              label: 'Hilar Shadows',           type: 'select', options: ['Normal', 'Prominent', 'Lymphadenopathy'] },
+    { key: 'bony_cage',          label: 'Bony Cage / Ribs',        type: 'select', options: ['Normal', 'Rib fracture', 'Osteopenia', 'Scoliosis', 'Abnormal'] },
+    { key: 'diaphragm',          label: 'Diaphragm',               type: 'select', options: ['Normal', 'Elevated right', 'Elevated left', 'Flattened', 'Subphrenic gas'] },
+    { key: 'impression',         label: 'Radiologist Impression',  type: 'text',   placeholder: 'e.g. No active cardiopulmonary disease' },
+  ],
+  echo: [
+    { key: 'ef',           label: 'EF — Ejection Fraction (%)', type: 'number', placeholder: 'e.g. 60' },
+    { key: 'lvedd',        label: 'LVEDD (mm)',                  type: 'number', placeholder: 'e.g. 48' },
+    { key: 'lvesd',        label: 'LVESD (mm)',                  type: 'number', placeholder: 'e.g. 30' },
+    { key: 'ivs',          label: 'IVS Thickness (mm)',          type: 'number', placeholder: 'e.g. 9' },
+    { key: 'pw',           label: 'PW Thickness (mm)',           type: 'number', placeholder: 'e.g. 9' },
+    { key: 'lv_function',  label: 'LV Systolic Function',        type: 'select', options: ['Normal', 'Mildly reduced (EF 45–54%)', 'Moderately reduced (EF 30–44%)', 'Severely reduced (EF < 30%)'] },
+    { key: 'wall_motion',  label: 'Wall Motion',                 type: 'select', options: ['Normal', 'Regional wall motion abnormality', 'Global hypokinesia', 'Akinesia', 'Dyskinesia', 'Aneurysm'] },
+    { key: 'valves',       label: 'Valve Assessment',            type: 'text',   placeholder: 'e.g. MR mild, TR trivial, no AS/AR' },
+    { key: 'pericardium',  label: 'Pericardium',                 type: 'select', options: ['Normal', 'Small pericardial effusion', 'Moderate effusion', 'Large effusion / Tamponade', 'Pericardial thickening'] },
+    { key: 'impression',   label: 'Echo Impression',             type: 'text',   placeholder: 'e.g. Normal LV function, EF 60%, no RWMA' },
+  ],
+  cardiac_markers: [
+    { key: 'troponin_i',     label: 'Troponin I (ng/mL)',                  type: 'number', placeholder: 'e.g. 0.02' },
+    { key: 'troponin_t',     label: 'Troponin T (ng/mL)',                  type: 'number', placeholder: 'e.g. 0.01' },
+    { key: 'ck_mb',          label: 'CK-MB (ng/mL)',                       type: 'number', placeholder: 'e.g. 5.0' },
+    { key: 'pro_bnp',        label: 'pro-BNP / BNP (pg/mL)',               type: 'number', placeholder: 'e.g. 100' },
+    { key: 'd_dimer',        label: 'D-Dimer (mg/L FEU)',                  type: 'number', placeholder: 'e.g. 0.5' },
+    { key: 'myoglobin',      label: 'Myoglobin (ng/mL)',                   type: 'number', placeholder: 'e.g. 80' },
+    { key: 'interpretation', label: 'Cardiac Biomarker Interpretation',    type: 'text',   placeholder: 'e.g. Elevated Troponin I — acute MI not excluded' },
+  ],
+};
+
+/** Returns TEST_RESULT_FIELDS entry if the test name matches a known keyword. */
+function getTestResultFields(testName) {
+  if (!testName) return null;
+  const n = testName.toLowerCase();
+  if (n.includes('ecg') || n.includes('electrocardiogram')) return TEST_RESULT_FIELDS.ecg;
+  if (n.includes('x-ray') || n.includes('xray') || n.includes('x ray')) return TEST_RESULT_FIELDS.xray;
+  if (n.includes('echo') || n.includes('echocardiogram')) return TEST_RESULT_FIELDS.echo;
+  if (n.includes('cardiac marker') || n.includes('troponin') || n.includes('ck-mb')) return TEST_RESULT_FIELDS.cardiac_markers;
+  return null;
+}
+
 // ── small helpers ────────────────────────────────────────────────────────────
 function fmt(dt) {
   if (!dt) return 'n/a';
@@ -966,8 +1026,10 @@ export default function LabPortal() {
                     {orderTests.map((lab) => {
                       const flag      = rangeFlag(lab.result, lab.normal_range || lab.normalRange);
                       const flagColor = { high: 'var(--lf-red-text)', low: 'var(--lf-blue-text)', normal: 'var(--lf-green-text)' }[flag] || 'var(--lf-text-1)';
+                      const impressionVal = lab.type_data?.impression || lab.type_data?.interpretation || '';
+                      const isAbnormal = /abnormal/i.test(String(impressionVal));
                       return (
-                        <div key={lab.id} style={{ borderBottom: '0.5px solid var(--lf-border)', paddingBottom: 12 }}>
+                        <div key={lab.id} style={{ borderBottom: '0.5px solid var(--lf-border)', paddingBottom: 12, ...(isAbnormal ? { borderLeft: '3px solid #c62828', paddingLeft: 10, background: '#fff5f5', borderRadius: 4 } : {}) }}>
                           <div className="lf-flex-between">
                             <div className="lf-fw-500 lf-text-sm">{lab.name}</div>
                             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -1006,8 +1068,9 @@ export default function LabPortal() {
                                 {Object.entries(lab.type_data).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => {
                                   const def = defs.find((f) => f.key === k);
                                   const lbl = def ? def.label : k.replace(/_/g, ' ');
+                                  const chipAbnormal = (k === 'impression' || k === 'interpretation') && /abnormal/i.test(String(v));
                                   return (
-                                    <span key={k} style={{ fontSize: 11, background: 'var(--lf-bg-2,#f0f4f8)', borderRadius: 4, padding: '2px 7px', color: 'var(--lf-text-2,#546e7a)' }}>
+                                    <span key={k} style={{ fontSize: 11, background: chipAbnormal ? '#fdecea' : 'var(--lf-bg-2,#f0f4f8)', borderRadius: 4, padding: '2px 7px', color: chipAbnormal ? '#c62828' : 'var(--lf-text-2,#546e7a)', fontWeight: chipAbnormal ? 600 : 'inherit', border: chipAbnormal ? '1px solid #f5c6c6' : 'none' }}>
                                       <strong>{lbl}:</strong> {String(v === true ? 'Yes' : v === false ? 'No' : v)}
                                     </span>
                                   );
@@ -1918,6 +1981,52 @@ export default function LabPortal() {
               size="small" fullWidth multiline rows={2}
             />
             {(() => {
+              // 1. Check test-name-specific result fields first (ECG, X-ray, Echo, etc.)
+              const nameFields = getTestResultFields(currentLab?.name);
+              if (nameFields) {
+                const label = currentLab.name + ' — Result Parameters';
+                return (
+                  <>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#455a64', marginTop: 4 }}>
+                      {label}
+                    </div>
+                    <Grid container spacing={2}>
+                      {nameFields.map((f) => (
+                        <Grid item xs={12} sm={f.type === 'boolean' ? 12 : 6} key={f.key}>
+                          {f.type === 'boolean' ? (
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={!!(resultForm.typeData || {})[f.key]}
+                                onChange={(e) => setResultForm((p) => ({ ...p, typeData: { ...(p.typeData || {}), [f.key]: e.target.checked } }))}
+                              />
+                              {f.label}
+                            </label>
+                          ) : f.type === 'select' ? (
+                            <TextField
+                              select fullWidth size="small" label={f.label}
+                              value={(resultForm.typeData || {})[f.key] || ''}
+                              onChange={(e) => setResultForm((p) => ({ ...p, typeData: { ...(p.typeData || {}), [f.key]: e.target.value } }))}
+                            >
+                              <MenuItem value=""><em>— select —</em></MenuItem>
+                              {f.options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}
+                            </TextField>
+                          ) : (
+                            <TextField
+                              fullWidth size="small" label={f.label}
+                              type={f.type === 'number' ? 'number' : 'text'}
+                              placeholder={f.placeholder || ''}
+                              value={(resultForm.typeData || {})[f.key] || ''}
+                              onChange={(e) => setResultForm((p) => ({ ...p, typeData: { ...(p.typeData || {}), [f.key]: e.target.value } }))}
+                            />
+                          )}
+                        </Grid>
+                      ))}
+                    </Grid>
+                  </>
+                );
+              }
+              // 2. Fall back to catalogue type_fields or CATEGORY_FIELDS
               const masterEntry = catalogue.find((t) => t.id === currentLab?.test_master_id)
                 || catalogue.find((t) => t.name?.toLowerCase() === currentLab?.name?.toLowerCase());
               const fields = masterEntry

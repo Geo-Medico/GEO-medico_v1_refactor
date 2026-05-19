@@ -13,6 +13,7 @@ import {
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 
 type Props = { navigation: NativeStackNavigationProp<AuthStackParamList, 'Otp'> };
 
@@ -20,6 +21,7 @@ const OTP_LENGTH = 6;
 
 export default function OtpScreen({ navigation }: Props) {
   const { confirmOtp, maskedPhone } = useAuth();
+  const { t } = useTranslation();
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
@@ -47,7 +49,7 @@ export default function OtpScreen({ navigation }: Props) {
   const handleVerify = async () => {
     const otp = digits.join('');
     if (otp.length < OTP_LENGTH) {
-      setError(`Please enter all ${OTP_LENGTH} digits.`);
+      setError(t('otp.allDigits', { n: OTP_LENGTH }));
       return;
     }
     setError('');
@@ -74,10 +76,10 @@ export default function OtpScreen({ navigation }: Props) {
           <View style={styles.iconCircle}>
             <Text style={styles.iconText}>✉</Text>
           </View>
-          <Text style={styles.title}>Verify Your Identity</Text>
+          <Text style={styles.title}>{t('otp.title')}</Text>
           <Text style={styles.subtitle}>
-            A 6-digit OTP was sent to{'\n'}
-            <Text style={styles.phone}>{maskedPhone ?? 'your registered phone/email'}</Text>
+            {t('otp.subtitle')}{'\n'}
+            <Text style={styles.phone}>{maskedPhone ?? t('otp.phone')}</Text>
           </Text>
         </View>
 
@@ -116,12 +118,12 @@ export default function OtpScreen({ navigation }: Props) {
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.buttonText}>Verify & Sign In</Text>
+              <Text style={styles.buttonText}>{t('otp.verify')}</Text>
             )}
           </TouchableOpacity>
 
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-            <Text style={styles.backText}>← Back to Login</Text>
+            <Text style={styles.backText}>← {t('login.changeRole')}</Text>
           </TouchableOpacity>
         </View>
 

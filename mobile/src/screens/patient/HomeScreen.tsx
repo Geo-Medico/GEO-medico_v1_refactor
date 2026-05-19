@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { PatientStackParamList } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from 'react-i18next';
 import {
   getMyProfile, getMyAppointments, getMyPrescriptions, getMyVitals, getMyMedicalRecords, getMyLabs,
   getMyCardToken,
@@ -141,6 +142,7 @@ function SectionHdr({ icon, title, color = PURPLE, action, onAction }: {
 // â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export default function HomeScreen() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const navigation = useNavigation<NativeStackNavigationProp<PatientStackParamList>>();
 
   const [profile,       setProfile]       = useState<PatientProfile | null>(null);
@@ -281,7 +283,7 @@ export default function HomeScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.bannerName}>{fullName}</Text>
             <Text style={s.patientId}>Patient ID #{profile?.patientId ?? profile?.id ?? 'â€”'}</Text>
-            <View style={s.patientBadge}><Text style={s.patientBadgeTxt}>Patient</Text></View>
+            <View style={s.patientBadge}><Text style={s.patientBadgeTxt}>{t('home.patient')}</Text></View>
           </View>
         </View>
         <View style={s.bannerRight}>
@@ -299,7 +301,7 @@ export default function HomeScreen() {
           )}
           <TouchableOpacity style={s.myCardBtn} onPress={() => setShowMedCard(true)} activeOpacity={0.8}>
             <Ionicons name="card" size={13} color="#fff" />
-            <Text style={s.myCardBtnTxt}>MY CARD</Text>
+            <Text style={s.myCardBtnTxt}>{t('home.myCard')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -312,7 +314,7 @@ export default function HomeScreen() {
           onPress={() => navigation.navigate('Emergency')}
         >
           <Ionicons name="car-sport" size={17} color="#fff" />
-          <Text style={s.emergencyBtnTxt}>EMERGENCY CARE</Text>
+          <Text style={s.emergencyBtnTxt}>{t('home.emergency')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={s.bookBtn}
@@ -320,7 +322,7 @@ export default function HomeScreen() {
           onPress={() => setShowBookModal(true)}
         >
           <Ionicons name="calendar-outline" size={17} color="#fff" />
-          <Text style={s.bookBtnTxt}>Book a new Appointment</Text>
+          <Text style={s.bookBtnTxt}>{t('home.bookAppt')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -337,22 +339,22 @@ export default function HomeScreen() {
 
       {/* â”€â”€ Health Records (vitals grid) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <View style={s.section}>
-        <SectionHdr icon="pulse" title="Health Records" />
+        <SectionHdr icon="pulse" title={t('home.healthRecords')} />
         <View style={s.vitalsGrid}>
-          <VitalCard icon="heart" color={RED} bg="#fff0f0" label="Heart Rate"
+          <VitalCard icon="heart" color={RED} bg="#fff0f0" label={t('vital.heartRate')}
             value={latest?.hr != null ? latest.hr : '--'} unit="Bpm" />
-          <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label="Body Temp"
+          <VitalCard icon="thermometer" color="#e65100" bg="#fff8f0" label={t('vital.bodyTemp')}
             value={latest?.temp != null ? latest.temp : '--'} unit="°C" />
-          <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label="Glucose"
+          <VitalCard icon="water" color="#1565c0" bg="#f0f4ff" label={t('vital.glucose')}
             value={glucoseFromRec ?? (latest?.glucose != null ? latest.glucose : '--')}
             unit={glucoseFromRec === 'Pending' ? '' : 'mg/dL'} />
         </View>
         <View style={[s.vitalsGrid, { marginTop: 8 }]}>
-          <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label="SpO2"
+          <VitalCard icon="cloud" color="#0288d1" bg="#e8f5ff" label={t('vital.spo2')}
             value={latest?.spo2 != null ? latest.spo2 : '--'} unit="%" />
-          <VitalCard icon="fitness" color={PURPLE} bg="#f5f0ff" label="Blood Pressure"
+          <VitalCard icon="fitness" color={PURPLE} bg="#f5f0ff" label={t('vital.bloodPressure')}
             value={latest?.bp ? latest.bp.replace(/\s?mmHg/i,'') : '--'} unit="mmHg" />
-          <VitalCard icon="body" color={GREEN} bg="#f0faf0" label="BMI"
+          <VitalCard icon="body" color={GREEN} bg="#f0faf0" label={t('vital.bmi')}
             value={calcBMI(latest)} unit="kg/m²" />
         </View>
       </View>
@@ -368,10 +370,10 @@ export default function HomeScreen() {
             </View>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.healthTitle}>Overall Report</Text>
-            {lastVisit && <Text style={s.healthSub}>Last visit: {lastVisit}</Text>}
+            <Text style={s.healthTitle}>{t('home.overallReport')}</Text>
+            {lastVisit && <Text style={s.healthSub}>{t('home.lastVisit', { date: lastVisit })}</Text>}
             <Text style={[s.healthStatus, { color: healthScore >= 70 ? GREEN : healthScore >= 40 ? '#f57c00' : RED }]}>
-              Your health is {healthScore}% {healthScore >= 70 ? 'Normal' : healthScore >= 40 ? 'Fair' : 'Needs Attention'}
+              {t('home.healthStatus', { score: healthScore, status: healthScore >= 70 ? t('home.healthNormal') : healthScore >= 40 ? t('home.healthFair') : t('home.healthPoor') })}
             </Text>
           </View>
         </View>
@@ -379,7 +381,7 @@ export default function HomeScreen() {
 
       {/* â”€â”€ Appointments calendar strip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <View style={s.section}>
-        <SectionHdr icon="calendar" title="Appointments" />
+        <SectionHdr icon="calendar" title={t('nav.appointments')} />
 
         {/* Week strip */}
         <View style={s.weekStrip}>
@@ -409,12 +411,12 @@ export default function HomeScreen() {
         {/* Selected day appointments */}
         <View style={s.secRow}>
           <Text style={s.upcomingLabel}>
-            {sameDay(selDay, now) ? 'Today' : `${DAYS_SHORT[selDay.getDay()]} ${selDay.getDate()} ${MONTHS[selDay.getMonth()]}`}
+            {sameDay(selDay, now) ? t('home.today') : `${DAYS_SHORT[selDay.getDay()]} ${selDay.getDate()} ${MONTHS[selDay.getMonth()]}`}
           </Text>
         </View>
         {dayAppts.length === 0 ? (
           <View style={s.emptySmall}>
-            <Text style={s.emptySmallTxt}>No appointments this day</Text>
+            <Text style={s.emptySmallTxt}>{t('home.noApptToday')}</Text>
           </View>
         ) : (
           dayAppts.map(a => <ApptRow key={a.id} a={a} />)
@@ -423,7 +425,7 @@ export default function HomeScreen() {
         {/* Upcoming */}
         {upcoming.length > 0 && (
           <>
-            <Text style={[s.upcomingLabel, { marginTop: 14 }]}>Upcoming</Text>
+            <Text style={[s.upcomingLabel, { marginTop: 14 }]}>{t('home.upcoming')}</Text>
             {upcoming.map(a => <ApptRow key={a.id} a={a} />)}
           </>
         )}
@@ -432,7 +434,7 @@ export default function HomeScreen() {
       {/* â”€â”€ Notifications / Recent Activity â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {recentActivity.length > 0 && (
         <View style={s.section}>
-          <SectionHdr icon="notifications-outline" title="Recent Activity" />
+          <SectionHdr icon="notifications-outline" title={t('home.recentActivity')} />
           {recentActivity.map(a => {
             const color = STATUS_COLOR[a.status] ?? '#888';
             const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
@@ -441,14 +443,14 @@ export default function HomeScreen() {
                 <View style={[s.notifDot, { backgroundColor: color }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.notifText}>
-                    Appointment with {a.doctor_name || 'Doctor'}
+                    {t('home.apptWith', { doctor: a.doctor_name || t('appt.doctor') })}
                   </Text>
                   <Text style={s.notifSub}>
-                    {fmtDate(a.appointment_date)}  Â·  {a.status.replace('_', '-')}
+                    {fmtDate(a.appointment_date)}  ·  {t(`status.${a.status.toLowerCase()}` as any, a.status.replace('_', '-'))}
                   </Text>
                 </View>
                 <View style={[s.notifBadge, { backgroundColor: bg, borderColor: color }]}>
-                  <Text style={[s.notifBadgeTxt, { color }]}>{a.status.replace('_', '-')}</Text>
+                  <Text style={[s.notifBadgeTxt, { color }]}>{t(`status.${a.status.toLowerCase()}` as any, a.status.replace('_', '-'))}</Text>
                 </View>
               </View>
             );
@@ -459,15 +461,15 @@ export default function HomeScreen() {
       {/* â”€â”€ Personal Information â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {profile && (
         <View style={s.section}>
-          <SectionHdr icon="person-outline" title="Personal Information" color={BLUE} />
+          <SectionHdr icon="person-outline" title={t('profile.personalInfo')} color={BLUE} />
           <View style={s.infoCard}>
-            <PIRow icon="mail-outline"      label="Email"        value={profile.email ?? (user as any)?.email} />
-            <PIRow icon="call-outline"      label="Phone"        value={profile.phone ?? profile.phoneNumber} />
-            <PIRow icon="calendar-outline"  label="Date of Birth" value={profile.dateOfBirth ? fmtDate(profile.dateOfBirth) : undefined} />
-            <PIRow icon="person-outline"    label="Gender"       value={profile.gender} />
-            <PIRow icon="water-outline"     label="Blood Group"  value={profile.bloodGroup} />
+            <PIRow icon="mail-outline"      label={t('home.email')}       value={profile.email ?? (user as any)?.email} />
+            <PIRow icon="call-outline"      label={t('home.phone')}       value={profile.phone ?? profile.phoneNumber} />
+            <PIRow icon="calendar-outline"  label={t('home.dob')}         value={profile.dateOfBirth ? fmtDate(profile.dateOfBirth) : undefined} />
+            <PIRow icon="person-outline"    label={t('home.gender')}      value={profile.gender} />
+            <PIRow icon="water-outline"     label={t('home.bloodGroup')}  value={profile.bloodGroup} />
             {(profile.city || profile.state) && (
-              <PIRow icon="location-outline" label="Location"
+              <PIRow icon="location-outline" label={t('home.location')}
                 value={[profile.city, profile.state].filter(Boolean).join(', ')} />
             )}
           </View>
@@ -488,19 +490,23 @@ export default function HomeScreen() {
 
 // â”€â”€ Appointment row component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function ApptRow({ a }: { a: Appointment }) {
+  const { t } = useTranslation();
   const d = new Date(a.appointment_date);
   const valid = !isNaN(d.getTime());
+  const deptLabel = a.department_name
+    ? t(('dept.' + a.department_name.toLowerCase().trim().replace(/[\s&,/]+/g, '_').replace(/_+/g, '_')) as any, a.department_name)
+    : '';
   const color = STATUS_COLOR[a.status] ?? '#888';
   const bg    = STATUS_BG[a.status]    ?? '#f5f5f5';
   return (
     <View style={s.apptCard}>
       <View style={[s.apptDateBox, { backgroundColor: PURPLE + '15' }]}>
-        <Text style={s.apptDay}>{valid ? d.getDate() : 'â€”'}</Text>
+        <Text style={s.apptDay}>{valid ? d.getDate() : '—'}</Text>
         <Text style={s.apptMon}>{valid ? MONTHS[d.getMonth()] : ''}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={s.apptDoctor}>{a.doctor_name || 'Doctor TBD'}</Text>
-        {!!a.department_name && <Text style={s.apptDept}>{a.department_name}</Text>}
+        <Text style={s.apptDoctor}>{a.doctor_name || t('appt.doctor')}</Text>
+        {!!deptLabel && <Text style={s.apptDept}>{deptLabel}</Text>}
         {!!a.hospital_name && (
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Ionicons name="business-outline" size={11} color="#999" />
@@ -515,7 +521,7 @@ function ApptRow({ a }: { a: Appointment }) {
         )}
       </View>
       <View style={[s.statusPill, { backgroundColor: bg, borderColor: color }]}>
-        <Text style={[s.statusTxt, { color }]}>{a.status.replace('_',' ')}</Text>
+        <Text style={[s.statusTxt, { color }]}>{t(`status.${a.status.toLowerCase()}` as any, a.status.replace('_',' '))}</Text>
       </View>
     </View>
   );

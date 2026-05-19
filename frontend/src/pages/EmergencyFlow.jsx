@@ -96,6 +96,7 @@ export default function EmergencyFlow() {
 
   // Appointment
   const [appointment, setAppointment] = useState(null);
+  const [apptConfirmed, setApptConfirmed] = useState(false);
   const [apptSlot, setApptSlot] = useState('');
   const [apptNote, setApptNote] = useState('');
 
@@ -215,10 +216,12 @@ export default function EmergencyFlow() {
       };
       const res = await api.post('/appointments', payload);
       setAppointment(res.data?.appointment || res.data?.data || payload);
+      setApptConfirmed(true);
       setActiveStep(3);
     } catch (e) {
       // Even if appointment API fails, allow ambulance booking
       setAppointment({ providerName: selectedProvider.name, providerAddress: selectedProvider.address });
+      setApptConfirmed(false);
       setActiveStep(3);
     } finally {
       setBookingAppt(false);
@@ -604,9 +607,14 @@ export default function EmergencyFlow() {
           <Paper elevation={0} sx={{ p: 3, borderRadius: 3, border: '1px solid #E8ECF0' }}>
             <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Book Ambulance</Typography>
 
-            {appointment && (
+            {appointment && apptConfirmed && (
               <Alert severity="success" icon={<CheckCircleIcon />} sx={{ mb: 2, borderRadius: 2 }}>
                 Appointment confirmed at <strong>{appointment.providerName || selectedProvider?.name}</strong>
+              </Alert>
+            )}
+            {appointment && !apptConfirmed && (
+              <Alert severity="warning" icon={<WarningAmberIcon />} sx={{ mb: 2, borderRadius: 2 }}>
+                Appointment booking failed — proceeding with ambulance dispatch only
               </Alert>
             )}
 
