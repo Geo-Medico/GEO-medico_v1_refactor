@@ -1013,9 +1013,12 @@ export default function Labs() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {tests.map((lab, idx) => (
+                    {tests.map((lab, idx) => {
+                      const _impVal = lab.type_data?.impression || lab.type_data?.interpretation || '';
+                      const _isAbn = /abnormal/i.test(String(_impVal));
+                      return (
                       <React.Fragment key={lab.id}>
-                      <TableRow sx={{ bgcolor: idx % 2 === 0 ? 'white' : '#FAFAFA' }}>
+                      <TableRow sx={{ bgcolor: _isAbn ? '#fff5f5' : (idx % 2 === 0 ? 'white' : '#FAFAFA'), ...(_isAbn ? { borderLeft: '3px solid #c62828' } : {}) }}>
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             <ScienceIcon sx={{ fontSize: 14, color: PURPLE, flexShrink: 0 }} />
@@ -1032,21 +1035,24 @@ export default function Labs() {
                         </TableCell>
                       </TableRow>
                       {lab.type_data && typeof lab.type_data === 'object' && Object.keys(lab.type_data).filter((k) => lab.type_data[k] !== '' && lab.type_data[k] !== null && lab.type_data[k] !== undefined).length > 0 && (
-                        <TableRow sx={{ bgcolor: idx % 2 === 0 ? '#fafffe' : '#f5f9f8' }}>
+                        <TableRow sx={{ bgcolor: _isAbn ? '#fff5f5' : (idx % 2 === 0 ? '#fafffe' : '#f5f9f8') }}>
                           <TableCell colSpan={7} sx={{ pt: 0.5, pb: 1, pl: 5 }}>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                              {Object.entries(lab.type_data).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => (
+                              {Object.entries(lab.type_data).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => {
+                                const chipAbn = (k === 'impression' || k === 'interpretation') && /abnormal/i.test(String(v));
+                                return (
                                 <Chip key={k} size="small" variant="outlined"
                                   label={`${k.replace(/_/g, ' ')}: ${v === true ? 'Yes' : v === false ? 'No' : v}`}
-                                  sx={{ fontSize: '0.7rem', height: 22, color: '#546e7a', borderColor: '#b2dfdb' }}
+                                  sx={{ fontSize: '0.7rem', height: 22, color: chipAbn ? '#c62828' : '#546e7a', borderColor: chipAbn ? '#f5c6c6' : '#b2dfdb', bgcolor: chipAbn ? '#fdecea' : 'transparent', fontWeight: chipAbn ? 700 : 400 }}
                                 />
-                              ))}
+                              )})}
                             </Box>
                           </TableCell>
                         </TableRow>
                       )}
                       </React.Fragment>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </Paper>
